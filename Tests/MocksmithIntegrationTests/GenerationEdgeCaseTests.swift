@@ -223,3 +223,30 @@ private protocol ParameterSpecifiersMacro {
     #expect(macro[{}] == 5)
     Verify(macro, 1).initializer(handler: .any)
 }
+
+// MARK: - Mutating accessors
+
+@Mockable
+protocol MutatingAccessorsPlugin {
+    var value: Int { mutating get }
+    subscript(index: Int) -> Int { mutating get }
+}
+
+@Mockable(.macro)
+private protocol MutatingAccessorsMacro {
+    var value: Int { mutating get }
+    subscript(index: Int) -> Int { mutating get }
+}
+
+@Test private func mutatingAccessorsAreWitnessedByTheMockClass() {
+    let plugin = MutatingAccessorsPluginMock()
+    Given(plugin).value.willReturn(1)
+    Given(plugin).subscriptGet(index: .any).willReturn(2)
+    #expect(plugin.value == 1)
+    #expect(plugin[0] == 2)
+
+    let macro = MutatingAccessorsMacroMock()
+    Given(macro).value.willReturn(3)
+    #expect(macro.value == 3)
+    Verify(macro, 1).value()
+}

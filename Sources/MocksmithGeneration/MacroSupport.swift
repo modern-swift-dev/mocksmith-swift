@@ -80,10 +80,13 @@ private final class NoncopyableSuppressionFinder: SyntaxVisitor {
     }
 }
 
+/// The accessor as the mock class declares it. `mutating` and `nonmutating`
+/// describe value-type conformers and are not valid on a class accessor.
 func accessorHeader(_ accessor: AccessorDeclSyntax) -> String {
     var copy = accessor
     copy.body = nil
     copy.attributes = []
+    copy.modifier = nil
     return copy.trimmedDescription
 }
 
