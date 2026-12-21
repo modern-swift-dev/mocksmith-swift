@@ -2,6 +2,9 @@ import Foundation
 import Synchronization
 
 /// Thread-safe, count-only runtime channel for transient arguments and results.
+///
+/// Sendable under the mock contract: mocks are test doubles, so user-supplied values, matchers, actions,
+/// and answers are assumed safe to use from any thread that calls the mock.
 public final class TransientMockMember<
     Arguments: ~Copyable,
     Ephemeral: ~Copyable,

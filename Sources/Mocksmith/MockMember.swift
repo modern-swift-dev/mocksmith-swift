@@ -2,6 +2,9 @@ import Foundation
 import Synchronization
 
 /// Thread-safe runtime channel that records invocations and selects matching actions and stubs.
+///
+/// Sendable under the mock contract: mocks are test doubles, so user-supplied values, matchers, actions,
+/// and answers are assumed safe to use from any thread that calls the mock.
 public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     private struct State {
         /// Recorded invocations as parallel arrays; sequences ascend because they are assigned under the lock.

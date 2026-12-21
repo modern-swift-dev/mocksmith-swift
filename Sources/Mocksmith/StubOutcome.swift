@@ -43,11 +43,11 @@ public enum StubOutcome<Arguments, Ephemeral, Output> {
     }
 }
 
-public struct _MocksmithStubRegistration<Arguments, Ephemeral, Output> {
-    private let appendOutcomes: ([StubOutcome<Arguments, Ephemeral, Output>]) -> Void
+public struct _MocksmithStubRegistration<Arguments, Ephemeral, Output>: Sendable {
+    private let appendOutcomes: @Sendable ([StubOutcome<Arguments, Ephemeral, Output>]) -> Void
 
     public init(
-        _ appendOutcomes: @escaping ([StubOutcome<Arguments, Ephemeral, Output>]) -> Void
+        _ appendOutcomes: @escaping @Sendable ([StubOutcome<Arguments, Ephemeral, Output>]) -> Void
     ) {
         self.appendOutcomes = appendOutcomes
     }

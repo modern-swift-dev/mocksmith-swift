@@ -266,3 +266,12 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(!control.resume(throwing: .configured))
     #expect(!control.resume(with: .success("late")))
 }
+
+@Test func stubRegistrationIsSendableAcrossTasks() async throws {
+    let member = MockMember<Int, Void, String>(name: "fetch(_:)")
+    let registration = member.addStub(matching: { _ in true }, outcomes: [.returning("first")])
+    await Task.detached { registration.append([.returning("second")]) }.value
+
+    #expect(try member.invoke(1) == "first")
+    #expect(try member.invoke(2) == "second")
+}
