@@ -168,9 +168,9 @@ struct PropertyMember {
             return ""
         }
         if isStatic {
-            return "let member: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+            return "let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
         }
-        return "let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+        return "let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -178,17 +178,17 @@ struct PropertyMember {
             return ""
         }
         if isStatic {
-            return "let member: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+            return "let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
         }
-        return "let member: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+        return "let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
+        usesRegistry ? "_mocksmithMember" : "_mocksmithMock.\(channelName)"
     }
 
     var witnessChannelReference: String {
-        usesRegistry ? "member" : channelName
+        usesRegistry ? "_mocksmithMember" : channelName
     }
 
     var witness: String {
@@ -208,15 +208,15 @@ struct PropertyMember {
             "\(witnessRegistryResolution)\(defaultPolicySnapshot)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).get: \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
-        let setterChannel = usesRegistry ? "member" : "\(channelPrefix)_set_\(index)"
+        let setterChannel = usesRegistry ? "_mocksmithMember" : "\(channelPrefix)_set_\(index)"
         let setterResolution: String
         if usesRegistry {
             let setterType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(type), Void, Void>"
             if isStatic {
                 setterResolution =
-                    "let member: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                    "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
             } else {
-                setterResolution = "let member: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                setterResolution = "let _mocksmithMember: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
             }
         } else {
             setterResolution = ""
@@ -373,11 +373,11 @@ struct PropertyMember {
             let reference: String
             if usesRegistry {
                 if isStatic {
-                    resolution = "let member: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
                 } else {
-                    resolution = "let member: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let _mocksmithMember: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
                 }
-                reference = "member"
+                reference = "_mocksmithMember"
             } else {
                 resolution = ""
                 reference = "_mocksmithMock.\(setterName)"

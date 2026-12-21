@@ -105,3 +105,34 @@ private protocol BacktickedPropertyMacro {
     #expect(macro.default == 4)
     #expect(state.value == 4)
 }
+
+// MARK: - Parameters named like generated locals
+
+@Mockable
+protocol GeneratedLocalNamesPlugin {
+    init(member: some Any)
+    func store(_ member: some Any) -> Int
+    subscript(member: some Any) -> Int { get }
+}
+
+@Mockable(.macro)
+private protocol GeneratedLocalNamesMacro {
+    init(member: some Any)
+    func store(_ member: some Any) -> Int
+    subscript(member: some Any) -> Int { get }
+}
+
+@Test private func parametersNamedLikeGeneratedLocalsAreRecorded() {
+    let plugin = GeneratedLocalNamesPluginMock(member: 1)
+    Given(plugin).store(.value("a")).willReturn(2)
+    Given(plugin).subscriptGet(member: .value(true)).willReturn(3)
+    #expect(plugin.store("a") == 2)
+    #expect(plugin[true] == 3)
+    Verify(plugin, 1).initializer(member: .value(1))
+    Verify(plugin, 1).store(.value("a"))
+
+    let macro = GeneratedLocalNamesMacroMock(member: "b")
+    Given(macro).store(.value(4)).willReturn(5)
+    #expect(macro.store(4) == 5)
+    Verify(macro, 1).initializer(member: .value("b"))
+}

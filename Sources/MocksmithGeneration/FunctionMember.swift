@@ -179,15 +179,15 @@ struct FunctionMember {
         guard !packGenericNames.isEmpty else {
             return ""
         }
-        var value = "var specializationTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
+        var value = "var _mocksmithTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
         for name in packGenericNames {
-            value += "for type in repeat (each \(name)).self { specializationTypeIDs.append(ObjectIdentifier(type)) }\n            "
+            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType)) }\n            "
         }
         return value
     }
 
     var registryTypes: String {
-        packGenericNames.isEmpty ? objectIdentifierList(genericTypes) : "specializationTypeIDs"
+        packGenericNames.isEmpty ? objectIdentifierList(genericTypes) : "_mocksmithTypeIDs"
     }
 
     var registryResolution: String {
@@ -195,9 +195,9 @@ struct FunctionMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let member: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
-        return "\(registrySetup)let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+        return "\(registrySetup)let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -205,9 +205,9 @@ struct FunctionMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let member: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
+            return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
         }
-        return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let member: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
+        return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
     }
 
     var channelConstructor: String {
@@ -215,7 +215,7 @@ struct FunctionMember {
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
+        usesRegistry ? "_mocksmithMember" : "_mocksmithMock.\(channelName)"
     }
 
     var argumentsStructDeclaration: String? {
@@ -332,7 +332,7 @@ struct FunctionMember {
             }
         }
         let signature = "\(signaturePrefix)func \(declaration.name.trimmedDescription)\(genericClause)\(signatureText)\(whereClause)"
-        let channel = usesRegistry ? "member" : channelName
+        let channel = usesRegistry ? "_mocksmithMember" : channelName
         let awaitPrefix = isAsync ? "await " : ""
         let ephemeralValue = ephemeralParameters.count == 1
             ? "_ephemeral0"

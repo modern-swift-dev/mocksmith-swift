@@ -151,33 +151,33 @@ struct InitializerMember {
         guard !packGenericNames.isEmpty else {
             return ""
         }
-        var value = "var specializationTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
+        var value = "var _mocksmithTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
         for name in packGenericNames {
-            value += "for type in repeat (each \(name)).self { specializationTypeIDs.append(ObjectIdentifier(type)) }\n            "
+            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType)) }\n            "
         }
         return value
     }
 
     var registryTypes: String {
-        packGenericNames.isEmpty ? objectIdentifierList(genericTypes) : "specializationTypeIDs"
+        packGenericNames.isEmpty ? objectIdentifierList(genericTypes) : "_mocksmithTypeIDs"
     }
 
     var registryResolution: String {
         guard usesRegistry else {
             return ""
         }
-        return "\(registrySetup)let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n            "
+        return "\(registrySetup)let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n            "
     }
 
     var witnessRegistryResolution: String {
         guard usesRegistry else {
             return ""
         }
-        return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let member: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n        "
+        return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n        "
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
+        usesRegistry ? "_mocksmithMember" : "_mocksmithMock.\(channelName)"
     }
 
     var argumentsExpression: String {
@@ -217,7 +217,7 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "member" : channelName).record()" : "\(usesRegistry ? "member" : channelName).record(\(argumentsExpression))"
+        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(witnessRegistryResolution)\(recording)\n    }"
     }
 
@@ -245,7 +245,7 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "member" : channelName).record()" : "\(usesRegistry ? "member" : channelName).record(\(argumentsExpression))"
+        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(witnessRegistryResolution)\(recording)\n    }"
     }
 
@@ -274,7 +274,7 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private", "optional"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "member" : channelName).record()" : "\(usesRegistry ? "member" : channelName).record(\(argumentsExpression))"
+        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
     }
 

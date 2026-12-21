@@ -337,7 +337,7 @@
                 """
             )
             XCTAssertTrue(source.contains("repeat Parameter<each Value>"))
-            XCTAssertTrue(source.contains("specializationTypeIDs.append(ObjectIdentifier(type))"))
+            XCTAssertTrue(source.contains("_mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType))"))
             XCTAssertTrue(source.contains("func opaque<_MockOpaque0: Equatable>"))
             XCTAssertTrue(source.contains("subscript<_MockOpaque0: Hashable>(_ key: _MockOpaque0)"))
             XCTAssertTrue(source.contains("MockMember<_MockOpaque0, Void, String>"))
