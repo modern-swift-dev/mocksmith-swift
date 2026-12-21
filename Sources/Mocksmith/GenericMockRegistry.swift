@@ -7,15 +7,7 @@ public final class GenericMockRegistry: Sendable {
         let types: [ObjectIdentifier]
     }
 
-    private struct Entry {
-        let value: any AnyObject & Sendable
-        let type: ObjectIdentifier
-        let reset: @Sendable ([MockScope]) -> Void
-        let invocations: @Sendable () -> [_MocksmithInvocation]
-        let unverifiedInvocations: @Sendable () -> [_MocksmithInvocation]
-    }
-
-    private let entries = Mutex<[Key: Entry]>([:])
+    private let entries = Mutex<[Key: MockRegistryEntry]>([:])
 
     public init() {}
 
@@ -32,32 +24,7 @@ public final class GenericMockRegistry: Sendable {
         typeIDs: [ObjectIdentifier],
         make: () -> MockMember<Arguments, Ephemeral, Output>
     ) -> MockMember<Arguments, Ephemeral, Output> {
-        let lookup = Key(key: key, types: typeIDs)
-        let type = ObjectIdentifier(MockMember<Arguments, Ephemeral, Output>.self)
-        if let (value, existingType) = entries.withLock({ $0[lookup].map { ($0.value, $0.type) } }) {
-            guard existingType == type else {
-                preconditionFailure("Generic mock member type changed for \(key)")
-            }
-            return unsafeDowncast(value, to: MockMember<Arguments, Ephemeral, Output>.self)
-        }
-
-        let candidate = make()
-        return entries.withLock { entries in
-            if let existing = entries[lookup] {
-                guard existing.type == type else {
-                    preconditionFailure("Generic mock member type changed for \(key)")
-                }
-                return unsafeDowncast(existing.value, to: MockMember<Arguments, Ephemeral, Output>.self)
-            }
-            entries[lookup] = Entry(
-                value: candidate,
-                type: type,
-                reset: candidate.reset,
-                invocations: { candidate.orderedInvocations },
-                unverifiedInvocations: { candidate._mocksmithUnverifiedInvocations }
-            )
-            return candidate
-        }
+        registeredMember(Key(key: key, types: typeIDs), in: entries, registry: "Generic", key: key, make: make, entry: MockRegistryEntry.init)
     }
 
     public func member<Arguments: ~Copyable, Ephemeral: ~Copyable, Output: ~Copyable>(
@@ -73,32 +40,7 @@ public final class GenericMockRegistry: Sendable {
         typeIDs: [ObjectIdentifier],
         make: () -> TransientMockMember<Arguments, Ephemeral, Output>
     ) -> TransientMockMember<Arguments, Ephemeral, Output> {
-        let lookup = Key(key: key, types: typeIDs)
-        let type = ObjectIdentifier(TransientMockMember<Arguments, Ephemeral, Output>.self)
-        if let (value, existingType) = entries.withLock({ $0[lookup].map { ($0.value, $0.type) } }) {
-            guard existingType == type else {
-                preconditionFailure("Generic mock member type changed for \(key)")
-            }
-            return unsafeDowncast(value, to: TransientMockMember<Arguments, Ephemeral, Output>.self)
-        }
-
-        let candidate = make()
-        return entries.withLock { entries in
-            if let existing = entries[lookup] {
-                guard existing.type == type else {
-                    preconditionFailure("Generic mock member type changed for \(key)")
-                }
-                return unsafeDowncast(existing.value, to: TransientMockMember<Arguments, Ephemeral, Output>.self)
-            }
-            entries[lookup] = Entry(
-                value: candidate,
-                type: type,
-                reset: candidate.reset,
-                invocations: { candidate.orderedInvocations },
-                unverifiedInvocations: { candidate._mocksmithUnverifiedInvocations }
-            )
-            return candidate
-        }
+        registeredMember(Key(key: key, types: typeIDs), in: entries, registry: "Generic", key: key, make: make, entry: MockRegistryEntry.init)
     }
 
     public func reset(_ scopes: [MockScope] = Array(MockScope.all)) {
