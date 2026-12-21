@@ -1,0 +1,1 @@
+../../Sources/MocksmithGeneratorCore/ExecutableIdentity.swift

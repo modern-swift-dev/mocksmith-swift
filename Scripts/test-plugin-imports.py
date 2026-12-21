@@ -12,9 +12,11 @@ import time
 def main():
     root = Path(__file__).resolve().parent.parent
     plugin = root / "Plugins/MocksmithBuildPlugin"
-    # The plugin compiles the generator's SHA-256 through a symbolic link, so
-    # MocksmithGeneratorCoreTests' known answers cover both; a copy could drift.
-    assert (plugin / "SHA256.swift").resolve() == (root / "Sources/MocksmithGeneratorCore/SHA256.swift").resolve()
+    # The plugin compiles these generator files through symbolic links, so
+    # MocksmithGeneratorCoreTests cover both; a copy could drift.
+    shared = ["SHA256.swift", "ExecutableIdentity.swift"]
+    for name in shared:
+        assert (plugin / name).resolve() == (root / "Sources/MocksmithGeneratorCore" / name).resolve(), name
     source = (plugin / "ImportScanner.swift").read_text()
     # Count real file reads and import scans in the copied implementation, without
     # modifying production code or using wall-clock thresholds to infer reuse.
@@ -47,7 +49,7 @@ print(String(decoding: try JSONEncoder().encode(result), as: UTF8.self))
         cache = directory / "imports.json"
         harness.write_text(source)
         subprocess.run([
-            "swiftc", "-swift-version", "6", str(harness), str(plugin / "SHA256.swift"),
+            "swiftc", "-swift-version", "6", str(harness), *(str(plugin / name) for name in shared),
             "-o", str(executable),
         ], cwd=root, check=True)
 

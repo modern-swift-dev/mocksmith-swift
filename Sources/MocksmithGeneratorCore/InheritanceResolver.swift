@@ -304,7 +304,7 @@ final class Scanner {
         return units
     }
 
-    func render(cached: GenerationCache?, identity: GeneratorIdentity?, snapshot: SourceSnapshot) throws -> GenerationCache {
+    func render(cached: GenerationCache?, identity: ExecutableIdentity?, snapshot: SourceSnapshot) throws -> GenerationCache {
         let snapshot = usesDependencySources ? snapshot : SourceSnapshot(
             modules: snapshot.modules,
             contents: snapshot.contents.filter { $0.module == targetModule }

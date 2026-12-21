@@ -42,24 +42,6 @@ private struct ImportCache: Codable, Equatable {
         }
     }
 
-    struct ExecutableIdentity: Codable, Equatable {
-        let path: String
-        let modificationDate: Date
-        let size: UInt64
-        let inode: UInt64
-
-        static func current() -> Self? {
-            guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath(),
-                  let attributes = try? FileManager.default.attributesOfItem(atPath: executable.path),
-                  let modificationDate = attributes[.modificationDate] as? Date,
-                  let size = attributes[.size] as? UInt64,
-                  let inode = attributes[.systemFileNumber] as? UInt64 else {
-                return nil
-            }
-            return Self(path: executable.path, modificationDate: modificationDate, size: size, inode: inode)
-        }
-    }
-
     let version: Int
     let executable: ExecutableIdentity
     let files: [String: Entry]
@@ -79,7 +61,7 @@ struct ImportScanner {
     }()
 
     private let cacheURL: URL
-    private let executable: ImportCache.ExecutableIdentity?
+    private let executable: ExecutableIdentity?
     private let previous: ImportCache?
     private var files: [String: ImportCache.Entry] = [:]
     /// Files changed after this instant may still be edited within their current
@@ -89,7 +71,7 @@ struct ImportScanner {
     init(cacheURL: URL) {
         self.cacheURL = cacheURL
         trustedChangeTime = Int64((Date().timeIntervalSince1970 - 1) * 1_000_000_000)
-        executable = ImportCache.ExecutableIdentity.current()
+        executable = ExecutableIdentity.current()
         if let data = try? Data(contentsOf: cacheURL),
            let cache = try? JSONDecoder().decode(ImportCache.self, from: data),
            cache.version == 3, cache.executable == executable {

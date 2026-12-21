@@ -6,7 +6,7 @@ package func generate(_ arguments: Arguments) throws {
     // this advisory cache outside that directory so it cannot become a resource.
     let cacheURL = arguments.cache
     let cached = (try? Data(contentsOf: cacheURL)).flatMap { try? JSONDecoder().decode(GenerationCache.self, from: $0) }
-    let identity = GeneratorIdentity.current()
+    let identity = ExecutableIdentity.current()
     let targetSnapshot = try SourceSnapshot(targetOf: arguments)
     func cacheMatches(_ snapshot: SourceSnapshot) -> Bool {
         identity != nil && cached?.generator == identity
