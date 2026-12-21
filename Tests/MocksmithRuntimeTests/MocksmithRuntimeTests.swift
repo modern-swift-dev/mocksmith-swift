@@ -273,6 +273,23 @@ import Testing
     #expect(throws: MockError.unstubbed("member")) { try member.invoke(3) }
 }
 
+@Test(arguments: [false, true]) func coupledVoidActionOutcomeNeverOverridesRegularStub(stubFirst: Bool) throws {
+    let member = MockMember<Int, Void, Void>()
+    var actions = 0
+    let addStub = { _ = member.addStub(matching: { _ in true }, outcomes: [.throwing(MockError.unstubbed("configured"))]) }
+    let addAction = { member.addAction(matching: { _ in true }, outcomes: [.returning(())], action: { _ in actions += 1 }) }
+    if stubFirst {
+        addStub()
+        addAction()
+    } else {
+        addAction()
+        addStub()
+    }
+
+    #expect(throws: MockError.unstubbed("configured")) { try member.invoke(1) }
+    #expect(actions == 1)
+}
+
 @Test func missingStubThrowsFrameworkError() {
     let member = MockMember<Void, Void, Void>(name: "work")
     #expect(throws: MockError.unstubbed("work")) { try member.invoke(()) }

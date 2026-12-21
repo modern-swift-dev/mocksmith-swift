@@ -118,7 +118,8 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
         actionStubs.removeAll { !$0.actionEnabled && !$0.stubEnabled }
     }
 
-    /// Runs the winning action and returns the winning stub's outcomes, if any. Call outside the member lock.
+    /// Runs the winning action and returns the winning stub's outcomes, if any. Coupled action stubs compete
+    /// with actions as usual, but their outcomes apply only when no stub matches. Call outside the member lock.
     func select(for arguments: borrowing Arguments, ephemeral: borrowing Ephemeral) -> Selection? {
         // Winners are tracked by index so non-matching candidates are never copied out of the
         // arrays. Each coupled matcher runs once and decides both its action and its stub side.
@@ -153,12 +154,11 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
                 stub = index
             }
         }
-        if let actionStubOutcome,
-           stub.map({ wins((actionStubs[actionStubOutcome].specificity, actionStubs[actionStubOutcome].id), over: (stubs[$0].specificity, stubs[$0].id)) }) ?? true {
-            return Selection(outcomes: actionStubs[actionStubOutcome].outcomes, cursor: actionStubs[actionStubOutcome].cursor)
-        }
         if let stub {
             return Selection(outcomes: stubs[stub].outcomes, cursor: stubs[stub].cursor)
+        }
+        if let actionStubOutcome {
+            return Selection(outcomes: actionStubs[actionStubOutcome].outcomes, cursor: actionStubs[actionStubOutcome].cursor)
         }
         return nil
     }
