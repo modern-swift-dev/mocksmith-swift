@@ -184,8 +184,8 @@ struct InitializerMember {
         }
         return switch parameters.count {
             case 0: "()"
-            case 1: parameters[0].local
-            default: "(" + parameters.map { "\($0.local): \($0.local)" }.joined(separator: ", ") + ")"
+            case 1: parameters[0].argument
+            default: "(" + parameters.map { "\($0.local): \($0.argument)" }.joined(separator: ", ") + ")"
         }
     }
 

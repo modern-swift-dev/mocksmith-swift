@@ -349,7 +349,7 @@ Perform(mock).load(.value(4)) { key, completion in completion(key + 1) }
 mock.load(4) { value in print(value) }
 ```
 
-This applies to `rethrows` too. Multiple ordinary nonescaping closure parameters are supported. Nonescaping initializer and subscript closures remain unsupported because an initializer or subscript cannot safely retain or replay them.
+This applies to `rethrows` too. Multiple ordinary nonescaping closure parameters are supported. Nonescaping initializer and subscript closures remain unsupported because an initializer or subscript cannot safely retain or replay them. An `@autoclosure` parameter is evaluated once when the call is recorded, then matched and verified as its value.
 
 ## Inherited protocols and composition aliases
 

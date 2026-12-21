@@ -289,3 +289,39 @@ private protocol ImplicitlyUnwrappedMacro {
     lenient.save(1)
     Verify(lenient, 1).save(.value(1))
 }
+
+// MARK: - Autoclosure parameters
+
+@Mockable
+protocol AutoclosurePlugin {
+    init(name: @autoclosure () -> String)
+    func log(_ message: @autoclosure () -> String, level: Int)
+    func evaluate(_ value: @autoclosure () throws -> Int) throws -> Int
+    subscript(key: @autoclosure () -> String) -> Int { get }
+}
+
+@Mockable(.macro)
+private protocol AutoclosureMacro {
+    init(name: @autoclosure () -> String)
+    func log(_ message: @autoclosure () -> String, level: Int)
+    func evaluate(_ value: @autoclosure () throws -> Int) throws -> Int
+    subscript(key: @autoclosure () -> String) -> Int { get }
+}
+
+@Test private func autoclosureParametersAreEvaluatedAndRecorded() throws {
+    let plugin = AutoclosurePluginMock(name: "plugin")
+    Given(plugin).log(.any, level: .any)
+    Given(plugin).evaluate(.value(2)).willReturn(3)
+    Given(plugin).subscriptGet(key: .value("k")).willReturn(4)
+    plugin.log("message", level: 1)
+    #expect(try plugin.evaluate(1 + 1) == 3)
+    #expect(plugin["k"] == 4)
+    Verify(plugin, 1).initializer(name: .value("plugin"))
+    Verify(plugin, 1).log(.value("message"), level: .value(1))
+    #expect(Calls(plugin).log(.any, level: .any).lastArgument?.message == "message")
+
+    let macro = AutoclosureMacroMock(name: "macro")
+    Given(macro).evaluate(.any).willAnswer { $0 * 10 }
+    #expect(try macro.evaluate(5) == 50)
+    Verify(macro, 1).initializer(name: .value("macro"))
+}

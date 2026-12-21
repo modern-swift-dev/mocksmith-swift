@@ -260,18 +260,18 @@ struct SubscriptMember {
 
     var invocationArguments: String {
         if isTransient, argumentsFieldCount > 1 {
-            let fields = parameters.map { "\($0.local): \($0.local)" } + (kind == .set ? ["newValue: newValue"] : [])
+            let fields = parameters.map { "\($0.local): \($0.argument)" } + (kind == .set ? ["newValue: newValue"] : [])
             return "\(argumentsType)(\(fields.joined(separator: ", ")))"
         }
         if kind == .get, parameters.count == 1, parameters[0].isPack {
             return "(repeat each \(parameters[0].local))"
         }
-        let fields = parameters.map { "\($0.local): \($0.local)" } + (kind == .set ? ["newValue: newValue"] : [])
+        let fields = parameters.map { "\($0.local): \($0.argument)" } + (kind == .set ? ["newValue: newValue"] : [])
         if fields.isEmpty {
             return "()"
         }
         if fields.count == 1 {
-            return parameters.first?.local ?? "newValue"
+            return parameters.first?.argument ?? "newValue"
         }
         return "(" + fields.joined(separator: ", ") + ")"
     }

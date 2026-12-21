@@ -11,14 +11,9 @@ struct ParameterInfo {
     let type: String
     let matcher: String
     let position: Int
-
-    init(external: String, local: String, type: String, matcher: String, position: Int) {
-        self.external = external
-        self.local = local
-        self.type = type
-        self.matcher = matcher
-        self.position = position
-    }
+    /// An `@autoclosure` parameter is evaluated when the call is recorded, so
+    /// its value is matched and recorded like any other argument.
+    let isAutoclosure: Bool
 
     /// Normalizes a declared function, initializer, or subscript parameter into
     /// the value its mock records and matches.
@@ -35,13 +30,17 @@ struct ParameterInfo {
         if parameter.ellipsis != nil {
             type = "[\(type)]"
         }
-        self.init(
-            external: external,
-            local: parameter.secondName?.text ?? (external == "_" ? unnamedLocal : external),
-            type: type,
-            matcher: "matching\(position)",
-            position: position
-        )
+        self.external = external
+        local = parameter.secondName?.text ?? (external == "_" ? unnamedLocal : external)
+        self.type = type
+        matcher = "matching\(position)"
+        self.position = position
+        isAutoclosure = isAutoclosureType(parameter.type)
+    }
+
+    /// The expression a witness records for this parameter.
+    var argument: String {
+        isAutoclosure ? "\(local)()" : local
     }
 
     var isPack: Bool {

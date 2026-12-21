@@ -138,9 +138,14 @@ func objectIdentifierList(_ metatypes: String) -> String {
 /// The type a mock records for a declared parameter. Specifiers such as
 /// `inout`, `borrowing`, `consuming`, `sending`, and `isolated`, and the
 /// `@escaping` attribute, only describe how the witness receives the value.
+/// An `@autoclosure` parameter records the value its closure produces.
 func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
     guard var attributed = type.as(AttributedTypeSyntax.self) else {
         return recordedType(type)
+    }
+    if hasAttribute(named: "autoclosure", in: attributed.attributes),
+       let function = attributed.baseType.as(FunctionTypeSyntax.self) {
+        return recordedType(function.returnClause.type)
     }
     attributed.specifiers = []
     attributed.attributes = attributed.attributes.filter { element in
@@ -222,11 +227,17 @@ func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, co
     return ("_MockOpaque\(position)", opaque.constraint.trimmedDescription)
 }
 
+func isAutoclosureType(_ type: TypeSyntax) -> Bool {
+    type.as(AttributedTypeSyntax.self).map { hasAttribute(named: "autoclosure", in: $0.attributes) } ?? false
+}
+
 /// Only a directly spelled function parameter is implicitly nonescaping.
-/// Optional functions and functions inside containers are ordinary stored values.
+/// Optional functions and functions inside containers are ordinary stored values,
+/// and an `@autoclosure` is recorded as the value it produces.
 func isNonescapingClosure(_ type: TypeSyntax) -> Bool {
     if let attributed = type.as(AttributedTypeSyntax.self) {
         return !hasAttribute(named: "escaping", in: attributed.attributes)
+            && !hasAttribute(named: "autoclosure", in: attributed.attributes)
             && isNonescapingClosure(attributed.baseType)
     }
     if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
