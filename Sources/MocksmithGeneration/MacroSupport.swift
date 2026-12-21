@@ -135,10 +135,9 @@ func objectIdentifierList(_ metatypes: String) -> String {
     return "[\(values.joined(separator: ", "))]"
 }
 
-/// The type a mock records for a declared parameter. Specifiers such as
-/// `inout`, `borrowing`, `consuming`, `sending`, and `isolated`, and the
-/// `@escaping` attribute, only describe how the witness receives the value.
-/// An `@autoclosure` parameter records the value its closure produces.
+/// The type a mock records for a declared parameter. The `@escaping`
+/// attribute only describes how the witness receives the value, and an
+/// `@autoclosure` parameter records the value its closure produces.
 func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
     guard var attributed = type.as(AttributedTypeSyntax.self) else {
         return recordedType(type)
@@ -147,23 +146,28 @@ func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
        let function = attributed.baseType.as(FunctionTypeSyntax.self) {
         return recordedType(function.returnClause.type)
     }
-    attributed.specifiers = []
     attributed.attributes = attributed.attributes.filter { element in
         guard let attribute = element.as(AttributeSyntax.self) else {
             return true
         }
         return attribute.attributeName.trimmedDescription != "escaping"
     }
-    guard attributed.attributes.isEmpty, attributed.lateSpecifiers.isEmpty else {
-        return TypeSyntax(attributed)
-    }
-    return recordedType(attributed.baseType)
+    return recordedType(TypeSyntax(attributed))
 }
 
-/// The type a mock records for a declared value. An implicitly unwrapped
-/// optional is only valid as a declaration's own type, so generic arguments
-/// spell it as a plain optional; witnesses keep the declared `!`.
+/// The type a mock records for a declared parameter, result, or property.
+/// Specifiers such as `inout`, `borrowing`, `consuming`, `sending`, and
+/// `isolated` only describe how the witness passes the value, and an
+/// implicitly unwrapped optional is only valid as a declaration's own type,
+/// so generic arguments spell it as a plain optional. Witnesses keep both.
 func recordedType(_ type: TypeSyntax) -> TypeSyntax {
+    if var attributed = type.as(AttributedTypeSyntax.self) {
+        attributed.specifiers = []
+        guard attributed.attributes.isEmpty, attributed.lateSpecifiers.isEmpty else {
+            return TypeSyntax(attributed)
+        }
+        return recordedType(attributed.baseType)
+    }
     guard let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) else {
         return type
     }

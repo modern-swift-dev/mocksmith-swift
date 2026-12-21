@@ -325,3 +325,32 @@ private protocol AutoclosureMacro {
     #expect(try macro.evaluate(5) == 50)
     Verify(macro, 1).initializer(name: .value("macro"))
 }
+
+// MARK: - Sending results
+
+final class SendingResultBox {
+    var value = 0
+}
+
+@Mockable
+protocol SendingResultPlugin {
+    func make() -> sending SendingResultBox
+    func find() -> sending String?
+}
+
+@Mockable(.macro)
+private protocol SendingResultMacro {
+    func make() -> sending SendingResultBox
+    func find() -> sending String?
+}
+
+@Test private func sendingResultsAreStubbedWithTheirValueType() {
+    let plugin = SendingResultPluginMock(defaults: .voidAndOptional)
+    Given(plugin).make().willAnswer { SendingResultBox() }
+    #expect(plugin.make().value == 0)
+    #expect(plugin.find() == nil)
+
+    let macro = SendingResultMacroMock()
+    Given(macro).find().willReturn("found")
+    #expect(macro.find() == "found")
+}
