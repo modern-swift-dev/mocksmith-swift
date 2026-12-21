@@ -57,6 +57,20 @@ import Testing
     #expect(try member.invoke(()) == 3)
 }
 
+@Test func appendingToAStubRemovedByResetIsIgnored() throws {
+    let member = MockMember<Void, Void, Int>(name: "value")
+    let registration = member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
+    let transient = TransientMockMember<Void, Void, Int>(name: "value")
+    let transientRegistration = transient.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
+    member.reset([.stubs])
+    transient.reset([.stubs])
+
+    registration.append([.returning(2)])
+    transientRegistration.append([.producing { 2 }])
+    #expect(throws: MockError.unstubbed("value")) { try member.invoke(()) }
+    #expect(throws: MockError.unstubbed("value")) { try transient.invoke(()) }
+}
+
 @Test func answersUseArgumentsAndMixWithFixedOutcomes() throws {
     enum Failure: Error { case expected }
     let member = MockMember<Int, Void, Int>()

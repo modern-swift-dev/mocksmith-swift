@@ -74,9 +74,11 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
         return nextID
     }
 
+    /// Appends outcomes to a stub; does nothing once a reset of `.stubs` removed it, so a fluent sequence
+    /// held across that reset cannot revive it.
     mutating func appendOutcomes(_ outcomes: [Outcome], toStub id: UInt64) {
         guard let index = stubs.firstIndex(where: { $0.id == id }) else {
-            preconditionFailure("Mock stub registration is no longer active")
+            return
         }
         stubs[index].outcomes.append(contentsOf: outcomes)
     }

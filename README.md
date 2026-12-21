@@ -192,6 +192,8 @@ resetMock(weather, scopes: [.invocations]) // selected state
 resetMock(ServiceMock.self, scopes: [.stubs, .actions])
 ```
 
+Resetting stubs detaches any fluent `Given` sequence still held: its later `then…` calls are ignored.
+
 Verification counts include integer literals, `.never`, `.exactly`, `.atLeast`, `.atMost`, and `.between`.
 Successful verification marks matching calls; `VerifyNoMoreInteractions` reports any calls not covered by successful verification.
 
