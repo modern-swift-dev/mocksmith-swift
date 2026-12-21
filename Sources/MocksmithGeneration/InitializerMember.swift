@@ -166,7 +166,7 @@ struct InitializerMember {
         guard usesRegistry else {
             return ""
         }
-        return "\(registrySetup)let member: \(channelType) = mock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n            "
+        return "\(registrySetup)let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelType)(name: \"\(displayName)\") }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -177,7 +177,7 @@ struct InitializerMember {
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "mock.\(channelName)"
+        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
     }
 
     var argumentsExpression: String {
@@ -283,13 +283,13 @@ struct InitializerMember {
         if isTransient {
             return availabilityPrefix + """
                     \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientTypeTokens))\(whereClause) {
-                        \(registryResolution)report(\(channelReference).verification(count: count))
+                        \(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))
                     }
             """
         }
         return availabilityPrefix + """
                 \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
-                    \(registryResolution)report(\(channelReference).verification(matching: \(matcherClosure), count: count))
+                    \(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))
                 }
         """
     }
@@ -311,9 +311,9 @@ struct InitializerMember {
         if isTransient {
             return availabilityPrefix + """
                     \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientTypeTokens))\(whereClause) {
-                        \(registryResolution)order._append(
-                            source: mock,
-                            invocations: { mock._mocksmithOrderedInvocations },
+                        \(registryResolution)_mocksmithOrder._append(
+                            source: _mocksmithMock,
+                            invocations: { _mocksmithMock._mocksmithOrderedInvocations },
                             member: "\(displayName)",
                             matches: { sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                             markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
@@ -323,9 +323,9 @@ struct InitializerMember {
         }
         return availabilityPrefix + """
                 \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
-                    \(registryResolution)order._append(
-                        source: mock,
-                        invocations: { mock._mocksmithOrderedInvocations },
+                    \(registryResolution)_mocksmithOrder._append(
+                        source: _mocksmithMock,
+                        invocations: { _mocksmithMock._mocksmithOrderedInvocations },
                         member: "\(displayName)",
                         matches: { sequence in \(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure)) },
                         markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }

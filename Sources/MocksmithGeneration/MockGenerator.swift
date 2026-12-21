@@ -278,50 +278,50 @@ package struct MockGenerator {
 
 
             \(access)struct StaticGiven {
-                fileprivate let mock: \(mockType).Type
+                fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticGivenFactories)
             }
 
             \(access)struct StaticVerify {
-                fileprivate let mock: \(mockType).Type
-                fileprivate let count: Count
-                fileprivate let report: (VerificationResult) -> Void
+                fileprivate let _mocksmithMock: \(mockType).Type
+                fileprivate let _mocksmithCount: Count
+                fileprivate let _mocksmithReport: (VerificationResult) -> Void
 
         \(staticVerifyFactories)
             }
 
             \(access)struct StaticCalls {
-                fileprivate let mock: \(mockType).Type
+                fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticCallsFactories)
             }
 
             \(access)struct StaticMockState {
-                fileprivate let mock: \(mockType).Type
+                fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticStateFactories)
             }
 
             \(access)struct StaticOrderExpect {
-                fileprivate let mock: \(mockType).Type
-                fileprivate let order: InOrder
+                fileprivate let _mocksmithMock: \(mockType).Type
+                fileprivate let _mocksmithOrder: InOrder
 
         \(staticOrderFactories)
             }
 
             \(access)struct StaticPerform {
-                fileprivate let mock: \(mockType).Type
+                fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticPerformFactories)
             }
 
-            \(access)\(isolation)static func given() -> StaticGiven { StaticGiven(mock: self) }
-            \(access)\(isolation)static func _mocksmithStaticCalls() -> StaticCalls { StaticCalls(mock: self) }
-            \(access)\(isolation)static func _mocksmithStaticState() -> StaticMockState { StaticMockState(mock: self) }
-            \(access)\(isolation)static func perform() -> StaticPerform { StaticPerform(mock: self) }
+            \(access)\(isolation)static func given() -> StaticGiven { StaticGiven(_mocksmithMock: self) }
+            \(access)\(isolation)static func _mocksmithStaticCalls() -> StaticCalls { StaticCalls(_mocksmithMock: self) }
+            \(access)\(isolation)static func _mocksmithStaticState() -> StaticMockState { StaticMockState(_mocksmithMock: self) }
+            \(access)\(isolation)static func perform() -> StaticPerform { StaticPerform(_mocksmithMock: self) }
             \(access)\(isolation)static func orderExpectations(in order: InOrder) -> StaticOrderExpect {
-                StaticOrderExpect(mock: self, order: order)
+                StaticOrderExpect(_mocksmithMock: self, _mocksmithOrder: order)
             }
             \(access)\(isolation)static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] {
                 StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)
@@ -330,7 +330,7 @@ package struct MockGenerator {
                 count: Count,
                 report: @escaping (VerificationResult) -> Void
             ) -> StaticVerify {
-                StaticVerify(mock: self, count: count, report: report)
+                StaticVerify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report)
             }
             \(access)\(isolation)static func resetMock(_ scopes: MockScope...) {
                 StaticMockRegistry.shared.reset(owner: Self.self, scopes: scopes)
@@ -347,37 +347,37 @@ package struct MockGenerator {
             + channelSection
             + defaultInitializer
             + "    \(access)struct Given {\n"
-            + "        fileprivate let mock: \(mockType)\(givenSection)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\(givenSection)\n"
             + "    }\n\n"
             + "    \(access)struct Verify {\n"
-            + "        fileprivate let mock: \(mockType)\n"
-            + "        fileprivate let count: Count\n"
-            + "        fileprivate let report: (VerificationResult) -> Void\(verifySection)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\n"
+            + "        fileprivate let _mocksmithCount: Count\n"
+            + "        fileprivate let _mocksmithReport: (VerificationResult) -> Void\(verifySection)\n"
             + "    }\n\n"
             + "    \(access)struct Calls {\n"
-            + "        fileprivate let mock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
             + "    }\n\n"
             + "    \(access)struct MockState {\n"
-            + "        fileprivate let mock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
             + "    }\n\n"
             + "    \(access)struct OrderExpect {\n"
-            + "        fileprivate let mock: \(mockType)\n"
-            + "        fileprivate let order: InOrder\(orderSection)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\n"
+            + "        fileprivate let _mocksmithOrder: InOrder\(orderSection)\n"
             + "    }\n\n"
             + "    \(access)struct Perform {\n"
-            + "        fileprivate let mock: \(mockType)\(performSection)\n"
+            + "        fileprivate let _mocksmithMock: \(mockType)\(performSection)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)func given() -> Given { Given(mock: self) }\n"
-            + "    \(access)\(isolation)func _mocksmithCalls() -> Calls { Calls(mock: self) }\n"
-            + "    \(access)\(isolation)func _mocksmithState() -> MockState { MockState(mock: self) }\n"
-            + "    \(access)\(isolation)func perform() -> Perform { Perform(mock: self) }\n"
+            + "    \(access)\(isolation)func given() -> Given { Given(_mocksmithMock: self) }\n"
+            + "    \(access)\(isolation)func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }\n"
+            + "    \(access)\(isolation)func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }\n"
+            + "    \(access)\(isolation)func perform() -> Perform { Perform(_mocksmithMock: self) }\n"
             + "    \(access)\(isolation)func orderExpectations(in order: InOrder) -> OrderExpect {\n"
-            + "        OrderExpect(mock: self, order: order)\n"
+            + "        OrderExpect(_mocksmithMock: self, _mocksmithOrder: order)\n"
             + "    }\n"
             + "    \(access)\(isolation)func verification(\n"
             + "        count: Count,\n"
             + "        report: @escaping (VerificationResult) -> Void\n"
-            + "    ) -> Verify { Verify(mock: self, count: count, report: report) }\n"
+            + "    ) -> Verify { Verify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report) }\n"
             + "    \(access)\(isolation)func resetMock(_ scopes: MockScope...) {\(resetSection)\(needsGenericRegistry ? "\n        _genericMockRegistry.reset(scopes)" : "")\n    }"
             + staticDSL
             + witnessSection + "\n}"

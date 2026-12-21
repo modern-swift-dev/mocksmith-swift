@@ -200,9 +200,9 @@ struct SubscriptMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let member: \(channelType) = StaticMockRegistry.shared.member(owner: mock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let member: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
-        return "\(registrySetup)let member: \(channelType) = mock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+        return "\(registrySetup)let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -216,7 +216,7 @@ struct SubscriptMember {
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "mock.\(channelName)"
+        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
     }
 
     var witnessChannelReference: String {
@@ -417,12 +417,12 @@ struct SubscriptMember {
         if isTransient {
             return declaration(
                 "\(signature)(\(factoryArguments("")))\(whereClause)",
-                body: "\(registryResolution)report(\(channelReference).verification(count: count))"
+                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
             )
         }
         return declaration(
             "\(signature)(\(factoryArguments(matcherDeclarations)))\(whereClause)",
-            body: "\(registryResolution)report(\(channelReference).verification(matching: \(matcherClosure), count: count))"
+            body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))"
         )
     }
 
@@ -441,15 +441,15 @@ struct SubscriptMember {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         let arguments = isTransient ? "" : matcherDeclarations
         let source = isStatic
-            ? "sourceType: mock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: mock) }"
-            : "source: mock, invocations: { mock._mocksmithOrderedInvocations }"
+            ? "sourceType: _mocksmithMock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            : "source: _mocksmithMock, invocations: { _mocksmithMock._mocksmithOrderedInvocations }"
         let matches = isTransient
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
             : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return declaration(
             "\(signature)(\(factoryArguments(arguments)))\(whereClause)",
             body: """
-            \(registryResolution)order._append(
+            \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
                 matches: { sequence in \(matches) },

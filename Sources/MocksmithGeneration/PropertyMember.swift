@@ -163,9 +163,9 @@ struct PropertyMember {
             return ""
         }
         if isStatic {
-            return "let member: \(channelType) = StaticMockRegistry.shared.member(owner: mock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+            return "let member: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
         }
-        return "let member: \(channelType) = mock._genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+        return "let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -179,7 +179,7 @@ struct PropertyMember {
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "mock.\(channelName)"
+        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
     }
 
     var witnessChannelReference: String {
@@ -304,17 +304,17 @@ struct PropertyMember {
         switch kind {
             case .get:
                 let verification = isTransient
-                    ? "\(channelReference).verification(count: count)"
-                    : "\(channelReference).verification(matching: { _ in true }, count: count)"
-                return declaration("func \(name)()", body: "\(registryResolution)report(\(verification))")
+                    ? "\(channelReference).verification(count: _mocksmithCount)"
+                    : "\(channelReference).verification(matching: { _ in true }, count: _mocksmithCount)"
+                return declaration("func \(name)()", body: "\(registryResolution)_mocksmithReport(\(verification))")
             case .set:
                 let signature = isTransient
                     ? "func \(name)(set: Void = ())"
                     : "func \(name)(set matching: Parameter<\(type)>)"
                 let verification = isTransient
-                    ? "\(channelReference).verification(count: count)"
-                    : "\(channelReference).verification(matching: { matching.matches($0) }, count: count)"
-                return declaration(signature, body: "\(registryResolution)report(\(verification))")
+                    ? "\(channelReference).verification(count: _mocksmithCount)"
+                    : "\(channelReference).verification(matching: { matching.matches($0) }, count: _mocksmithCount)"
+                return declaration(signature, body: "\(registryResolution)_mocksmithReport(\(verification))")
         }
     }
 
@@ -368,14 +368,14 @@ struct PropertyMember {
             let reference: String
             if usesRegistry {
                 if isStatic {
-                    resolution = "let member: \(setterType) = StaticMockRegistry.shared.member(owner: mock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let member: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
                 } else {
-                    resolution = "let member: \(setterType) = mock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let member: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
                 }
                 reference = "member"
             } else {
                 resolution = ""
-                reference = "mock.\(setterName)"
+                reference = "_mocksmithMock.\(setterName)"
             }
             setterRegistration = """
 
@@ -420,12 +420,12 @@ struct PropertyMember {
                     : "\(channelReference).matchesInvocation(sequence: sequence, matching: { matching.matches($0) })"
         }
         let source = isStatic
-            ? "sourceType: mock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: mock) }"
-            : "source: mock, invocations: { mock._mocksmithOrderedInvocations }"
+            ? "sourceType: _mocksmithMock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            : "source: _mocksmithMock, invocations: { _mocksmithMock._mocksmithOrderedInvocations }"
         return declaration(
             signature,
             body: """
-            \(registryResolution)order._append(
+            \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
                 matches: { sequence in \(matches) },

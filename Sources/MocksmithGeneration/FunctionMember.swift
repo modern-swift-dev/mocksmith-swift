@@ -195,9 +195,9 @@ struct FunctionMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let member: \(channelType) = StaticMockRegistry.shared.member(owner: mock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let member: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
-        return "\(registrySetup)let member: \(channelType) = mock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+        return "\(registrySetup)let member: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
 
     var witnessRegistryResolution: String {
@@ -215,7 +215,7 @@ struct FunctionMember {
     }
 
     var channelReference: String {
-        usesRegistry ? "member" : "mock.\(channelName)"
+        usesRegistry ? "member" : "_mocksmithMock.\(channelName)"
     }
 
     var argumentsStructDeclaration: String? {
@@ -460,12 +460,12 @@ struct FunctionMember {
             let labels = parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }.joined(separator: ", ")
             return method(
                 fluentSignature(arguments: labels),
-                body: "\(registryResolution)report(\(channelReference).verification(count: count))"
+                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
             )
         }
         return method(
             fluentSignature(arguments: matcherDeclarations),
-            body: "\(registryResolution)report(\(channelReference).verification(matching: \(matcherClosure), count: count))"
+            body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))"
         )
     }
 
@@ -484,15 +484,15 @@ struct FunctionMember {
             ? parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }.joined(separator: ", ")
             : matcherDeclarations
         let source = isStatic
-            ? "sourceType: mock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: mock) }"
-            : "source: mock, invocations: { mock._mocksmithOrderedInvocations }"
+            ? "sourceType: _mocksmithMock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            : "source: _mocksmithMock, invocations: { _mocksmithMock._mocksmithOrderedInvocations }"
         let matches = isTransient
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
             : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return method(
             fluentSignature(arguments: labels),
             body: """
-            \(registryResolution)order._append(
+            \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
                 matches: { sequence in \(matches) },

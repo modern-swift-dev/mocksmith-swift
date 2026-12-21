@@ -54,43 +54,43 @@
                     }
 
                     struct Given {
-                        fileprivate let mock: EmptyMock
+                        fileprivate let _mocksmithMock: EmptyMock
                     }
 
                     struct Verify {
-                        fileprivate let mock: EmptyMock
-                        fileprivate let count: Count
-                        fileprivate let report: (VerificationResult) -> Void
+                        fileprivate let _mocksmithMock: EmptyMock
+                        fileprivate let _mocksmithCount: Count
+                        fileprivate let _mocksmithReport: (VerificationResult) -> Void
                     }
 
                     struct Calls {
-                        fileprivate let mock: EmptyMock
+                        fileprivate let _mocksmithMock: EmptyMock
                     }
 
                     struct MockState {
-                        fileprivate let mock: EmptyMock
+                        fileprivate let _mocksmithMock: EmptyMock
                     }
 
                     struct OrderExpect {
-                        fileprivate let mock: EmptyMock
-                        fileprivate let order: InOrder
+                        fileprivate let _mocksmithMock: EmptyMock
+                        fileprivate let _mocksmithOrder: InOrder
                     }
 
                     struct Perform {
-                        fileprivate let mock: EmptyMock
+                        fileprivate let _mocksmithMock: EmptyMock
                     }
 
-                    func given() -> Given { Given(mock: self) }
-                    func _mocksmithCalls() -> Calls { Calls(mock: self) }
-                    func _mocksmithState() -> MockState { MockState(mock: self) }
-                    func perform() -> Perform { Perform(mock: self) }
+                    func given() -> Given { Given(_mocksmithMock: self) }
+                    func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }
+                    func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }
+                    func perform() -> Perform { Perform(_mocksmithMock: self) }
                     func orderExpectations(in order: InOrder) -> OrderExpect {
-                        OrderExpect(mock: self, order: order)
+                        OrderExpect(_mocksmithMock: self, _mocksmithOrder: order)
                     }
                     func verification(
                         count: Count,
                         report: @escaping (VerificationResult) -> Void
-                    ) -> Verify { Verify(mock: self, count: count, report: report) }
+                    ) -> Verify { Verify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report) }
                     func resetMock(_ scopes: MockScope...) {
                     }
                 }
@@ -355,7 +355,7 @@
             )
             XCTAssertTrue(source.contains("TransientMockMember<Void, Void, Token>"))
             XCTAssertTrue(source.contains("func make() -> _MocksmithProduceStub<Void, Void, Token, () -> Token>"))
-            XCTAssertTrue(source.contains("verification(count: count)"))
+            XCTAssertTrue(source.contains("verification(count: _mocksmithCount)"))
         }
 
         func testAssociatedTypesUseDistinctGenericParametersAndTypealiases() throws {
@@ -386,7 +386,7 @@
             )
 
             XCTAssertTrue(source.contains("StaticMock"))
-            XCTAssertTrue(source.contains("StaticMockRegistry.shared.member(owner: mock, key: \"_mock_make_0\", typeIDs: [ObjectIdentifier(Value.self)])"))
+            XCTAssertTrue(source.contains("StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"_mock_make_0\", typeIDs: [ObjectIdentifier(Value.self)])"))
             XCTAssertTrue(source.contains("static func make<Value: Equatable>"))
             XCTAssertTrue(source.contains("where Value: Sendable"))
             XCTAssertFalse(source.contains("_genericMockRegistry"))
@@ -414,9 +414,9 @@
             XCTAssertTrue(source.contains("public var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("public static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in mock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in mock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in mock._mock_subscript_get_"))
+            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_subscript_get_"))
         }
 
         func testDefaultPolicyGenerationUsesStructuralVoidAndAvoidsInitializerCollisions() throws {
@@ -573,7 +573,7 @@
             XCTAssertTrue(source.contains("func initializer(seed matching0: Parameter<Int>, labels matching1: Parameter<[String]>)"))
             XCTAssertTrue(source.contains("func initializer(name matching0: Parameter<String>)"))
             XCTAssertTrue(source.contains("func initializer()"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in mock._mock_initializer_0._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_initializer_0._mocksmithMarkVerified(sequence: sequence) }"))
         }
 
         func testGenericInitializerUsesSpecializationRegistry() throws {
