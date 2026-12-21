@@ -726,6 +726,26 @@
             )
         }
 
+        func testDiagnosesNonescapingSubscriptClosure() {
+            assertMacroExpansion(
+                """
+                @Mockable(.macro)
+                protocol Service {
+                    subscript(transform: (Int) -> Int) -> Int { get }
+                }
+                """,
+                expandedSource: """
+                protocol Service {
+                    subscript(transform: (Int) -> Int) -> Int { get }
+                }
+                """,
+                diagnostics: [
+                    DiagnosticSpec(message: "nonescaping subscript closures cannot be recorded", line: 3, column: 5)
+                ],
+                macros: macros
+            )
+        }
+
         func testDiagnosesSettableParameterPackSubscript() {
             assertMacroExpansion(
                 """

@@ -138,36 +138,39 @@ package struct MockGenerator {
                     continue
                 }
             }
-            if let subscriptDecl = item.decl.as(SubscriptDeclSyntax.self) {
-                let settable = hasSetter(subscriptDecl.accessorBlock)
-                let hasValuePack = subscriptDecl.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true
-                let transient = isTransientRequirement(subscriptDecl)
-                if transient, subscriptDecl.parameterClause.parameters.contains(where: {
-                    isNonescapingClosure($0.type)
-                }) {
-                    diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: subscriptDecl, in: context)
-                    valid = false
-                    continue
-                }
-                if settable, hasValuePack {
-                    diagnose("settable parameter-pack subscripts are not supported yet", at: subscriptDecl, in: context)
-                    valid = false
-                    continue
-                }
-                let transientFieldCount = subscriptDecl.parameterClause.parameters.count + (settable ? 1 : 0)
-                if transient, subscriptDecl.genericParameterClause != nil, transientFieldCount > 1 {
-                    diagnose("generic multiargument noncopyable subscripts cannot form a transient argument aggregate", at: subscriptDecl, in: context)
-                    valid = false
-                    continue
-                }
-                if SubscriptMember.isSupported(subscriptDecl) {
-                    continue
-                }
+            if let subscriptDecl = item.decl.as(SubscriptDeclSyntax.self), SubscriptMember.isSupported(subscriptDecl) {
+                valid = validate(subscriptDecl, in: context) && valid
+                continue
             }
             diagnose("@Mockable supports associated types, methods, properties, subscripts, and initializers", at: item.decl, in: context)
             valid = false
         }
         return valid
+    }
+
+    private func validate(_ subscriptDecl: SubscriptDeclSyntax, in context: some MacroExpansionContext) -> Bool {
+        let settable = hasSetter(subscriptDecl.accessorBlock)
+        let hasValuePack = subscriptDecl.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true
+        let transient = isTransientRequirement(subscriptDecl)
+        let hasNonescapingClosure = subscriptDecl.parameterClause.parameters.contains(where: { isNonescapingClosure($0.type) })
+        if transient, hasNonescapingClosure {
+            diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: subscriptDecl, in: context)
+            return false
+        }
+        if hasNonescapingClosure {
+            diagnose("nonescaping subscript closures cannot be recorded", at: subscriptDecl, in: context)
+            return false
+        }
+        if settable, hasValuePack {
+            diagnose("settable parameter-pack subscripts are not supported yet", at: subscriptDecl, in: context)
+            return false
+        }
+        let transientFieldCount = subscriptDecl.parameterClause.parameters.count + (settable ? 1 : 0)
+        if transient, subscriptDecl.genericParameterClause != nil, transientFieldCount > 1 {
+            diagnose("generic multiargument noncopyable subscripts cannot form a transient argument aggregate", at: subscriptDecl, in: context)
+            return false
+        }
+        return true
     }
 
     package func render() -> String {
