@@ -158,7 +158,7 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         )
     }
 
-    public func invocationCount(matching: @escaping (Arguments) -> Bool) -> Int {
+    func invocationCount(matching: @escaping (Arguments) -> Bool) -> Int {
         let snapshot = state.withLock { $0.invocationArguments }
         return snapshot.reduce(into: 0) {
             if matching($1) {

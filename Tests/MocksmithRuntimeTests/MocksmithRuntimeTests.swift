@@ -1,4 +1,4 @@
-import Mocksmith
+@testable import Mocksmith
 import Testing
 
 @Test func memberUsesSpecificNewestStubAndRepeatsLastOutcome() throws {

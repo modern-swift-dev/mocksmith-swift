@@ -139,7 +139,7 @@ public final class StaticMockRegistry: Sendable {
         return snapshots.flatMap { $0() }
     }
 
-    public func remove(owner: Any.Type, key: String) {
+    func remove(owner: Any.Type, key: String) {
         let identifier = ObjectIdentifier(owner)
         let retired = entries.withLock { entries in
             let keys = entries.keys.filter { $0.owner == identifier && $0.key == key }

@@ -135,7 +135,7 @@ public final class TransientMockMember<
         state.withLock { $0.invocations.append(nextMockInvocationSequence()) }
     }
 
-    public var invocationCount: Int {
+    var invocationCount: Int {
         state.withLock { $0.invocations.count }
     }
 

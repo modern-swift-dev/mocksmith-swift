@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import Mocksmith
+@testable import Mocksmith
 import Synchronization
 import Testing
 

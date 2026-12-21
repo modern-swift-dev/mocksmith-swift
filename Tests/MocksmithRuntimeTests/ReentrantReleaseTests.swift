@@ -1,5 +1,5 @@
 import Foundation
-import Mocksmith
+@testable import Mocksmith
 import Testing
 
 private final class ReleaseProbe: Sendable {
