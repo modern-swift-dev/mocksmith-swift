@@ -726,6 +726,33 @@
             )
         }
 
+        func testDiagnosesNestedOpaqueParameterTypes() {
+            let message = "opaque types nested inside a parameter type are not supported; use a generic parameter"
+            assertMacroExpansion(
+                """
+                @Mockable(.macro)
+                protocol Service {
+                    func store(_ values: [some Equatable])
+                    init(value: (some Equatable)?)
+                    subscript(keys: [some Hashable]) -> Int { get }
+                }
+                """,
+                expandedSource: """
+                protocol Service {
+                    func store(_ values: [some Equatable])
+                    init(value: (some Equatable)?)
+                    subscript(keys: [some Hashable]) -> Int { get }
+                }
+                """,
+                diagnostics: [
+                    DiagnosticSpec(message: message, line: 3, column: 5),
+                    DiagnosticSpec(message: message, line: 4, column: 5),
+                    DiagnosticSpec(message: message, line: 5, column: 5)
+                ],
+                macros: macros
+            )
+        }
+
         func testDiagnosesNonescapingSubscriptClosure() {
             assertMacroExpansion(
                 """

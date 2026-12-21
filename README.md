@@ -336,7 +336,7 @@ These members use a transient channel: arguments are borrowed and never retained
 - read-only/read-write properties and subscripts, including async, untyped/typed-throwing getters and static or generic subscripts;
 - sync/async methods, untyped throws, typed throws, and `rethrows`;
 - generic methods, initializers, and subscripts with constraints;
-- standard value packs, plus `some Protocol` input parameters;
+- standard value packs, plus parameters whose whole type is `some Protocol`;
 - associated and primary associated types with constraints;
 - overloads, variadics, `inout` snapshots, and copyable ownership modifiers;
 - `Self` inputs/results and dependent `Self.Associated` paths;
@@ -403,6 +403,6 @@ Use `.void` for setup mocks whose unstubbed nonthrowing `Void` requirements shou
 
 ## Swift 6.3 limits
 
-Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported. Swift 6.3 rejects noncopyable associated types, so Mocksmith diagnoses them precisely. Parameter packs currently require one pack parameter, and named noncopyable types require `@MockNoncopyable`.
+Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported when `some` is the whole parameter type, not nested as in `[some P]`. Swift 6.3 rejects noncopyable associated types, so Mocksmith diagnoses them precisely. Parameter packs currently require one pack parameter, and named noncopyable types require `@MockNoncopyable`.
 
 Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph. Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported. Generic requirements with several noncopyable arguments require a named wrapper parameter. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.

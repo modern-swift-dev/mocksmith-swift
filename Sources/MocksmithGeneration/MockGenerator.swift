@@ -92,6 +92,11 @@ package struct MockGenerator {
                 }
                 continue
             }
+            if declaredParameters(of: item.decl).contains(where: { hasNestedOpaqueType($0.type) }) {
+                diagnose("opaque types nested inside a parameter type are not supported; use a generic parameter", at: item.decl, in: context)
+                valid = false
+                continue
+            }
             if let function = item.decl.as(FunctionDeclSyntax.self) {
                 let transient = isTransientRequirement(function)
                 if transient, function.signature.parameterClause.parameters.contains(where: {
@@ -146,6 +151,19 @@ package struct MockGenerator {
             valid = false
         }
         return valid
+    }
+
+    private func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {
+        if let function = declaration.as(FunctionDeclSyntax.self) {
+            return Array(function.signature.parameterClause.parameters)
+        }
+        if let initializer = declaration.as(InitializerDeclSyntax.self) {
+            return Array(initializer.signature.parameterClause.parameters)
+        }
+        if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
+            return Array(subscriptDecl.parameterClause.parameters)
+        }
+        return []
     }
 
     private func validate(_ subscriptDecl: SubscriptDeclSyntax, in context: some MacroExpansionContext) -> Bool {

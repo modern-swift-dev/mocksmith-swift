@@ -223,6 +223,14 @@ func isVoidType(_ type: TypeSyntax) -> Bool {
     return false
 }
 
+/// Whether a parameter spells `some` anywhere but as its whole type, such as
+/// `[some P]` or `(some P)?`. Only a whole opaque type becomes a generic parameter.
+func hasNestedOpaqueType(_ type: TypeSyntax) -> Bool {
+    let recorded = recordedParameterType(type)
+    let nested = recorded.as(SomeOrAnyTypeSyntax.self).map { Syntax($0.constraint) } ?? Syntax(recorded)
+    return nested.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .keyword(.some) }
+}
+
 func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, constraint: String)? {
     guard let opaque = recordedParameterType(type).as(SomeOrAnyTypeSyntax.self),
           opaque.someOrAnySpecifier.tokenKind == .keyword(.some) else {
