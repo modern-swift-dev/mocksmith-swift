@@ -2,7 +2,7 @@ import Foundation
 
 /// Minimal SHA-256 for content fingerprints in the import cache.
 ///
-/// Identical to `Sources/MocksmithGenerator/SHA256.swift`; build plugins
+/// Identical to `Sources/MocksmithGeneratorCore/SHA256.swift`; build plugins
 /// cannot depend on package targets, so the implementation is duplicated.
 enum SHA256 {
     private static let roundConstants: [UInt32] = [

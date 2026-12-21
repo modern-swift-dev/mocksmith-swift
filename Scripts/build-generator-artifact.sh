@@ -18,7 +18,7 @@ source_fingerprint() {
         cd "$repo_root"
         git ls-files --cached --others --exclude-standard -- \
             Package.swift Package.resolved LICENSE Scripts/build-generator-artifact.sh \
-            Sources/MocksmithGenerator Sources/MocksmithGeneration |
+            Sources/MocksmithGenerator Sources/MocksmithGeneratorCore Sources/MocksmithGeneration |
             LC_ALL=C sort |
             while IFS= read -r source_file; do
                 shasum -a 256 "$source_file"

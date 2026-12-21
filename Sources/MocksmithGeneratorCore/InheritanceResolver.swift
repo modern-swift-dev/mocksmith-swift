@@ -1,0 +1,674 @@
+import Foundation
+import MocksmithGeneration
+import SwiftParser
+import SwiftSyntax
+import SwiftSyntaxMacroExpansion
+
+let markerOrder = ["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProtocol"]
+let markerNames = Set(markerOrder)
+/// Reports each parsed source on standard error, so tests can prove that a
+/// cache hit skipped parsing.
+let traceParsing = ProcessInfo.processInfo.environment["MOCKSMITH_GENERATOR_TRACE_PARSING"] == "1"
+
+struct PreparedMock {
+    let input: MockGenerationInput
+    let generator: MockGenerator
+}
+
+struct DeclarationID: Hashable, CustomStringConvertible {
+    let module: String
+    let name: String
+
+    var description: String {
+        "\(module).\(name)"
+    }
+}
+
+struct SourceUnit {
+    let module: String
+    let path: String
+    let tree: SourceFileSyntax
+    /// Every module imported at top level, including inside `#if` clauses,
+    /// whose conditions the generator cannot evaluate.
+    let importedModules: Set<String>
+    /// The imported modules this file re-exports with `@_exported import`.
+    let exportedModules: Set<String>
+    let imports: CodeBlockItemListSyntax
+    private let locations: LazySourceLocations
+
+    init(module: String, path: String, tree: SourceFileSyntax, imports: CodeBlockItemListSyntax) {
+        self.module = module
+        self.path = path
+        self.tree = tree
+        importedModules = importedModuleNames(in: imports, exportedOnly: false)
+        exportedModules = importedModuleNames(in: imports, exportedOnly: true)
+        self.imports = imports
+        locations = LazySourceLocations(path: path, tree: tree)
+    }
+
+    func location(of node: some SyntaxProtocol) -> SourceDiagnostic.Location {
+        let location = locations.converter.location(for: node.positionAfterSkippingLeadingTrivia)
+        return .init(path: path, line: location.line, column: location.column)
+    }
+}
+
+/// Builds the line table for a file on first use and shares it across every
+/// diagnostic reported against that file.
+final class LazySourceLocations {
+    private(set) lazy var converter = SourceLocationConverter(fileName: path, tree: tree)
+    private let path: String
+    private let tree: SourceFileSyntax
+
+    init(path: String, tree: SourceFileSyntax) {
+        self.path = path
+        self.tree = tree
+    }
+}
+
+struct ProtocolRecord {
+    let id: DeclarationID
+    let declaration: ProtocolDeclSyntax
+    let unit: Int
+}
+
+struct AliasRecord {
+    let id: DeclarationID
+    let declaration: TypeAliasDeclSyntax
+    let unit: Int
+}
+
+enum AccessLevel: String {
+    case internalAccess = "internal"
+    case package
+    case `public`
+
+    static func read(from record: ProtocolRecord, units: [SourceUnit]) throws -> Self {
+        let modifiers = Set(record.declaration.modifiers.map(\.name.text))
+        if modifiers.contains("private") || modifiers.contains("fileprivate") {
+            throw GeneratorError.source(
+                units[record.unit].location(of: record.declaration),
+                "@Mockable build plugin generation requires an internal, package, or public top-level protocol"
+            )
+        }
+        if modifiers.contains("public") {
+            return .public
+        }
+        if modifiers.contains("package") {
+            return .package
+        }
+        return .internalAccess
+    }
+}
+
+struct TypeReference {
+    let module: String?
+    let name: String
+    let hasGenericArguments: Bool
+}
+
+enum ResolvedDeclaration: Hashable {
+    case protocolDecl(DeclarationID)
+    case alias(DeclarationID)
+}
+
+/// A protocol or alias with everything it inherits, parents first.
+struct InheritanceClosure {
+    private(set) var protocols: [ProtocolRecord] = []
+    private(set) var aliases: [AliasRecord] = []
+    private(set) var markers = Set<String>()
+    private var protocolIDs = Set<DeclarationID>()
+    private var aliasIDs = Set<DeclarationID>()
+
+    init() {}
+
+    init(marker: String) {
+        markers = [marker]
+    }
+
+    /// Keeps the first occurrence of each declaration, matching a depth-first
+    /// walk that skips already visited declarations.
+    mutating func append(_ other: Self) {
+        for record in other.protocols where protocolIDs.insert(record.id).inserted {
+            protocols.append(record)
+        }
+        for record in other.aliases where aliasIDs.insert(record.id).inserted {
+            aliases.append(record)
+        }
+        markers.formUnion(other.markers)
+    }
+
+    mutating func append(_ record: ProtocolRecord) {
+        if protocolIDs.insert(record.id).inserted {
+            protocols.append(record)
+        }
+    }
+
+    mutating func append(_ record: AliasRecord) {
+        if aliasIDs.insert(record.id).inserted {
+            aliases.append(record)
+        }
+    }
+}
+
+struct FlattenedProtocol {
+    let records: [ProtocolRecord]
+    let aliases: [AliasRecord]
+    let members: [MemberBlockItemSyntax]
+    let markers: Set<String>
+    let attributes: [AttributeSyntax]
+    let whereRequirements: [String]
+}
+
+final class Scanner {
+    private struct SourceKey: Hashable {
+        let module: String
+        let path: String
+    }
+
+    private let targetModule: String
+    private var units: [SourceUnit] = []
+    private let availableSourceModules: Set<String>
+    /// Whether any root mock inherits requirements, which is the only case that
+    /// needs sources beyond the target module's own `@Mockable` candidates.
+    let usesDependencySources: Bool
+    private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
+    private var aliases: [DeclarationID: [AliasRecord]] = [:]
+    /// Sources not parsed as candidates, by module; resolution parses them on demand.
+    private var remainingSources: [String: [SourceInput]] = [:]
+    /// Unparsed sources by module and by a name they may declare.
+    private var declarationIndex: [String: [String: [SourceInput]]] = [:]
+    private var loadedSources = Set<SourceKey>()
+    private var reexports: [String: Set<String>] = [:]
+    private var closures: [ResolvedDeclaration: InheritanceClosure] = [:]
+    private var resolving = Set<ResolvedDeclaration>()
+    private var memberKeys: [SyntaxIdentifier: String] = [:]
+    private var memberTexts: [SyntaxIdentifier: String] = [:]
+    private var importTexts: [Int: [String]] = [:]
+
+    /// Parses only the target module's candidates. Call `loadRemainingSources`
+    /// before rendering when `usesDependencySources` is true.
+    init(targetModule: String, snapshot: SourceSnapshot) throws {
+        self.targetModule = targetModule
+        availableSourceModules = Set(snapshot.modules)
+
+        let targetInputs = snapshot.contents.filter { $0.module == targetModule }
+        let targetCandidates = Self.parse(targetInputs, onlyMockableCandidates: true)
+        try validateBuildPluginDeclarations(targetCandidates)
+        usesDependencySources = targetCandidates.contains(where: requiresDependencySources)
+        register(targetCandidates)
+    }
+
+    /// Makes every source not already loaded as a candidate available to
+    /// inherited-protocol resolution, which parses only the files it needs.
+    func loadRemainingSources(from snapshot: SourceSnapshot) {
+        for input in snapshot.contents where !loadedSources.contains(SourceKey(module: input.module, path: input.path)) {
+            remainingSources[input.module, default: []].append(input)
+        }
+    }
+
+    private func load(_ sources: [SourceInput]) {
+        register(Self.parse(sources.filter { !loadedSources.contains(SourceKey(module: $0.module, path: $0.path)) }))
+    }
+
+    /// Parses the sources of `module` that may declare `name`. The module's
+    /// sources are indexed lexically on first use; files whose declarations
+    /// cannot be read that way are parsed immediately.
+    private func loadDeclarations(named name: String, in module: String) {
+        if declarationIndex[module] == nil {
+            var index: [String: [SourceInput]] = [:]
+            var unindexed: [SourceInput] = []
+            for input in remainingSources[module] ?? [] where !loadedSources.contains(SourceKey(module: input.module, path: input.path)) {
+                guard let names = declaredNames(in: input.source) else {
+                    unindexed.append(input)
+                    continue
+                }
+                for name in names {
+                    index[name, default: []].append(input)
+                }
+            }
+            declarationIndex[module] = index
+            load(unindexed)
+        }
+        load(declarationIndex[module]?.removeValue(forKey: name) ?? [])
+    }
+
+    /// The modules that `module` makes visible to its importers through
+    /// `@_exported import`, transitively.
+    private func reexportedModules(of module: String) -> Set<String> {
+        var result = Set<String>()
+        var pending = [module]
+        while let next = pending.popLast() {
+            for exported in directlyReexportedModules(of: next) where result.insert(exported).inserted {
+                pending.append(exported)
+            }
+        }
+        return result
+    }
+
+    private func directlyReexportedModules(of module: String) -> Set<String> {
+        if let modules = reexports[module] {
+            return modules
+        }
+        load((remainingSources[module] ?? []).filter { containsText("@_exported", in: $0.source) })
+        let modules = Set(units.filter { $0.module == module }.flatMap(\.exportedModules))
+        reexports[module] = modules
+        return modules
+    }
+
+    private func register(_ parsed: [SourceUnit]) {
+        for unit in parsed {
+            let unitIndex = units.count
+            units.append(unit)
+            loadedSources.insert(SourceKey(module: unit.module, path: unit.path))
+            for item in unit.tree.statements {
+                if let declaration = item.item.as(ProtocolDeclSyntax.self) {
+                    let record = ProtocolRecord(
+                        id: .init(module: unit.module, name: declaration.name.text),
+                        declaration: declaration,
+                        unit: unitIndex
+                    )
+                    protocols[record.id, default: []].append(record)
+                } else if let declaration = item.item.as(TypeAliasDeclSyntax.self) {
+                    let record = AliasRecord(
+                        id: .init(module: unit.module, name: declaration.name.text),
+                        declaration: declaration,
+                        unit: unitIndex
+                    )
+                    aliases[record.id, default: []].append(record)
+                }
+            }
+        }
+    }
+
+    private static func parse(
+        _ sources: [SourceInput],
+        onlyMockableCandidates: Bool = false
+    ) -> [SourceUnit] {
+        var units: [SourceUnit] = []
+        for input in sources {
+            if onlyMockableCandidates {
+                guard containsText("Mockable", in: input.source) else {
+                    continue
+                }
+            } else if !["protocol", "typealias", "@_exported"].contains(where: { containsText($0, in: input.source) }) {
+                continue
+            }
+            if traceParsing {
+                FileHandle.standardError.write(Data("MocksmithGenerator: parsed \(input.path)\n".utf8))
+            }
+            let tree = Parser.parse(source: input.source)
+            units.append(
+                SourceUnit(module: input.module, path: input.path, tree: tree, imports: importStatements(in: tree.statements))
+            )
+        }
+        return units
+    }
+
+    func render(cached: GenerationCache?, identity: GeneratorIdentity?, snapshot: SourceSnapshot) throws -> GenerationCache {
+        let snapshot = usesDependencySources ? snapshot : SourceSnapshot(
+            modules: snapshot.modules,
+            contents: snapshot.contents.filter { $0.module == targetModule }
+        )
+        let roots = protocols.values
+            .flatMap(\.self)
+            .filter {
+                $0.id.module == targetModule
+                    && hasAttribute(named: "Mockable", in: $0.declaration.attributes)
+                    && (hasCustomInheritance($0.declaration) || requestsBuildPlugin($0.declaration))
+            }
+            .sorted {
+                if $0.id.name != $1.id.name {
+                    return $0.id.name < $1.id.name
+                }
+                return units[$0.unit].path < units[$1.unit].path
+            }
+
+        var preparedMocks: [String: [PreparedMock]] = [:]
+        var importLines: [String: Set<String>] = [:]
+        for root in roots {
+            loadDeclarations(named: root.id.name, in: root.id.module)
+            if protocols[root.id]?.count != 1 {
+                throw sourceError(at: root, "ambiguous top-level protocol '\(root.id.name)' in module '\(root.id.module)'")
+            }
+            let access = try AccessLevel.read(from: root, units: units)
+            let flattened = try flatten(root)
+            let path = units[root.unit].path
+            try preparedMocks[path, default: []].append(prepareMock(root: root, access: access, flattened: flattened))
+
+            let contributingUnits = Set(flattened.records.map(\.unit) + flattened.aliases.map(\.unit))
+            for unitIndex in contributingUnits {
+                importLines[path, default: ["import Mocksmith"]].formUnion(importTexts(of: unitIndex))
+            }
+        }
+
+        var files: [String: GeneratedFile] = [:]
+        for (path, mocks) in preparedMocks {
+            let input = FileGenerationInput(mocks: mocks.map(\.input), imports: (importLines[path] ?? []).sorted())
+            if let identity, let cached, cached.generator == identity, cached.targetModule == targetModule,
+               let file = cached.files[path], file.input == input {
+                files[path] = file
+                continue
+            }
+            let sections = mocks.map { $0.generator.render() }
+            let imports = input.imports.joined(separator: "\n")
+            let source = "\(emptyGeneratedFile)\(imports)\n\n\(sections.joined(separator: "\n\n"))\n"
+            files[path] = GeneratedFile(input: input, source: source)
+        }
+        return GenerationCache(
+            generator: identity, targetModule: targetModule, snapshot: snapshot,
+            usesDependencySources: usesDependencySources, files: files
+        )
+    }
+
+    /// The import statements a mock needs for declarations from this unit.
+    private func importTexts(of unitIndex: Int) -> [String] {
+        if let texts = importTexts[unitIndex] {
+            return texts
+        }
+        let unit = units[unitIndex]
+        var texts = unit.module == targetModule ? [] : ["import \(unit.module)"]
+        texts += importStatements(in: unit.imports, excluding: targetModule).map(\.trimmedDescription)
+        importTexts[unitIndex] = texts
+        return texts
+    }
+
+    private func flatten(_ root: ProtocolRecord) throws -> FlattenedProtocol {
+        let closure = try inheritanceClosure(of: root)
+        let orderedProtocols = closure.protocols
+
+        var memberOrder: [String] = []
+        var membersByKey: [String: MemberBlockItemSyntax] = [:]
+        var attributes: [AttributeSyntax] = []
+        var seenAttributes = Set<String>()
+        var whereRequirements: [String] = []
+        var seenRequirements = Set<String>()
+
+        for record in orderedProtocols {
+            for member in record.declaration.memberBlock.members {
+                let key = cachedMemberKey(member)
+                if membersByKey[key] == nil {
+                    memberOrder.append(key)
+                }
+                membersByKey[key] = membersByKey[key].map { mergeRequirements($0, member) } ?? member
+            }
+            for element in record.declaration.attributes {
+                guard let attribute = element.as(AttributeSyntax.self), isRelevant(attribute) else {
+                    continue
+                }
+                let text = attribute.trimmedDescription
+                if seenAttributes.insert(text).inserted {
+                    attributes.append(attribute)
+                }
+            }
+            for requirement in record.declaration.genericWhereClause?.requirements ?? [] {
+                let text = requirement.trimmedDescription
+                if seenRequirements.insert(text).inserted {
+                    whereRequirements.append(text)
+                }
+            }
+        }
+
+        return FlattenedProtocol(
+            records: orderedProtocols,
+            aliases: closure.aliases,
+            members: memberOrder.compactMap { membersByKey[$0] },
+            markers: closure.markers,
+            attributes: attributes,
+            whereRequirements: whereRequirements
+        )
+    }
+
+    /// Shared parents are resolved once per run rather than once per mock.
+    private func inheritanceClosure(of record: ProtocolRecord) throws -> InheritanceClosure {
+        let node = ResolvedDeclaration.protocolDecl(record.id)
+        if let closure = closures[node] {
+            return closure
+        }
+        guard resolving.insert(node).inserted else {
+            throw sourceError(at: record, "protocol inheritance cycle involving '\(record.id)'")
+        }
+        defer { resolving.remove(node) }
+
+        var closure = InheritanceClosure()
+        for inherited in record.declaration.inheritanceClause?.inheritedTypes ?? [] {
+            for reference in try references(in: inherited.type, unit: record.unit) {
+                try closure.append(inheritanceClosure(of: reference, from: record.unit))
+            }
+        }
+        closure.append(record)
+        closures[node] = closure
+        return closure
+    }
+
+    private func inheritanceClosure(of record: AliasRecord) throws -> InheritanceClosure {
+        let node = ResolvedDeclaration.alias(record.id)
+        if let closure = closures[node] {
+            return closure
+        }
+        if record.declaration.genericParameterClause != nil || record.declaration.genericWhereClause != nil {
+            throw sourceError(at: record, "generic protocol-composition alias '\(record.id)' is not supported")
+        }
+        guard resolving.insert(node).inserted else {
+            throw sourceError(at: record, "protocol-composition alias cycle involving '\(record.id)'")
+        }
+        defer { resolving.remove(node) }
+
+        var closure = InheritanceClosure()
+        for reference in try references(in: record.declaration.initializer.value, unit: record.unit) {
+            try closure.append(inheritanceClosure(of: reference, from: record.unit))
+        }
+        closure.append(record)
+        closures[node] = closure
+        return closure
+    }
+
+    private func inheritanceClosure(of reference: TypeReference, from unit: Int) throws -> InheritanceClosure {
+        if markerNames.contains(reference.name) {
+            return InheritanceClosure(marker: reference.name)
+        }
+        if reference.hasGenericArguments {
+            throw GeneratorError.source(
+                units[unit].location(of: units[unit].tree),
+                "generic inherited protocol references are not supported: '\(reference.name)'"
+            )
+        }
+        switch try resolve(reference, from: unit) {
+            case let .protocolDecl(id):
+                return try inheritanceClosure(of: uniqueProtocol(id, referencedFrom: unit))
+            case let .alias(id):
+                return try inheritanceClosure(of: uniqueAlias(id, referencedFrom: unit))
+        }
+    }
+
+    private func cachedMemberKey(_ member: MemberBlockItemSyntax) -> String {
+        if let key = memberKeys[member.id] {
+            return key
+        }
+        let key = memberKey(member.decl)
+        memberKeys[member.id] = key
+        return key
+    }
+
+    private func resolve(_ reference: TypeReference, from unit: Int) throws -> ResolvedDeclaration {
+        if let module = reference.module {
+            guard availableSourceModules.contains(module) else {
+                throw GeneratorError.source(
+                    units[unit].location(of: units[unit].tree),
+                    "inherited protocol '\(module).\(reference.name)' has no readable source available; binary, SDK, and precompiled modules are unsupported"
+                )
+            }
+            loadDeclarations(named: reference.name, in: module)
+            return try resolvedDeclaration(.init(module: module, name: reference.name), referencedFrom: unit)
+        }
+
+        let local = DeclarationID(module: units[unit].module, name: reference.name)
+        loadDeclarations(named: reference.name, in: local.module)
+        if protocols[local] != nil || aliases[local] != nil {
+            return try resolvedDeclaration(local, referencedFrom: unit)
+        }
+
+        let directlyImported = units[unit].importedModules.filter(availableSourceModules.contains)
+        let importedModules = directlyImported
+            .union(directlyImported.flatMap(reexportedModules(of:)))
+            .filter(availableSourceModules.contains)
+        for module in importedModules {
+            loadDeclarations(named: reference.name, in: module)
+        }
+        let candidates = importedModules
+            .map { DeclarationID(module: $0, name: reference.name) }
+            .filter { protocols[$0] != nil || aliases[$0] != nil }
+            .sorted { $0.description < $1.description }
+
+        guard candidates.count == 1, let candidate = candidates.first else {
+            let detail = candidates.isEmpty
+                ? "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; binary, SDK, and precompiled modules are unsupported"
+                : "ambiguous inherited name '\(reference.name)': \(candidates.map(\.description).joined(separator: ", "))"
+            throw GeneratorError.source(units[unit].location(of: units[unit].tree), detail)
+        }
+        return try resolvedDeclaration(candidate, referencedFrom: unit)
+    }
+
+    private func resolvedDeclaration(_ id: DeclarationID, referencedFrom unit: Int) throws -> ResolvedDeclaration {
+        let protocolCount = protocols[id]?.count ?? 0
+        let aliasCount = aliases[id]?.count ?? 0
+        guard protocolCount + aliasCount == 1 else {
+            let message = protocolCount + aliasCount == 0
+                ? "cannot resolve inherited name '\(id)'"
+                : "ambiguous inherited declaration '\(id)'"
+            throw GeneratorError.source(units[unit].location(of: units[unit].tree), message)
+        }
+        return protocolCount == 1 ? .protocolDecl(id) : .alias(id)
+    }
+
+    private func uniqueProtocol(_ id: DeclarationID, referencedFrom unit: Int) throws -> ProtocolRecord {
+        guard let values = protocols[id], values.count == 1, let value = values.first else {
+            throw GeneratorError.source(units[unit].location(of: units[unit].tree), "ambiguous protocol '\(id)'")
+        }
+        return value
+    }
+
+    private func uniqueAlias(_ id: DeclarationID, referencedFrom unit: Int) throws -> AliasRecord {
+        guard let values = aliases[id], values.count == 1, let value = values.first else {
+            throw GeneratorError.source(units[unit].location(of: units[unit].tree), "ambiguous typealias '\(id)'")
+        }
+        return value
+    }
+
+    private func references(in type: TypeSyntax, unit: Int) throws -> [TypeReference] {
+        if markerNames.contains(simpleName(type.trimmedDescription)) {
+            return [.init(module: nil, name: simpleName(type.trimmedDescription), hasGenericArguments: false)]
+        }
+        if let composition = type.as(CompositionTypeSyntax.self) {
+            return try composition.elements.flatMap { try references(in: $0.type, unit: unit) }
+        }
+        if let identifier = type.as(IdentifierTypeSyntax.self) {
+            return [
+                .init(
+                    module: nil,
+                    name: identifier.name.text,
+                    hasGenericArguments: identifier.genericArgumentClause != nil
+                )
+            ]
+        }
+        if let member = type.as(MemberTypeSyntax.self),
+           let base = member.baseType.as(IdentifierTypeSyntax.self),
+           base.genericArgumentClause == nil {
+            return [
+                .init(
+                    module: base.name.text,
+                    name: member.name.text,
+                    hasGenericArguments: member.genericArgumentClause != nil
+                )
+            ]
+        }
+        throw GeneratorError.source(
+            units[unit].location(of: type),
+            "unsupported inherited type syntax '\(type.trimmedDescription)'"
+        )
+    }
+
+    private func prepareMock(
+        root: ProtocolRecord,
+        access: AccessLevel,
+        flattened: FlattenedProtocol
+    ) throws -> PreparedMock {
+        let declaration = try hasCustomInheritance(root.declaration)
+            ? resolvedProtocol(root: root, flattened: flattened)
+            : root.declaration
+        let input = MockGenerationInput(
+            protocolSource: declaration.description,
+            mockType: root.declaration.name.text + "Mock",
+            conformanceType: root.declaration.name.trimmedDescription,
+            access: access == .internalAccess ? "" : access.rawValue + " ",
+            isActor: flattened.markers.contains("Actor")
+        )
+        let generator = MockGenerator(
+            protocolDecl: declaration,
+            isActor: input.isActor,
+            mockType: input.mockType,
+            conformanceType: input.conformanceType,
+            access: input.access
+        )
+        let context = BasicMacroExpansionContext(lexicalContext: [])
+        let valid = generator.validate(in: context)
+        for diagnostic in context.diagnostics {
+            // Resolved requirements may come from several files. Anchor their diagnostics
+            // to the annotated root, whose source is always available to the build system.
+            let location = units[root.unit].location(of: root.declaration)
+            if diagnostic.diagMessage.severity == .error {
+                throw GeneratorError.source(location, diagnostic.message)
+            }
+            FileHandle.standardError.write(Data(
+                "\(location.path):\(location.line):\(location.column): warning: \(diagnostic.message)\n".utf8
+            ))
+        }
+        guard valid else {
+            throw sourceError(at: root, "cannot generate mock for '\(root.id.name)'")
+        }
+        return PreparedMock(input: input, generator: generator)
+    }
+
+    private func resolvedProtocol(
+        root: ProtocolRecord,
+        flattened: FlattenedProtocol
+    ) throws -> ProtocolDeclSyntax {
+        let attributeLines = flattened.attributes.map(\.trimmedDescription)
+        let carrierName = "__MocksmithResolved_\(sanitize(targetModule))_\(sanitize(root.id.name))"
+        let primary = root.declaration.primaryAssociatedTypeClause?.trimmedDescription ?? ""
+        let inherited = markerOrder.filter(flattened.markers.contains)
+        let inheritance = inherited.isEmpty ? "" : ": " + inherited.joined(separator: ", ")
+        let whereClause = flattened.whereRequirements.isEmpty
+            ? ""
+            : " where " + flattened.whereRequirements.joined(separator: ", ")
+        let members = flattened.members
+            .map { member in
+                if let text = memberTexts[member.id] {
+                    return text
+                }
+                let text = indent(member.decl.trimmedDescription, by: 4)
+                memberTexts[member.id] = text
+                return text
+            }
+            .joined(separator: "\n")
+        let source = """
+        \(attributeLines.joined(separator: "\n"))
+        private protocol \(carrierName)\(primary)\(inheritance)\(whereClause) {
+        \(members)
+        }
+        """
+        let tree = Parser.parse(source: source)
+        guard !tree.hasError,
+              let declaration = tree.statements.first?.item.as(ProtocolDeclSyntax.self) else {
+            throw sourceError(at: root, "cannot parse resolved protocol '\(root.id.name)'")
+        }
+        return declaration
+    }
+
+    private func sourceError(at record: ProtocolRecord, _ message: String) -> GeneratorError {
+        .source(units[record.unit].location(of: record.declaration), message)
+    }
+
+    private func sourceError(at record: AliasRecord, _ message: String) -> GeneratorError {
+        .source(units[record.unit].location(of: record.declaration), message)
+    }
+}

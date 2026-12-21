@@ -2,7 +2,7 @@
 
 ## Updating the generator
 
-The macOS build plugin uses the universal executable in `Tools/MocksmithGenerator.artifactbundle`. After changing `Sources/MocksmithGenerator`, `Sources/MocksmithGeneration`, or their pinned dependencies, rebuild and verify it with the selected Xcode toolchain:
+The macOS build plugin uses the universal executable in `Tools/MocksmithGenerator.artifactbundle`. After changing `Sources/MocksmithGenerator`, `Sources/MocksmithGeneratorCore`, `Sources/MocksmithGeneration`, or their pinned dependencies, rebuild and verify it with the selected Xcode toolchain:
 
 ```bash
 Scripts/build-generator-artifact.sh

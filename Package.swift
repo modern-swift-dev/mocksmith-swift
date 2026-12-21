@@ -65,8 +65,8 @@ let package = Package(
             dependencies: ["Mocksmith"],
             plugins: ["MocksmithBuildPlugin"]
         ),
-        .executableTarget(
-            name: "MocksmithGenerator",
+        .target(
+            name: "MocksmithGeneratorCore",
             dependencies: [
                 "MocksmithGeneration",
                 .product(name: "SwiftParser", package: "swift-syntax"),
@@ -74,6 +74,7 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax")
             ]
         ),
+        .executableTarget(name: "MocksmithGenerator", dependencies: ["MocksmithGeneratorCore"]),
         .plugin(
             name: "MocksmithBuildPlugin",
             capability: .buildTool(),
@@ -93,6 +94,7 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
             ]
         ),
+        .testTarget(name: "MocksmithGeneratorCoreTests", dependencies: ["MocksmithGeneratorCore"]),
         .testTarget(
             name: "MocksmithIntegrationTests",
             dependencies: [
