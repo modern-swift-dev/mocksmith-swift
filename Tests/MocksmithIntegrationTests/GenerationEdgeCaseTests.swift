@@ -45,3 +45,35 @@ private protocol DSLStorageNamesMacro {
     Verify(macro, 1).count()
     Verify(macro, 1).mock()
 }
+
+// MARK: - Subscript without index parameters
+
+@Mockable
+protocol ParameterlessSubscriptPlugin {
+    subscript() -> Int { get set }
+}
+
+@Mockable(.macro)
+private protocol ParameterlessSubscriptMacro {
+    subscript() -> Int { get set }
+}
+
+@Test private func parameterlessSubscriptIsStubbedAndVerified() {
+    let plugin = ParameterlessSubscriptPluginMock()
+    Given(plugin).subscriptGet().willReturn(1)
+    Given(plugin).subscriptSet(value: .any)
+    #expect(plugin[] == 1)
+    plugin[] = 2
+    Verify(plugin, 1).subscriptGet()
+    Verify(plugin, 1).subscriptSet(value: .value(2))
+
+    let macro = ParameterlessSubscriptMacroMock()
+    var received: [Int] = []
+    Given(macro).subscriptGet().willReturn(3)
+    Perform(macro).subscriptSet(value: .any) { received.append($0) }
+    #expect(macro[] == 3)
+    macro[] = 4
+    #expect(received == [4])
+    #expect(Calls(macro).subscriptSet(value: .any).lastArgument == 4)
+    Verify(macro, 1).subscriptSet(value: .value(4))
+}

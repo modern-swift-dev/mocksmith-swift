@@ -138,7 +138,7 @@ struct SubscriptMember {
             let fields = parameters.map { "\($0.local): \($0.type)" } + (kind == .set ? ["newValue: \(valueType)"] : [])
             argumentsType = switch fields.count {
                 case 0: "Void"
-                case 1: parameters[0].type
+                case 1: parameters.first?.type ?? valueType
                 default: "(" + fields.joined(separator: ", ") + ")"
             }
         }
@@ -248,9 +248,14 @@ struct SubscriptMember {
             return "\(parameter.matcher).matches(\(argument))"
         }
         if kind == .set {
-            parts.append("value.matches(arguments.newValue)")
+            parts.append("value.matches(\(newValueAccess))")
         }
         return parts.isEmpty ? "{ _ in true }" : "{ arguments in " + parts.joined(separator: " && ") + " }"
+    }
+
+    /// A setter without index parameters records the new value alone rather than in a tuple.
+    private var newValueAccess: String {
+        argumentsFieldCount == 1 ? "arguments" : "arguments.newValue"
     }
 
     var invocationArguments: String {
@@ -266,7 +271,7 @@ struct SubscriptMember {
             return "()"
         }
         if fields.count == 1 {
-            return parameters[0].local
+            return parameters.first?.local ?? "newValue"
         }
         return "(" + fields.joined(separator: ", ") + ")"
     }
@@ -465,7 +470,7 @@ struct SubscriptMember {
         let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
         let actionArgs = kind == .get && parameters.count == 1 && parameters[0].isPack
             ? ["repeat each arguments"]
-            : parameters.map { argumentsFieldCount == 1 ? "arguments" : "arguments.\($0.local)" } + (kind == .set ? ["arguments.newValue"] : [])
+            : parameters.map { argumentsFieldCount == 1 ? "arguments" : "arguments.\($0.local)" } + (kind == .set ? [newValueAccess] : [])
         let leading = matcherDeclarations.isEmpty ? "" : matcherDeclarations + ", "
         let outcomes = kind == .set ? (isTransient ? ", outcomes: [.producing { () }]" : ", outcomes: [.returnValue(())]") : ""
         let body = "\(registryResolution)\(channelReference).addAction(matching: \(matcherClosure), specificity: \(specificity)\(outcomes)) { arguments in action(\(actionArgs.joined(separator: ", "))) }"
