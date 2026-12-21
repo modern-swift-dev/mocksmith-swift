@@ -61,22 +61,20 @@ struct InitializerMember {
         let declaredParameters = Array(declaration.signature.parameterClause.parameters)
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type.trimmedDescription, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
         let rewrittenTypes = declaredParameters.map { rewriteType($0.type, replacements: replacements, mockType: mockType) }
         let parameters = declaredParameters.enumerated().map { position, parameter in
-            let external = parameter.firstName.text
-            let local = parameter.secondName?.text ?? (external == "_" ? "argument\(position)" : external)
-            var type = opaqueNamesByPosition[position] ?? rewrittenTypes[position]
-            if parameter.ellipsis != nil {
-                type = "[\(type)]"
-            }
-            for prefix in ["inout ", "borrowing ", "consuming ", "sending "] where type.hasPrefix(prefix) {
-                type.removeFirst(prefix.count)
-            }
-            return ParameterInfo(external: external, local: local, type: type, matcher: "matching\(position)", position: position)
+            ParameterInfo(
+                declared: parameter,
+                position: position,
+                unnamedLocal: "argument\(position)",
+                opaqueName: opaqueNamesByPosition[position],
+                replacements: replacements,
+                mockType: mockType
+            )
         }
         self.parameters = parameters
         matcherDeclarations = parameters.map(\.declaration).joined(separator: ", ")

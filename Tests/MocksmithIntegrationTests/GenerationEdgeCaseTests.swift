@@ -189,3 +189,37 @@ private protocol VoidSpellingsMacro {
     lenient[2]
     Verify(lenient, 1).qualified()
 }
+
+// MARK: - Parameter specifiers and @escaping on every member kind
+
+@Mockable
+protocol ParameterSpecifiersPlugin {
+    init(handler: @escaping () -> Void)
+    func run(isolation: isolated (any Actor)?) -> Int
+    subscript(handler: @escaping () -> Void) -> Int { get }
+}
+
+@Mockable(.macro)
+private protocol ParameterSpecifiersMacro {
+    init(handler: @escaping () -> Void)
+    func run(isolation: isolated (any Actor)?) -> Int
+    subscript(handler: @escaping () -> Void) -> Int { get }
+}
+
+@Test private func parameterSpecifiersAreDroppedFromRecordedTypes() {
+    var handled = 0
+    let plugin = ParameterSpecifiersPluginMock { handled += 1 }
+    Given(plugin).run(isolation: .any).willReturn(1)
+    Given(plugin).subscriptGet(handler: .any).willReturn(3)
+    #expect(plugin.run(isolation: nil) == 1)
+    #expect(plugin[{ handled += 1 }] == 3)
+    Calls(plugin).initializer(handler: .any).lastArgument?()
+    #expect(handled == 1)
+
+    let macro = ParameterSpecifiersMacroMock {}
+    Given(macro).run(isolation: .any).willReturn(4)
+    Given(macro).subscriptGet(handler: .any).willReturn(5)
+    #expect(macro.run(isolation: nil) == 4)
+    #expect(macro[{}] == 5)
+    Verify(macro, 1).initializer(handler: .any)
+}

@@ -132,16 +132,24 @@ func objectIdentifierList(_ metatypes: String) -> String {
     return "[\(values.joined(separator: ", "))]"
 }
 
-/// Removes each `@escaping` and the whitespace after it, without compiling a
-/// regular expression for every parameter.
-func strippingEscapingAttribute(from type: String) -> String {
-    var result = ""
-    var remainder = type[...]
-    while let range = remainder.range(of: "@escaping") {
-        result += remainder[..<range.lowerBound]
-        remainder = remainder[range.upperBound...].drop(while: \.isWhitespace)
+/// The type a mock records for a declared parameter. Specifiers such as
+/// `inout`, `borrowing`, `consuming`, `sending`, and `isolated`, and the
+/// `@escaping` attribute, only describe how the witness receives the value.
+func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
+    guard var attributed = type.as(AttributedTypeSyntax.self) else {
+        return type
     }
-    return result + remainder
+    attributed.specifiers = []
+    attributed.attributes = attributed.attributes.filter { element in
+        guard let attribute = element.as(AttributeSyntax.self) else {
+            return true
+        }
+        return attribute.attributeName.trimmedDescription != "escaping"
+    }
+    guard attributed.attributes.isEmpty, attributed.lateSpecifiers.isEmpty else {
+        return TypeSyntax(attributed)
+    }
+    return attributed.baseType
 }
 
 /// Returns whether a type is structurally an optional, without confusing a
@@ -193,15 +201,12 @@ func isVoidType(_ type: TypeSyntax) -> Bool {
     return false
 }
 
-func opaqueParameterType(_ text: String, position: Int) -> (name: String, constraint: String)? {
-    var type = text
-    for prefix in ["inout ", "borrowing ", "consuming ", "sending "] where type.hasPrefix(prefix) {
-        type.removeFirst(prefix.count)
-    }
-    guard type.hasPrefix("some ") else {
+func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, constraint: String)? {
+    guard let opaque = recordedParameterType(type).as(SomeOrAnyTypeSyntax.self),
+          opaque.someOrAnySpecifier.tokenKind == .keyword(.some) else {
         return nil
     }
-    return ("_MockOpaque\(position)", String(type.dropFirst(5)))
+    return ("_MockOpaque\(position)", opaque.constraint.trimmedDescription)
 }
 
 /// Only a directly spelled function parameter is implicitly nonescaping.

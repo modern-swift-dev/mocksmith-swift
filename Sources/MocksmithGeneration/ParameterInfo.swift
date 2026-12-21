@@ -12,6 +12,38 @@ struct ParameterInfo {
     let matcher: String
     let position: Int
 
+    init(external: String, local: String, type: String, matcher: String, position: Int) {
+        self.external = external
+        self.local = local
+        self.type = type
+        self.matcher = matcher
+        self.position = position
+    }
+
+    /// Normalizes a declared function, initializer, or subscript parameter into
+    /// the value its mock records and matches.
+    init(
+        declared parameter: FunctionParameterSyntax,
+        position: Int,
+        unnamedLocal: String,
+        opaqueName: String?,
+        replacements: [String: String],
+        mockType: String
+    ) {
+        let external = parameter.firstName.text
+        var type = opaqueName ?? rewriteType(recordedParameterType(parameter.type), replacements: replacements, mockType: mockType)
+        if parameter.ellipsis != nil {
+            type = "[\(type)]"
+        }
+        self.init(
+            external: external,
+            local: parameter.secondName?.text ?? (external == "_" ? unnamedLocal : external),
+            type: type,
+            matcher: "matching\(position)",
+            position: position
+        )
+    }
+
     var isPack: Bool {
         type.hasPrefix("repeat each ")
     }

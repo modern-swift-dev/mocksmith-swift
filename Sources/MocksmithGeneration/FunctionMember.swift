@@ -68,7 +68,7 @@ struct FunctionMember {
 
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type.trimmedDescription, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
@@ -76,21 +76,19 @@ struct FunctionMember {
         var parameters: [ParameterInfo] = []
         var ephemeralParameters: [(local: String, type: String)] = []
         for (position, parameter) in declaredParameters.enumerated() {
-            let external = parameter.firstName.text
-            let local = parameter.secondName?.text ?? (external == "_" ? "argument\(position)" : external)
-            let rewritten = rewriteType(parameter.type, replacements: replacements, mockType: mockType)
+            let info = ParameterInfo(
+                declared: parameter,
+                position: position,
+                unnamedLocal: "argument\(position)",
+                opaqueName: opaqueNamesByPosition[position],
+                replacements: replacements,
+                mockType: mockType
+            )
             if isNonescapingClosure(parameter.type) {
-                ephemeralParameters.append((local, rewritten))
+                ephemeralParameters.append((info.local, rewriteType(parameter.type, replacements: replacements, mockType: mockType)))
                 continue
             }
-            var type = opaqueNamesByPosition[position] ?? strippingEscapingAttribute(from: rewritten)
-            if parameter.ellipsis != nil {
-                type = "[\(type)]"
-            }
-            for prefix in ["inout ", "borrowing ", "consuming ", "sending "] where type.hasPrefix(prefix) {
-                type.removeFirst(prefix.count)
-            }
-            parameters.append(ParameterInfo(external: external, local: local, type: type, matcher: "matching\(position)", position: position))
+            parameters.append(info)
         }
         self.parameters = parameters
         self.ephemeralParameters = ephemeralParameters

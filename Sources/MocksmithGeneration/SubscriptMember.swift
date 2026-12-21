@@ -67,19 +67,19 @@ struct SubscriptMember {
         let declaredParameters = Array(declaration.parameterClause.parameters)
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type.trimmedDescription, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
         parameters = declaredParameters.enumerated().map { position, parameter in
-            let external = parameter.firstName.text
-            let local = parameter.secondName?.text ?? (external == "_" ? "index\(position)" : external)
-            var type = opaqueNamesByPosition[position]
-                ?? rewriteType(parameter.type, replacements: replacements, mockType: mockType)
-            if parameter.ellipsis != nil {
-                type = "[\(type)]"
-            }
-            return ParameterInfo(external: external, local: local, type: type, matcher: "matching\(position)", position: position)
+            ParameterInfo(
+                declared: parameter,
+                position: position,
+                unnamedLocal: "index\(position)",
+                opaqueName: opaqueNamesByPosition[position],
+                replacements: replacements,
+                mockType: mockType
+            )
         }
 
         isReadWrite = hasSetter(declaration.accessorBlock)
