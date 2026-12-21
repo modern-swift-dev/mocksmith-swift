@@ -120,11 +120,11 @@ public struct _MocksmithPendingSequence<Arguments, Ephemeral, Output, Answer>: S
         try await pending.waitUntilCalled(count: count, timeout: timeout)
     }
 
-    public func resume(returning output: sending Output) {
+    @discardableResult public func resume(returning output: sending Output) -> Bool {
         pending.resume(returning: output)
     }
 
-    public func resume() where Output == Void {
+    @discardableResult public func resume() -> Bool where Output == Void {
         pending.resume()
     }
 
@@ -298,19 +298,19 @@ public struct _MocksmithThrowingPendingSequence<Arguments, Ephemeral, Output, Fa
         try await pending.waitUntilCalled(count: count, timeout: timeout)
     }
 
-    public func resume(returning output: sending Output) {
+    @discardableResult public func resume(returning output: sending Output) -> Bool {
         pending.resume(returning: output)
     }
 
-    public func resume() where Output == Void {
+    @discardableResult public func resume() -> Bool where Output == Void {
         pending.resume()
     }
 
-    public func resume(throwing failure: Failure) {
+    @discardableResult public func resume(throwing failure: Failure) -> Bool {
         pending.resume(throwing: failure)
     }
 
-    public func resume(with result: sending Result<Output, Failure>) {
+    @discardableResult public func resume(with result: sending Result<Output, Failure>) -> Bool {
         pending.resume(with: result)
     }
 

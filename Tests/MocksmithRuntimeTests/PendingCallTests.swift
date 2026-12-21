@@ -250,3 +250,19 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     }.value
     #expect(try await task.value == "detached")
 }
+
+@Test func resumingAnInvocationFailedByCancellationReportsNothingPending() async throws {
+    let member = MockMember<Int, Void, String>(name: "fetch(_:)")
+    let control = pendingBuilder(member).willSuspend(cancellation: .fail(with: .cancelled)).control
+    let task = Task { try await member.invokeAsync(1) }
+    try await control.waitUntilCalled(timeout: .seconds(1))
+    #expect(control.pendingCount == 1)
+
+    task.cancel()
+    await #expect(throws: PendingFailure.cancelled) { try await task.value }
+    #expect(control.callCount == 1)
+    #expect(control.pendingCount == 0)
+    #expect(!control.resume(returning: "late"))
+    #expect(!control.resume(throwing: .configured))
+    #expect(!control.resume(with: .success("late")))
+}

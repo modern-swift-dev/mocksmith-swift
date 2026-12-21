@@ -39,37 +39,56 @@ public final class PendingCall<Arguments, Output, Failure: Error>: Sendable {
         state.withLock { $0.recordedArguments }
     }
 
+    /// The number of accepted invocations still suspended and waiting to be resumed. Lower than
+    /// ``callCount`` once calls were resumed or failed by a `.fail(with:)` cancellation policy.
+    public var pendingCount: Int {
+        state.withLock { $0.pending.count }
+    }
+
     /// Waits until this pending outcome has accepted at least `count` invocations.
     public func waitUntilCalled(count: Int = 1, timeout: Duration) async throws {
         try await callHistory.waitForCount(count, timeout: timeout)
     }
 
-    /// Resumes the oldest pending invocation with a value.
-    public func resume(returning output: sending Output) {
-        let continuation = removeOldestPending()
+    /// Resumes the oldest pending invocation with a value. Returns `false` without effect when no
+    /// invocation is pending, for example because cancellation already failed it.
+    @discardableResult public func resume(returning output: sending Output) -> Bool {
+        guard let continuation = removeOldestPending() else {
+            return false
+        }
         continuation.resume(returning: output)
+        return true
     }
 
-    /// Resumes the oldest pending `Void` invocation successfully.
-    public func resume() where Output == Void {
+    /// Resumes the oldest pending `Void` invocation successfully. Returns `false` without effect when no
+    /// invocation is pending.
+    @discardableResult public func resume() -> Bool where Output == Void {
         resume(returning: ())
     }
 
-    /// Resumes the oldest pending invocation with an allowed failure.
-    public func resume(throwing failure: Failure) {
-        let continuation = removeOldestPending()
+    /// Resumes the oldest pending invocation with an allowed failure. Returns `false` without effect when
+    /// no invocation is pending.
+    @discardableResult public func resume(throwing failure: Failure) -> Bool {
+        guard let continuation = removeOldestPending() else {
+            return false
+        }
         continuation.resume(throwing: failure)
+        return true
     }
 
-    /// Resumes the oldest pending invocation with the supplied result.
-    public func resume(with result: sending Result<Output, Failure>) {
-        let continuation = removeOldestPending()
+    /// Resumes the oldest pending invocation with the supplied result. Returns `false` without effect when
+    /// no invocation is pending.
+    @discardableResult public func resume(with result: sending Result<Output, Failure>) -> Bool {
+        guard let continuation = removeOldestPending() else {
+            return false
+        }
         switch result {
             case let .success(output):
                 continuation.resume(returning: output)
             case let .failure(failure):
                 continuation.resume(throwing: failure)
         }
+        return true
     }
 
     func suspend(_ arguments: Arguments, cancellationFailure: Failure?) async throws -> Output {
@@ -119,12 +138,9 @@ public final class PendingCall<Arguments, Output, Failure: Error>: Sendable {
         )
     }
 
-    private func removeOldestPending() -> CheckedContinuation<Output, any Error> {
+    private func removeOldestPending() -> CheckedContinuation<Output, any Error>? {
         state.withLock { state in
-            guard !state.pending.isEmpty else {
-                preconditionFailure("No pending invocation of \(member) to resume")
-            }
-            return state.pending.removeFirst().continuation
+            state.pending.isEmpty ? nil : state.pending.removeFirst().continuation
         }
     }
 
