@@ -12,6 +12,9 @@ import time
 def main():
     root = Path(__file__).resolve().parent.parent
     plugin = root / "Plugins/MocksmithBuildPlugin"
+    # The plugin compiles the generator's SHA-256 through a symbolic link, so
+    # MocksmithGeneratorCoreTests' known answers cover both; a copy could drift.
+    assert (plugin / "SHA256.swift").resolve() == (root / "Sources/MocksmithGeneratorCore/SHA256.swift").resolve()
     source = (plugin / "ImportScanner.swift").read_text()
     # Count real file reads and import scans in the copied implementation, without
     # modifying production code or using wall-clock thresholds to infer reuse.

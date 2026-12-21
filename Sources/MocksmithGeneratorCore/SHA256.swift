@@ -3,11 +3,13 @@
 #endif
 import Foundation
 
-/// SHA-256 for content fingerprints in the generation cache.
+/// SHA-256 for content fingerprints in the generation and import caches.
 ///
-/// Uses CryptoKit where available. The portable implementation is the fallback
-/// on platforms without it, such as Linux; `Plugins/MocksmithBuildPlugin/SHA256.swift`
-/// duplicates that implementation because build plugins cannot depend on package targets.
+/// Uses CryptoKit where available; SwiftPM builds plugins without optimization,
+/// where the portable implementation is several hundred times slower. The
+/// portable implementation is the fallback on platforms without it, such as
+/// Linux. `Plugins/MocksmithBuildPlugin/SHA256.swift` is a symbolic link to
+/// this file because build plugins cannot depend on package targets.
 enum SHA256 {
     private static let roundConstants: [UInt32] = [
         0x428A_2F98, 0x7137_4491, 0xB5C0_FBCF, 0xE9B5_DBA5, 0x3956_C25B, 0x59F1_11F1, 0x923F_82A4, 0xAB1C_5ED5,
@@ -40,7 +42,8 @@ enum SHA256 {
         private static let hexDigits = Array("0123456789abcdef")
     #endif
 
-    private static func portableHexDigest(of data: Data) -> String {
+    /// Internal so tests can check it on platforms that use CryptoKit.
+    static func portableHexDigest(of data: Data) -> String {
         var state: [UInt32] = [
             0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A, 0x510E_527F, 0x9B05_688C, 0x1F83_D9AB, 0x5BE0_CD19
         ]

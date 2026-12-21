@@ -1,6 +1,3 @@
-#if canImport(CryptoKit)
-    import CryptoKit
-#endif
 import Foundation
 
 private enum SourceRegion {
@@ -113,7 +110,7 @@ struct ImportScanner {
                 entry = cached
             } else {
                 let data = try Data(contentsOf: path)
-                let digest = try Self.hexDigest(of: data, at: path)
+                let digest = SHA256.hexDigest(of: data)
                 let trustedMetadata = metadata.flatMap { $0.changeTime < trustedChangeTime ? $0 : nil }
                 // A touched file with unchanged contents keeps its imports without rescanning.
                 if let cached, cached.digest == digest {
@@ -146,16 +143,6 @@ struct ImportScanner {
         }
         try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(cache).write(to: cacheURL, options: .atomic)
-    }
-
-    /// SwiftPM builds plugins without optimization, where the portable SHA-256
-    /// is several hundred times slower than CryptoKit.
-    private static func hexDigest(of data: Data, at path: URL) throws -> String {
-        #if canImport(CryptoKit)
-            CryptoKit.SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        #else
-            try SHA256.hexDigest(of: utf8Source(data, at: path))
-        #endif
     }
 
     private static func utf8Source(_ data: Data, at path: URL) throws -> String {
