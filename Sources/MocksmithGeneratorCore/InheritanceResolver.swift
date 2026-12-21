@@ -13,6 +13,7 @@ let traceParsing = ProcessInfo.processInfo.environment["MOCKSMITH_GENERATOR_TRAC
 struct PreparedMock {
     let input: MockGenerationInput
     let generator: MockGenerator
+    let warnings: [SourceDiagnostic]
 }
 
 struct DeclarationID: Hashable, CustomStringConvertible {
@@ -344,15 +345,17 @@ final class Scanner {
         var files: [String: GeneratedFile] = [:]
         for (path, mocks) in preparedMocks {
             let input = FileGenerationInput(mocks: mocks.map(\.input), imports: (importLines[path] ?? []).sorted())
+            // Locations may move without changing the input, so keep the fresh warnings.
+            let warnings = mocks.flatMap(\.warnings)
             if let identity, let cached, cached.generator == identity, cached.targetModule == targetModule,
                let file = cached.files[path], file.input == input {
-                files[path] = file
+                files[path] = GeneratedFile(input: input, source: file.source, warnings: warnings)
                 continue
             }
             let sections = mocks.map { $0.generator.render() }
             let imports = input.imports.joined(separator: "\n")
             let source = "\(emptyGeneratedFile)\(imports)\n\n\(sections.joined(separator: "\n\n"))\n"
-            files[path] = GeneratedFile(input: input, source: source)
+            files[path] = GeneratedFile(input: input, source: source, warnings: warnings)
         }
         return GenerationCache(
             generator: identity, targetModule: targetModule, snapshot: snapshot,
@@ -611,6 +614,7 @@ final class Scanner {
         )
         let context = BasicMacroExpansionContext(lexicalContext: [])
         let valid = generator.validate(in: context)
+        var warnings: [SourceDiagnostic] = []
         for diagnostic in context.diagnostics {
             // Resolved requirements may come from several files. Anchor their diagnostics
             // to the annotated root, whose source is always available to the build system.
@@ -618,14 +622,12 @@ final class Scanner {
             if diagnostic.diagMessage.severity == .error {
                 throw GeneratorError.source(location, diagnostic.message)
             }
-            FileHandle.standardError.write(Data(
-                "\(location.path):\(location.line):\(location.column): warning: \(diagnostic.message)\n".utf8
-            ))
+            warnings.append(SourceDiagnostic(location: location, message: diagnostic.message))
         }
         guard valid else {
             throw sourceError(at: root, "cannot generate mock for '\(root.id.name)'")
         }
-        return PreparedMock(input: input, generator: generator)
+        return PreparedMock(input: input, generator: generator, warnings: warnings)
     }
 
     private func resolvedProtocol(

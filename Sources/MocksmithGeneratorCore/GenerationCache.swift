@@ -17,6 +17,8 @@ struct FileGenerationInput: Codable, Equatable {
 struct GeneratedFile: Codable {
     let input: FileGenerationInput
     let source: String
+    /// Reported again on cache hits, which skip the validation that found them.
+    let warnings: [SourceDiagnostic]
 }
 
 /// The content of a generated file whose source declares no mocks.

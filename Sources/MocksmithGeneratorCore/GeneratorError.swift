@@ -1,7 +1,7 @@
 import Foundation
 
-package struct SourceDiagnostic: Error {
-    package struct Location {
+package struct SourceDiagnostic: Error, Codable, Equatable {
+    package struct Location: Codable, Equatable {
         package let path: String
         package let line: Int
         package let column: Int

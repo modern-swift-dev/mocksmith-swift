@@ -482,6 +482,18 @@ import Dependency
         assert generate() == direct
         assert json.loads(cache.read_text())["usesDependencySources"] is False
 
+        # Warnings come from validation, which a cache hit skips; the cache keeps them.
+        warning_source = directory / "Warning.swift"
+        warning_source.write_text("import Mocksmith\n@Mockable protocol WarningService { init(defaults: Int) }\n")
+        warning_command = [
+            str(generator), "--output-directory", str(directory / "WarningOutput"), "--target-module", "Warning",
+            *output_arguments(warning_source), "--module", "Warning", str(warning_source),
+        ]
+        warning = f"{warning_source}:2:1: warning: configuration initializer omitted"
+        assert warning in subprocess.run(warning_command, cwd=root, check=True, text=True, capture_output=True).stderr
+        assert parsed_paths(warning_command) == []
+        assert warning in subprocess.run(warning_command, cwd=root, check=True, text=True, capture_output=True).stderr
+
         # Both active and inactive conditions must fail explicitly: the build
         # tool does not receive the compiler's conditional compilation settings.
         for annotation in ["@Mockable", "@Mockable(.buildPlugin)"]:

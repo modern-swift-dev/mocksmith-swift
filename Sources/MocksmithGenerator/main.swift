@@ -2,7 +2,11 @@ import Foundation
 import MocksmithGeneratorCore
 
 do {
-    try generate(Arguments(Array(CommandLine.arguments.dropFirst())))
+    for warning in try generate(Arguments(Array(CommandLine.arguments.dropFirst()))) {
+        FileHandle.standardError.write(
+            Data("\(warning.location.path):\(warning.location.line):\(warning.location.column): warning: \(warning.message)\n".utf8)
+        )
+    }
 } catch let GeneratorError.usage(message) {
     FileHandle.standardError.write(Data("MocksmithGenerator: \(message)\n".utf8))
     exit(2)

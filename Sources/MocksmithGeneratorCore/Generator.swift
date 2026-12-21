@@ -1,7 +1,8 @@
 import Foundation
 
-/// Generates the mocks of `arguments.targetModule`, reusing the cache when its inputs are unchanged.
-package func generate(_ arguments: Arguments) throws {
+/// Generates the mocks of `arguments.targetModule`, reusing the cache when its
+/// inputs are unchanged, and returns the warnings for the generated mocks.
+package func generate(_ arguments: Arguments) throws -> [SourceDiagnostic] {
     // Prebuild output directories are scanned as target inputs. The plugin keeps
     // this advisory cache outside that directory so it cannot become a resource.
     let cacheURL = arguments.cache
@@ -52,4 +53,5 @@ package func generate(_ arguments: Arguments) throws {
         let cacheData = try encoder.encode(generated)
         try write(cacheData, to: cacheURL)
     }
+    return generated.files.sorted { $0.key < $1.key }.flatMap(\.value.warnings)
 }
