@@ -43,10 +43,17 @@ import PackagePlugin
 
         let generatedDirectory = context.pluginWorkDirectoryURL.appending(component: "GeneratedSources")
         let cache = context.pluginWorkDirectoryURL.appending(component: "generation.cache.json")
+        // The generator writes one file per target source, even one without mocks.
+        let outputs = swiftSourceFiles(for: currentModule).map {
+            (source: $0, fileName: generatedFileName(for: $0))
+        }
         var arguments = [
             "--output-directory", generatedDirectory.path, "--cache", cache.path,
             "--target-module", currentModule.moduleName
         ]
+        for output in outputs {
+            arguments += ["--output", output.source.path, output.fileName]
+        }
         var inputFiles = [URL]()
         var seenFiles = Set<URL>()
 
@@ -92,15 +99,12 @@ import PackagePlugin
             executable: executable,
             arguments: arguments,
             inputFiles: inputFiles,
-            // The generator writes one file per target source, even one without mocks.
-            outputFiles: swiftSourceFiles(for: currentModule).map {
-                generatedDirectory.appending(component: generatedFileName(for: $0))
-            }
+            outputFiles: outputs.map { generatedDirectory.appending(component: $0.fileName) }
         )]
     }
 
-    /// Must match `generatedFileName(for:)` in MocksmithGenerator: the source's
-    /// stem and the FNV-1a hash of its path, as `stableIdentifier` computes it.
+    /// The source's stem for readability and the FNV-1a hash of its path to
+    /// keep names unique within the target. The generator writes where told.
     private func generatedFileName(for source: URL) -> String {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in source.path.utf8 {

@@ -5,6 +5,9 @@ package struct Arguments {
     package let cache: URL
     package let targetModule: String
     package let modules: [ModuleInput]
+    /// Where to write each target source's generated file. The build plugin
+    /// names them, since it must declare them as build command outputs.
+    package let outputs: [GeneratedOutput]
 
     package init(_ arguments: [String]) throws {
         var values = arguments
@@ -19,6 +22,7 @@ package struct Arguments {
         var cache: URL?
         var targetModule: String?
         var modules: [ModuleInput] = []
+        var outputs: [GeneratedOutput] = []
         var index = 0
 
         while index < values.count {
@@ -44,6 +48,12 @@ package struct Arguments {
                     }
                     targetModule = values[index]
                     index += 1
+                case "--output":
+                    guard index + 2 < values.count else {
+                        throw GeneratorError.usage("missing source path and file name after --output")
+                    }
+                    outputs.append(GeneratedOutput(source: values[index + 1], fileName: values[index + 2]))
+                    index += 3
                 case "--module":
                     index += 1
                     guard index < values.count else {
@@ -79,12 +89,14 @@ package struct Arguments {
         self.cache = cache ?? outputDirectory.appendingPathExtension("cache.json")
         self.targetModule = targetModule
         self.modules = modules
+        self.outputs = outputs
     }
+}
 
-    /// Every source of the target module, each of which gets a generated file.
-    var targetPaths: [String] {
-        modules.filter { $0.name == targetModule }.flatMap(\.paths)
-    }
+/// The generated file for one target source, named within the output directory.
+package struct GeneratedOutput {
+    package let source: String
+    package let fileName: String
 }
 
 package struct ModuleInput {

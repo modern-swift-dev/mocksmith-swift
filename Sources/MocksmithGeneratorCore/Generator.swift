@@ -45,7 +45,7 @@ package func generate(_ arguments: Arguments) throws {
             cacheHit = false
         }
     }
-    try writeGeneratedFiles(generated.files, for: arguments.targetPaths, to: arguments.outputDirectory)
+    try writeGeneratedFiles(generated.files, to: arguments.outputs, in: arguments.outputDirectory)
     if !cacheHit {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

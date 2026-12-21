@@ -24,6 +24,19 @@ struct ArgumentsTests {
         #expect(arguments.modules.map(\.paths) == [["/a.swift"]])
     }
 
+    @Test func parsesOutputFileNamesChosenByThePlugin() throws {
+        let arguments = try Arguments([
+            "--output-directory", "/out", "--target-module", "App",
+            "--output", "/a.swift", "a.1.generated.swift", "--output", "/b.swift", "b.2.generated.swift",
+            "--module", "App", "/a.swift", "/b.swift"
+        ])
+        #expect(arguments.outputs.map(\.source) == ["/a.swift", "/b.swift"])
+        #expect(arguments.outputs.map(\.fileName) == ["a.1.generated.swift", "b.2.generated.swift"])
+        #expect(throws: GeneratorError.self) {
+            try Arguments(["--output-directory", "/out", "--target-module", "App", "--module", "App", "/a.swift", "--output", "/a.swift"])
+        }
+    }
+
     @Test func rejectsATargetWithoutSources() {
         #expect(throws: GeneratorError.self) {
             try Arguments(["--output-directory", "/out", "--target-module", "App", "--module", "Other", "/a.swift"])
