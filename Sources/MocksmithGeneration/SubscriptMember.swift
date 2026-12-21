@@ -345,7 +345,7 @@ struct SubscriptMember {
                     let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
                     let genericTypes = [argumentsType, "Void", valueType] + (isThrowing ? [failure] : []) + [answerType]
                     let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
-                    let success = valueType == "Void"
+                    let success = isVoidResult
                         ? "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: [.returnValue(())])\n                        "
                         : ""
                     return declaration(
@@ -359,10 +359,10 @@ struct SubscriptMember {
                             answer: \(answerAdapter)
                         )
                         """,
-                        attribute: valueType == "Void" ? "@discardableResult" : nil
+                        attribute: isVoidResult ? "@discardableResult" : nil
                     )
                 }
-                if valueType == "Void" {
+                if isVoidResult {
                     let successOutcome = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                     let success = "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: \(successOutcome))"
                     guard isThrowing else {

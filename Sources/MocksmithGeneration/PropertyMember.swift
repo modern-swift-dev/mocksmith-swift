@@ -238,7 +238,7 @@ struct PropertyMember {
                     let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
                     let genericTypes = ["Void", "Void", type] + (isThrowing ? [failure] : []) + [answerType]
                     let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
-                    let success = type == "Void"
+                    let success = isVoidResult
                         ? "\(registryResolution)\(channelReference).addStub(matching: { _ in true }, specificity: 0, outcomes: [.returnValue(())])\n                        "
                         : ""
                     return declaration(
@@ -254,7 +254,7 @@ struct PropertyMember {
                         """
                     )
                 }
-                if type == "Void" {
+                if isVoidResult {
                     let successOutcome = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                     let success = "\(registryResolution)\(channelReference).addStub(matching: { _ in true }, specificity: 0, outcomes: \(successOutcome))"
                     guard isThrowing else {

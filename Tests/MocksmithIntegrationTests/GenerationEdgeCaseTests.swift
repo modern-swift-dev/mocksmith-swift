@@ -136,3 +136,56 @@ private protocol GeneratedLocalNamesMacro {
     #expect(macro.store(4) == 5)
     Verify(macro, 1).initializer(member: .value("b"))
 }
+
+// MARK: - Void spelled as an empty tuple or qualified name
+
+// swiftformat:disable void redundantVoidReturnType
+// swiftlint:disable void_return redundant_void_return
+@Mockable
+protocol VoidSpellingsPlugin {
+    func tuple() -> ()
+    func qualified() -> Swift.Void
+    func waiting() async -> ()
+    var empty: () { get }
+    subscript(index: Int) -> () { get }
+}
+
+@Mockable(.macro)
+private protocol VoidSpellingsMacro {
+    func tuple() -> ()
+    func qualified() -> Swift.Void
+    func waiting() async -> ()
+    var empty: () { get }
+    subscript(index: Int) -> () { get }
+}
+
+// swiftlint:enable void_return redundant_void_return
+// swiftformat:enable void redundantVoidReturnType
+
+@Test private func voidSpellingsAreStubbedWithoutAReturnValue() async {
+    let plugin = VoidSpellingsPluginMock()
+    Given(plugin).tuple()
+    Given(plugin).qualified()
+    Given(plugin).waiting()
+    Given(plugin).empty
+    Given(plugin).subscriptGet(index: .any)
+    plugin.tuple()
+    plugin.qualified()
+    await plugin.waiting()
+    plugin.empty
+    plugin[1]
+    Verify(plugin, 1).tuple()
+    Verify(plugin, 1).subscriptGet(index: .value(1))
+
+    let macro = VoidSpellingsMacroMock()
+    Given(macro).tuple()
+    Given(macro).waiting()
+    macro.tuple()
+    await macro.waiting()
+    Verify(macro, 1).waiting()
+
+    let lenient = VoidSpellingsMacroMock(defaults: .void)
+    lenient.qualified()
+    lenient[2]
+    Verify(lenient, 1).qualified()
+}

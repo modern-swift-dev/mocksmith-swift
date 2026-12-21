@@ -383,7 +383,7 @@ struct FunctionMember {
             let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
             let genericTypes = [argumentsType, ephemeralArgumentsType, outputType] + (isThrowing ? [failure] : []) + [answerType]
             let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
-            let success = outputType == "Void"
+            let success = returnsVoid
                 ? "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: [.returnValue(())])\n                "
                 : ""
             return method(
@@ -397,10 +397,10 @@ struct FunctionMember {
                     answer: \(answerAdapter)
                 )
                 """,
-                attribute: outputType == "Void" ? "@discardableResult" : nil
+                attribute: returnsVoid ? "@discardableResult" : nil
             )
         }
-        if outputType == "Void" {
+        if returnsVoid {
             let successOutcome = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
             let success = "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: \(successOutcome))"
             guard isThrowing, !isRethrows else {
@@ -504,7 +504,7 @@ struct FunctionMember {
 
     var performFactory: String {
         let leading = matcherDeclarations.isEmpty ? "" : matcherDeclarations + ", "
-        let outcomes: String = if outputType == "Void" {
+        let outcomes: String = if returnsVoid {
             isTransient ? ", outcomes: [.producing { () }]" : ", outcomes: [.returnValue(())]"
         } else {
             ""
