@@ -76,19 +76,17 @@ import PackagePlugin
         }
         arguments = ["@\(argumentsFile.path)"]
         inputFiles.append(argumentsFile)
-        #if os(macOS)
-            if ProcessInfo.processInfo.environment["MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE"] != "1" {
-                // Xcode hashes per-target build commands in unordered dictionary order.
-                // Prebuild results avoid that unstable cache key; the generator's content
-                // cache preserves unchanged source timestamps across invocations.
-                return [.prebuildCommand(
-                    displayName: "Generating Mocksmith mocks for \(target.name)",
-                    executable: executable,
-                    arguments: arguments,
-                    outputFilesDirectory: generatedDirectory
-                )]
-            }
-        #endif
+        if GeneratorTool(executable: executable) == .prebuilt {
+            // Xcode hashes per-target build commands in unordered dictionary order.
+            // Prebuild results avoid that unstable cache key; the generator's content
+            // cache preserves unchanged source timestamps across invocations.
+            return [.prebuildCommand(
+                displayName: "Generating Mocksmith mocks for \(target.name)",
+                executable: executable,
+                arguments: arguments,
+                outputFilesDirectory: generatedDirectory
+            )]
+        }
         return [.buildCommand(
             displayName: "Generating Mocksmith mocks for \(target.name)",
             executable: executable,
