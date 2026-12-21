@@ -77,3 +77,31 @@ private protocol ParameterlessSubscriptMacro {
     #expect(Calls(macro).subscriptSet(value: .any).lastArgument == 4)
     Verify(macro, 1).subscriptSet(value: .value(4))
 }
+
+// MARK: - Backticked property names
+
+@Mockable
+protocol BacktickedPropertyPlugin {
+    var `default`: Int { get set }
+}
+
+@Mockable(.macro)
+private protocol BacktickedPropertyMacro {
+    var `default`: Int { get set }
+}
+
+@Test private func backtickedPropertyIsStubbedAndVerified() {
+    let plugin = BacktickedPropertyPluginMock()
+    Given(plugin).default.willReturn(1)
+    Given(plugin).default(set: .any)
+    #expect(plugin.default == 1)
+    plugin.default = 2
+    Verify(plugin, 1).default()
+    Verify(plugin, 1).default(set: .value(2))
+
+    let macro = BacktickedPropertyMacroMock()
+    let state = MockState(macro).default(initial: 3)
+    macro.default = 4
+    #expect(macro.default == 4)
+    #expect(state.value == 4)
+}

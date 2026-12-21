@@ -109,8 +109,13 @@ struct PropertyMember {
         kind == .get ? "get" : "set"
     }
 
+    /// Backticks are valid around a property name but not inside a generated identifier.
+    private var channelPrefix: String {
+        "_mock_" + name.replacingOccurrences(of: "`", with: "")
+    }
+
     var channelName: String {
-        "_mock_\(name)_\(suffix)_\(index)"
+        "\(channelPrefix)_\(suffix)_\(index)"
     }
 
     var displayName: String {
@@ -203,15 +208,15 @@ struct PropertyMember {
             "\(witnessRegistryResolution)\(defaultPolicySnapshot)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).get: \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
-        let setterChannel = usesRegistry ? "member" : "_mock_\(name)_set_\(index)"
+        let setterChannel = usesRegistry ? "member" : "\(channelPrefix)_set_\(index)"
         let setterResolution: String
         if usesRegistry {
             let setterType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(type), Void, Void>"
             if isStatic {
                 setterResolution =
-                    "let member: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"_mock_\(name)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                    "let member: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
             } else {
-                setterResolution = "let member: \(setterType) = _genericMockRegistry.member(key: \"_mock_\(name)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                setterResolution = "let member: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
             }
         } else {
             setterResolution = ""
@@ -362,7 +367,7 @@ struct PropertyMember {
 
         let setterRegistration: String
         if isReadWrite {
-            let setterName = "_mock_\(name)_set_\(index)"
+            let setterName = "\(channelPrefix)_set_\(index)"
             let setterType = "MockMember<\(type), Void, Void>"
             let resolution: String
             let reference: String
