@@ -114,7 +114,7 @@ struct FunctionMember {
         }
 
         let returnType = signature.returnClause?.type
-        outputType = returnType.map { rewriteType($0, replacements: replacements, mockType: mockType) } ?? "Void"
+        outputType = returnType.map { rewriteType(recordedType($0), replacements: replacements, mockType: mockType) } ?? "Void"
         returnsVoid = returnType.map { isVoidType($0) } ?? true
         returnsOptional = returnType.map { isOptionalType($0) } ?? false
 

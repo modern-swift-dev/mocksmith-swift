@@ -83,7 +83,7 @@ struct SubscriptMember {
         }
 
         isReadWrite = hasSetter(declaration.accessorBlock)
-        valueType = rewriteType(declaration.returnClause.type, replacements: replacements, mockType: mockType)
+        valueType = rewriteType(recordedType(declaration.returnClause.type), replacements: replacements, mockType: mockType)
         isOptionalResult = isOptionalType(declaration.returnClause.type)
         isVoidResult = isVoidType(declaration.returnClause.type)
         let getter: AccessorDeclSyntax? = {
@@ -333,8 +333,9 @@ struct SubscriptMember {
         }
         let modifiers = declaration.modifiers.map { $0.name.text == "class" ? "static" : $0.trimmedDescription }.filter { !["public", "package", "internal", "fileprivate", "private"].contains($0) }
             .joined(separator: " ")
+        let witnessValueType = rewriteType(declaration.returnClause.type, replacements: replacements, mockType: mockType)
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(generics)\(parameterClause) -> \(valueType) \(whereClause){\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(generics)\(parameterClause) -> \(witnessValueType) \(whereClause){\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {

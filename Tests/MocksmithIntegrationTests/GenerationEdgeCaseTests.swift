@@ -250,3 +250,42 @@ private protocol MutatingAccessorsMacro {
     #expect(macro.value == 3)
     Verify(macro, 1).value()
 }
+
+// MARK: - Implicitly unwrapped optionals
+
+// swiftlint:disable implicitly_unwrapped_optional
+@Mockable
+protocol ImplicitlyUnwrappedPlugin {
+    var name: String! { get set }
+    func load() -> String!
+    func save(_ value: Int!)
+    subscript(key: String!) -> Int! { get }
+}
+
+@Mockable(.macro)
+private protocol ImplicitlyUnwrappedMacro {
+    var name: String! { get set }
+    func load() -> String!
+    func save(_ value: Int!)
+    subscript(key: String!) -> Int! { get }
+}
+
+// swiftlint:enable implicitly_unwrapped_optional
+
+@Test private func implicitlyUnwrappedOptionalsAreRecordedAsOptionals() {
+    let plugin = ImplicitlyUnwrappedPluginMock()
+    Given(plugin).load().willReturn("loaded")
+    Given(plugin).save(.value(nil))
+    Given(plugin).subscriptGet(key: .value("a")).willReturn(1)
+    #expect(plugin.load() == "loaded")
+    plugin.save(nil)
+    #expect(plugin["a"] == 1)
+    Verify(plugin, 1).save(.value(nil))
+
+    let lenient = ImplicitlyUnwrappedMacroMock(defaults: .voidAndOptional)
+    #expect(lenient.load() == nil)
+    #expect(lenient.name == nil)
+    #expect(lenient[nil] == nil)
+    lenient.save(1)
+    Verify(lenient, 1).save(.value(1))
+}

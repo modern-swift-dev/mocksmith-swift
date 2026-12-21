@@ -140,7 +140,7 @@ func objectIdentifierList(_ metatypes: String) -> String {
 /// `@escaping` attribute, only describe how the witness receives the value.
 func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
     guard var attributed = type.as(AttributedTypeSyntax.self) else {
-        return type
+        return recordedType(type)
     }
     attributed.specifiers = []
     attributed.attributes = attributed.attributes.filter { element in
@@ -152,14 +152,24 @@ func recordedParameterType(_ type: TypeSyntax) -> TypeSyntax {
     guard attributed.attributes.isEmpty, attributed.lateSpecifiers.isEmpty else {
         return TypeSyntax(attributed)
     }
-    return attributed.baseType
+    return recordedType(attributed.baseType)
+}
+
+/// The type a mock records for a declared value. An implicitly unwrapped
+/// optional is only valid as a declaration's own type, so generic arguments
+/// spell it as a plain optional; witnesses keep the declared `!`.
+func recordedType(_ type: TypeSyntax) -> TypeSyntax {
+    guard let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) else {
+        return type
+    }
+    return TypeSyntax(OptionalTypeSyntax(wrappedType: unwrapped.wrappedType))
 }
 
 /// Returns whether a type is structurally an optional, without confusing a
 /// function that returns an optional or an optional metatype for an optional
 /// result itself.
 func isOptionalType(_ type: TypeSyntax) -> Bool {
-    if type.as(OptionalTypeSyntax.self) != nil {
+    if type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
         return true
     }
     if let attributed = type.as(AttributedTypeSyntax.self) {

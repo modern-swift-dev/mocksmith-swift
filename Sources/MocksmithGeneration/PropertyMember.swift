@@ -9,6 +9,8 @@ struct PropertyMember {
     enum Kind { case get, set }
     let name: String
     let type: String
+    /// The declared type, which keeps an implicitly unwrapped optional's `!`.
+    let witnessType: String
     let kind: Kind
     let index: Int
     let access: String
@@ -45,7 +47,8 @@ struct PropertyMember {
         let settable = hasSetter(binding.accessorBlock)
         let isStatic = declaration.modifiers.contains { ["static", "class"].contains($0.name.text) }
         let nonisolatedModifier = declaration.modifiers.first(where: { $0.name.text == "nonisolated" })?.trimmedDescription ?? ""
-        let type = rewriteType(annotation.type, replacements: replacements, mockType: mockType)
+        let type = rewriteType(recordedType(annotation.type), replacements: replacements, mockType: mockType)
+        let witnessType = rewriteType(annotation.type, replacements: replacements, mockType: mockType)
         let accessors: [AccessorDeclSyntax] = {
             guard let block = binding.accessorBlock, case let .accessors(list) = block.accessors else {
                 return []
@@ -63,6 +66,7 @@ struct PropertyMember {
         var result = [Self(
             name: pattern.identifier.text,
             type: type,
+            witnessType: witnessType,
             kind: .get,
             index: index,
             access: access,
@@ -84,6 +88,7 @@ struct PropertyMember {
             result.append(Self(
                 name: pattern.identifier.text,
                 type: type,
+                witnessType: witnessType,
                 kind: .set,
                 index: index,
                 access: access,
@@ -227,7 +232,7 @@ struct PropertyMember {
             "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).set: \\(error)\") }\n        }" :
             ""
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(type) {\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access)\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {
