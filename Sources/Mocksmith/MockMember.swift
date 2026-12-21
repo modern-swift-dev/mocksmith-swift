@@ -233,8 +233,10 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
             snapshot = state.configuration
             return recordInvocation(arguments, in: &state)
         }
+        let outcome = snapshot?.select(for: arguments, ephemeral: ephemeral)?.next()
+        // Waiters resume only after the action ran, so a test woken by the call observes its effects.
         waiters.forEach { $0.resume() }
-        return snapshot?.select(for: arguments, ephemeral: ephemeral)?.next()
+        return outcome
     }
 
     private func markVerified(_ sequences: [UInt64]) {

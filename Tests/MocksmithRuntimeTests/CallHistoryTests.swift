@@ -1,5 +1,7 @@
 import Dispatch
+import Foundation
 import Mocksmith
+import Synchronization
 import Testing
 
 @Test func callHistoryRetainsTypedArgumentsInInvocationOrder() throws {
@@ -58,6 +60,25 @@ import Testing
     member.record(2)
     try await waiting.value
     #expect(history.arguments == [1, 2])
+}
+
+@Test func callHistoryWaitReturnsOnlyAfterTheActionRan() async throws {
+    let member = MockMember<Int, Void, Void>(name: "save")
+    let actionRan = Atomic(false)
+    member.addAction(matching: { _ in true }, outcomes: [.returning(())], action: { _ in
+        Thread.sleep(forTimeInterval: 0.1)
+        actionRan.store(true, ordering: .sequentiallyConsistent)
+    })
+    let history = member.callHistory { _ in true }
+    let waiting = Task {
+        try await history.waitForCount(1, timeout: .seconds(5))
+        return actionRan.load(ordering: .sequentiallyConsistent)
+    }
+
+    try await Task.sleep(for: .milliseconds(50))
+    let invoking = Task.detached { try member.invoke(1) }
+    #expect(try await waiting.value)
+    try await invoking.value
 }
 
 @Test func callHistoryReturnsImmediatelyForExistingAndZeroCounts() async throws {
