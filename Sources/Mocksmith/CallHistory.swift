@@ -2,8 +2,11 @@ import Foundation
 
 /// Errors thrown while waiting for recorded mock calls.
 public enum MockWaitError: Error, Sendable, Equatable, CustomStringConvertible {
+    /// Fewer than `expectedCount` matching calls to `member` were recorded before the timeout.
+    /// `actualCount` is the number recorded by then.
     case timedOut(member: String, expectedCount: Int, actualCount: Int)
 
+    /// A sentence naming the member and the expected and received call counts.
     public var description: String {
         switch self {
             case let .timedOut(member, expectedCount, actualCount):
@@ -14,9 +17,14 @@ public enum MockWaitError: Error, Sendable, Equatable, CustomStringConvertible {
 
 /// Errors thrown while reading a call history with an invalid cardinality.
 public enum CallHistoryError: Error, Sendable, Equatable, CustomStringConvertible {
+    /// ``CallHistory/onlyArgument`` found no matching call, or more than one. `actualCount` is the
+    /// number of matching calls.
     case expectedExactlyOne(member: String, actualCount: Int)
+    /// A matching call to `member` was required, but none was recorded. The test adapters'
+    /// `requireLastArgument` throws this.
     case expectedAtLeastOne(member: String)
 
+    /// A sentence naming the member and the number of matching calls that was expected.
     public var description: String {
         switch self {
             case let .expectedExactlyOne(member, actualCount):

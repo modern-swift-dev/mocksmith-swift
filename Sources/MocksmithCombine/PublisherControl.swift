@@ -11,6 +11,8 @@
             subject.eraseToAnyPublisher()
         }
 
+        /// Creates a controller whose publisher sends `current` to each new subscriber, until
+        /// ``send(_:)`` replaces it or the publisher completes.
         public init(current: Output) {
             subject = CurrentValueSubject(current)
         }

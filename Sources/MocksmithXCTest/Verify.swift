@@ -1,6 +1,16 @@
 @_exported public import Mocksmith
 import XCTest
 
+/// Returns selectors that check the recorded calls of `mock`.
+///
+/// Calling a selector checks at once and reports an XCTest failure when the number of matching calls
+/// does not satisfy `count`. `Verify(mock)` without a selector checks nothing.
+///
+/// - Parameters:
+///   - mock: The mock to check.
+///   - count: The required number of matching calls. The default is at least one.
+///   - file: The file where a failure is reported.
+///   - line: The line where a failure is reported.
 public func Verify<M: Mock>(
     _ mock: M,
     _ count: Count = .atLeast(1),
@@ -12,6 +22,8 @@ public func Verify<M: Mock>(
     }
 }
 
+/// Returns selectors that require exactly `count` matching calls on `mock`, reporting an XCTest
+/// failure otherwise. A negative `count` is a precondition failure.
 public func Verify<M: Mock>(
     _ mock: M,
     _ count: Int,
@@ -21,6 +33,9 @@ public func Verify<M: Mock>(
     Verify(mock, .exactly(count), file: file, line: line)
 }
 
+/// Returns selectors that check the recorded static calls of the mock type `mock`. Calling a
+/// selector reports an XCTest failure when the number of matching calls does not satisfy `count`,
+/// which defaults to at least one.
 public func Verify<M: StaticMock>(
     _ mock: M.Type,
     _ count: Count = .atLeast(1),
@@ -32,6 +47,8 @@ public func Verify<M: StaticMock>(
     }
 }
 
+/// Returns selectors that require exactly `count` matching static calls on the mock type `mock`,
+/// reporting an XCTest failure otherwise.
 public func Verify<M: StaticMock>(
     _ mock: M.Type,
     _ count: Int,
@@ -41,6 +58,20 @@ public func Verify<M: StaticMock>(
     Verify(mock, .exactly(count), file: file, line: line)
 }
 
+/// Checks that calls happened in a given order, reporting one XCTest failure if they did not.
+///
+/// ```swift
+/// VerifyInOrder { order in
+///     order.expect(cache).read()
+///     order.expect(api).fetch()
+/// }
+/// ```
+///
+/// - Parameters:
+///   - mode: Whether other calls may come between the expected ones.
+///   - file: The file where a failure is reported.
+///   - line: The line where a failure is reported.
+///   - body: Adds the expected calls. It runs immediately. Adding none is a failure.
 public func VerifyInOrder(
     _ mode: InOrderMode = .strict,
     file: StaticString = #filePath,
@@ -52,6 +83,9 @@ public func VerifyInOrder(
     report(order.verification(), file: file, line: line)
 }
 
+/// Reports an XCTest failure if `mock` has calls that no successful `Verify` or `VerifyInOrder`
+/// covered. Reading `Calls` does not cover a call. The message lists each member and its number of
+/// unverified calls.
 public func VerifyNoMoreInteractions(
     _ mock: some _MocksmithExhaustiveMock,
     file: StaticString = #filePath,
@@ -60,6 +94,8 @@ public func VerifyNoMoreInteractions(
     report(_mocksmithNoMoreInteractionsResult(mock._mocksmithUnverifiedInvocations), file: file, line: line)
 }
 
+/// Reports an XCTest failure if the mock type `mock` has static calls that no successful `Verify`
+/// or `VerifyInOrder` covered.
 public func VerifyNoMoreInteractions<M: _MocksmithExhaustiveStaticMock>(
     _ mock: M.Type,
     file: StaticString = #filePath,

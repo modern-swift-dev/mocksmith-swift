@@ -1,6 +1,15 @@
 @_exported public import Mocksmith
 import Testing
 
+/// Returns selectors that check the recorded calls of `mock`.
+///
+/// Calling a selector checks at once and records a Swift Testing issue when the number of matching
+/// calls does not satisfy `count`. `Verify(mock)` without a selector checks nothing.
+///
+/// - Parameters:
+///   - mock: The mock to check.
+///   - count: The required number of matching calls. The default is at least one.
+///   - sourceLocation: Where a failure is reported.
 public func Verify<M: Mock>(
     _ mock: M,
     _ count: Count = .atLeast(1),
@@ -11,6 +20,8 @@ public func Verify<M: Mock>(
     }
 }
 
+/// Returns selectors that require exactly `count` matching calls on `mock`, recording a Swift
+/// Testing issue otherwise. A negative `count` is a precondition failure.
 public func Verify<M: Mock>(
     _ mock: M,
     _ count: Int,
@@ -19,6 +30,9 @@ public func Verify<M: Mock>(
     Verify(mock, .exactly(count), sourceLocation: sourceLocation)
 }
 
+/// Returns selectors that check the recorded static calls of the mock type `mock`. Calling a
+/// selector records a Swift Testing issue when the number of matching calls does not satisfy `count`,
+/// which defaults to at least one.
 public func Verify<M: StaticMock>(
     _ mock: M.Type,
     _ count: Count = .atLeast(1),
@@ -29,6 +43,8 @@ public func Verify<M: StaticMock>(
     }
 }
 
+/// Returns selectors that require exactly `count` matching static calls on the mock type `mock`,
+/// recording a Swift Testing issue otherwise.
 public func Verify<M: StaticMock>(
     _ mock: M.Type,
     _ count: Int,
@@ -37,6 +53,19 @@ public func Verify<M: StaticMock>(
     Verify(mock, .exactly(count), sourceLocation: sourceLocation)
 }
 
+/// Checks that calls happened in a given order, recording one Swift Testing issue if they did not.
+///
+/// ```swift
+/// VerifyInOrder { order in
+///     order.expect(cache).read()
+///     order.expect(api).fetch()
+/// }
+/// ```
+///
+/// - Parameters:
+///   - mode: Whether other calls may come between the expected ones.
+///   - sourceLocation: Where a failure is reported.
+///   - body: Adds the expected calls. It runs immediately. Adding none is a failure.
 public func VerifyInOrder(
     _ mode: InOrderMode = .strict,
     sourceLocation: SourceLocation = #_sourceLocation,
@@ -47,6 +76,9 @@ public func VerifyInOrder(
     record(order.verification(), sourceLocation: sourceLocation)
 }
 
+/// Records a Swift Testing issue if `mock` has calls that no successful `Verify` or `VerifyInOrder`
+/// covered. Reading `Calls` does not cover a call. The message lists each member and its number of
+/// unverified calls.
 public func VerifyNoMoreInteractions(
     _ mock: some _MocksmithExhaustiveMock,
     sourceLocation: SourceLocation = #_sourceLocation
@@ -54,6 +86,8 @@ public func VerifyNoMoreInteractions(
     record(_mocksmithNoMoreInteractionsResult(mock._mocksmithUnverifiedInvocations), sourceLocation: sourceLocation)
 }
 
+/// Records a Swift Testing issue if the mock type `mock` has static calls that no successful
+/// `Verify` or `VerifyInOrder` covered.
 public func VerifyNoMoreInteractions<M: _MocksmithExhaustiveStaticMock>(
     _ mock: M.Type,
     sourceLocation: SourceLocation = #_sourceLocation

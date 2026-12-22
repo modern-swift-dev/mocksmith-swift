@@ -24,10 +24,23 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     private let state = Mutex(State())
     private let name: String
 
+    /// Creates an empty channel. `name` identifies the member in errors and verification messages.
     public init(name: String = "member") {
         self.name = name
     }
 
+    /// Registers outcomes for calls whose arguments satisfy `matching`.
+    ///
+    /// When several stubs match, the highest `specificity` wins, then the newest. Each call that selects
+    /// the stub consumes its next outcome, and the last outcome repeats.
+    ///
+    /// - Parameters:
+    ///   - matching: Decides whether a call's arguments select this stub.
+    ///   - specificity: Ranks this stub against other matching stubs.
+    ///   - outcomes: The results in the order they are produced. An empty array is a precondition
+    ///     failure.
+    /// - Returns: A handle that appends outcomes to this stub. After the stubs are reset, appending does
+    ///   nothing.
     @discardableResult public func addStub(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -40,6 +53,11 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Registers an action for calls whose arguments satisfy `matching`. It does not stub a result.
+    ///
+    /// At most one action runs per call: the one with the highest `specificity`, then the newest. It runs
+    /// on the calling thread, before the stubbed outcome is produced. `action` receives the recorded
+    /// arguments and the nonescaping values that are not recorded.
     public func addAction(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -48,6 +66,8 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         state.withLock { $0.configuration.addAction(matching: matching, specificity: specificity, body: action) }
     }
 
+    /// Registers an action that receives only the arguments, for a channel without unrecorded values.
+    /// It does not stub a result.
     public func addAction(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -58,6 +78,12 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Registers an action together with fallback outcomes that share one matcher, evaluated once per
+    /// call. The action competes with other actions as usual. The outcomes apply only when no stub from
+    /// `addStub` matches.
+    ///
+    /// Generated `Perform` selectors for `Void` members use this so that adding an action also makes the
+    /// call succeed. An empty `outcomes` array is a precondition failure.
     public func addAction(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -68,6 +94,9 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         state.withLock { $0.configuration.addAction(matching: matching, specificity: specificity, outcomes: outcomes, body: action) }
     }
 
+    /// Registers an action and fallback outcomes for a channel without unrecorded values. The outcomes
+    /// apply only when no stub from `addStub` matches. An empty `outcomes` array is a precondition
+    /// failure.
     public func addAction(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -79,6 +108,16 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Records a call, runs the matching action, and produces the matching stub's next outcome.
+    ///
+    /// - Parameters:
+    ///   - arguments: The values to record and match.
+    ///   - ephemeral: Values passed to actions and answers but not recorded.
+    ///   - unstubbed: Supplies the result when no stub matches.
+    /// - Returns: The stubbed, answered, or fallback result.
+    /// - Throws: ``MockError/unstubbed(_:)`` when no stub matches and `unstubbed` is `nil`, otherwise the
+    ///   stubbed error or the error thrown by the answer. Selecting an asynchronous answer here is a
+    ///   precondition failure.
     public func invoke(_ arguments: Arguments, ephemeral: borrowing Ephemeral, unstubbed: (() -> Output)? = nil) throws -> Output {
         guard let outcome = selectOutcome(for: arguments, ephemeral: ephemeral) else {
             if let unstubbed {
@@ -95,14 +134,28 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Records a call and produces its stubbed outcome, for a channel without unrecorded values. Throws
+    /// ``MockError/unstubbed(_:)`` when no stub matches.
     public func invoke(_ arguments: Arguments) throws -> Output where Ephemeral == Void {
         try invoke(arguments, ephemeral: ())
     }
 
+    /// Records a call and produces its stubbed outcome, returning `unstubbed()` when no stub matches.
+    /// For a channel without unrecorded values.
     public func invoke(_ arguments: Arguments, unstubbed: (() -> Output)?) throws -> Output where Ephemeral == Void {
         try invoke(arguments, ephemeral: (), unstubbed: unstubbed)
     }
 
+    /// The asynchronous form of `invoke`, which can also await asynchronous answers and suspended
+    /// calls.
+    ///
+    /// - Parameters:
+    ///   - arguments: The values to record and match.
+    ///   - ephemeral: Values passed to actions and synchronous answers but not recorded.
+    ///   - unstubbed: Supplies the result when no stub matches.
+    /// - Returns: The stubbed, answered, or fallback result.
+    /// - Throws: ``MockError/unstubbed(_:)`` when no stub matches and `unstubbed` is `nil`, otherwise the
+    ///   stubbed error or the error thrown by the answer.
     public func invokeAsync(
         _ arguments: Arguments,
         ephemeral: borrowing Ephemeral,
@@ -122,10 +175,14 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Records a call and awaits its stubbed outcome, for a channel without unrecorded values. Throws
+    /// ``MockError/unstubbed(_:)`` when no stub matches.
     public func invokeAsync(_ arguments: Arguments) async throws -> Output where Ephemeral == Void {
         try await invokeAsync(arguments, ephemeral: ())
     }
 
+    /// Records a call and awaits its stubbed outcome, returning `unstubbed()` when no stub matches. For
+    /// a channel without unrecorded values.
     public func invokeAsync(
         _ arguments: Arguments,
         unstubbed: (@Sendable () -> Output)?
@@ -133,6 +190,8 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         try await invokeAsync(arguments, ephemeral: (), unstubbed: unstubbed)
     }
 
+    /// Records a call without running actions or producing an outcome. Generated initializers use
+    /// this.
     public func record(_ arguments: Arguments) {
         let waiters = state.withLock { recordInvocation(arguments, in: &$0) }
         waiters.forEach { $0.resume() }
@@ -166,6 +225,7 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// The recorded calls, in call order.
     public var orderedInvocations: [_MocksmithInvocation] {
         state.withLock { $0.log.invocations(of: name) }
     }
@@ -178,6 +238,8 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         markVerified([sequence])
     }
 
+    /// Returns whether the recorded call numbered `sequence` satisfies `matching`. Returns `false` when
+    /// this channel holds no such call, for example after a reset.
     public func matchesInvocation(
         sequence: UInt64,
         matching: @escaping (Arguments) -> Bool
@@ -186,6 +248,10 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         return arguments.map(matching) ?? false
     }
 
+    /// Checks the number of recorded calls that satisfy `matching` against `count`.
+    ///
+    /// Success marks those calls as verified, and captors in `matching` record their arguments. Failure
+    /// marks and captures nothing.
     public func verification(matching: @escaping (Arguments) -> Bool, count: Count) -> VerificationResult {
         let (sequences, arguments) = state.withLock { ($0.log.sequences, $0.invocationArguments) }
         let matches = zip(sequences, arguments).filter { matching($0.1) }
@@ -201,6 +267,10 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         )
     }
 
+    /// Clears the state selected by `scopes`. The default is everything; an empty array clears nothing.
+    ///
+    /// Clearing invocations forgets the recorded calls and their verification marks, so pending
+    /// call-history waits count again from zero. Calls already suspended stay suspended.
     public func reset(_ scopes: [MockScope] = Array(MockScope.all)) {
         let scopes = Set(scopes)
         let (retired, waiters) = state.withLock { state in

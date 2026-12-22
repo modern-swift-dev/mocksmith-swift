@@ -28,6 +28,10 @@ public final class PendingCall<Arguments, Output, Failure: Error>: Sendable {
     private let state = Mutex(State())
     private let member: String
 
+    /// Creates a controller with no calls. `member` names the member in timeout errors.
+    ///
+    /// Calls only reach the controllers created by `willSuspend` and `thenSuspend`, so one created
+    /// directly stays empty.
     public init(member: String = "member") {
         self.member = member
     }
