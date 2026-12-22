@@ -465,3 +465,28 @@ private protocol CustomGlobalActorMacro {
     #expect(macro.count() == 2)
     Verify(macro, 1).count()
 }
+
+// MARK: - Protocol type aliases
+
+@Mockable
+protocol TypeAliasPlugin {
+    typealias Identifier = String
+    func load(_ id: Identifier) -> Int
+}
+
+@Mockable(.macro)
+private protocol TypeAliasMacro {
+    associatedtype Element
+    typealias Pair = (Element, Element)
+    func pair() -> Pair
+}
+
+@Test private func protocolTypeAliasesAreInheritedByTheMock() {
+    let plugin = TypeAliasPluginMock()
+    Given(plugin).load(.value("a")).willReturn(1)
+    #expect(plugin.load("a") == 1)
+
+    let macro = TypeAliasMacroMock<Int>()
+    Given(macro).pair().willReturn((1, 2))
+    #expect(macro.pair() == (1, 2))
+}

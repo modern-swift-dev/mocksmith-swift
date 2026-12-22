@@ -136,6 +136,10 @@ package struct MockGenerator {
                 }
                 continue
             }
+            // The mock inherits a protocol's type aliases through its conformance.
+            if item.decl.is(TypeAliasDeclSyntax.self) {
+                continue
+            }
             if declaredParameters(of: item.decl).contains(where: { hasNestedOpaqueType($0.type) }) {
                 diagnose("opaque types nested inside a parameter type are not supported; use a generic parameter", at: item.decl, in: context)
                 valid = false
