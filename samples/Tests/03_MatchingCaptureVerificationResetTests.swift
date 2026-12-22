@@ -44,8 +44,8 @@ private final class ReferenceItem {}
     service.record(10)
     service.record(20)
 
-    // A capturing matcher appends matching recorded arguments while Verify
-    // scans invocations. Captors expose the full list and its final value.
+    // A capturing matcher appends the arguments of the invocations a successful
+    // Verify matched. Captors expose the full list and its final value.
     Verify(service, 2).record(.capturing(values))
     #expect(values.values == [10, 20])
     #expect(values.lastValue == 20)

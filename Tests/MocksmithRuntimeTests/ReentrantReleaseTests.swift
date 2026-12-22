@@ -83,9 +83,11 @@ private func configureTransientRelease(
 @Test private func captorResetReleasesObjectsOutsideLock() {
     let captor = ArgumentCaptor<ReleaseProbe>()
     let released = DispatchSemaphore(value: 0)
-    _ = Parameter.capturing(captor).matches(ReleaseProbe(checkAccess: {
-        #expect(captor.values.isEmpty)
-    }, released: released))
+    ArgumentCapture.record {
+        _ = Parameter.capturing(captor).matches(ReleaseProbe(checkAccess: {
+            #expect(captor.values.isEmpty)
+        }, released: released))
+    }
 
     captor.reset()
     #expect(released.wait(timeout: .now() + 2) == .success)

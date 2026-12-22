@@ -28,8 +28,15 @@ public extension Parameter where Value: Copyable {
         .init(specificity: 1) { areEqual($0, value) }
     }
 
+    /// Matches any value. The captor records the argument only when a `Verify` or `VerifyInOrder`
+    /// that uses this matcher succeeds, once per matching invocation.
     static func capturing(_ captor: ArgumentCaptor<Value>) -> Self {
-        .init(specificity: 1) { value in captor.append(value); return true }
+        .init(specificity: 1) { value in
+            if ArgumentCapture.isRecording {
+                captor.append(value)
+            }
+            return true
+        }
     }
 }
 

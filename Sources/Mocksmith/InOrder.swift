@@ -97,6 +97,7 @@ public final class InOrder {
             switch attempt(from: start, in: invocations) {
                 case let .matched(matched):
                     matched.forEach { $0.expectation.markVerified($0.sequence) }
+                    ArgumentCapture.record { matched.forEach { _ = $0.expectation.matches($0.sequence) } }
                     return .init(success: true, message: "Verified \(expectations.count) invocations in order")
                 case let .failed(matchedCount, message):
                     if matchedCount > bestFailure.matchedCount {

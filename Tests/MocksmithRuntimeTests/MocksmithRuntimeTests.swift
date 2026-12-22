@@ -256,6 +256,8 @@ import Testing
     member.addAction(matching: parameter.matches, specificity: parameter.specificity, action: { _ in })
     member.addStub(matching: { _ in true }, outcomes: [.returning(8)])
     #expect(try member.invoke(4) == 8)
+    #expect(captor.values.isEmpty)
+    #expect(member.verification(matching: parameter.matches, count: 1).success)
     #expect(captor.values == [4])
     #expect(member.verification(matching: { $0 == 4 }, count: 1).success)
     member.reset([.invocations])
@@ -264,8 +266,8 @@ import Testing
 
 @Test func coupledVoidActionEvaluatesMatcherOnceAndResetsByScope() throws {
     let member = MockMember<Int, Void, Void>()
-    let captor = ArgumentCaptor<Int>()
-    let parameter = Parameter<Int>.capturing(captor)
+    var evaluated: [Int] = []
+    let parameter = Parameter<Int>.matching { evaluated.append(copy $0); return true }
     var actions = 0
     member.addAction(
         matching: parameter.matches,
@@ -275,12 +277,12 @@ import Testing
     )
 
     try member.invoke(1)
-    #expect(captor.values == [1])
+    #expect(evaluated == [1])
     #expect(actions == 1)
 
     member.reset([.actions])
     try member.invoke(2)
-    #expect(captor.values == [1, 2])
+    #expect(evaluated == [1, 2])
     #expect(actions == 1)
 
     member.reset([.stubs])
@@ -515,4 +517,54 @@ import Testing
     #expect(invocations.map(\.sequence) == invocations.map(\.sequence).sorted())
     #expect(invocations.allSatisfy { member.matchesInvocation(sequence: $0.sequence, matching: { _ in true }) })
     #expect(member.verification(matching: { $0 < 100 }, count: 100).success)
+}
+
+@Test func captorRecordsOnlyFullyMatchedInvocationsOfSuccessfulVerifications() throws {
+    let member = MockMember<(Int, Int), Void, Void>()
+    member.addStub(matching: { _ in true }, outcomes: [.returning(())])
+    let captor = ArgumentCaptor<Int>()
+    let first = Parameter<Int>.capturing(captor)
+    let second = Parameter<Int>.value(2)
+    let matching: ((Int, Int)) -> Bool = { first.matches($0.0) && second.matches($0.1) }
+
+    member.addAction(matching: matching, specificity: 2, action: { _ in })
+    try member.invoke((1, 1))
+    try member.invoke((5, 2))
+    #expect(captor.values.isEmpty)
+
+    #expect(!member.verification(matching: matching, count: 2).success)
+    #expect(captor.values.isEmpty)
+
+    #expect(member.verification(matching: matching, count: 1).success)
+    #expect(captor.values == [5])
+
+    #expect(member.verification(matching: matching, count: 1).success)
+    #expect(captor.values == [5, 5])
+}
+
+@Test func captorRecordsInOrderMatchesOnlyWhenTheOrderVerifies() throws {
+    let member = MockMember<Int, Void, Void>()
+    member.addStub(matching: { _ in true }, outcomes: [.returning(())])
+    try member.invoke(1)
+    try member.invoke(2)
+    let captor = ArgumentCaptor<Int>()
+    let capturing = Parameter<Int>.capturing(captor)
+
+    func verifyOrder(_ expected: [Parameter<Int>]) -> VerificationResult {
+        let order = InOrder()
+        for parameter in expected {
+            order._append(
+                source: member,
+                invocations: { member.orderedInvocations },
+                member: "member",
+                matches: { member.matchesInvocation(sequence: $0, matching: parameter.matches) }
+            )
+        }
+        return order.verification()
+    }
+
+    #expect(!verifyOrder([capturing, .value(1)]).success)
+    #expect(captor.values.isEmpty)
+    #expect(verifyOrder([capturing, capturing]).success)
+    #expect(captor.values == [1, 2])
 }

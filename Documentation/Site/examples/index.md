@@ -51,7 +51,7 @@ let third = try service.load("key")
 
 ## Capture arguments
 
-A capturing matcher collects recorded arguments while `Verify` scans call history. It works with the same count forms as other matchers.
+A capturing matcher collects the arguments of the invocations a successful `Verify` or `VerifyInOrder` matched, once each and in call order. It works with the same count forms as other matchers. Stubs, actions, `Calls`, and failed verifications never capture.
 
 Argument capture
 

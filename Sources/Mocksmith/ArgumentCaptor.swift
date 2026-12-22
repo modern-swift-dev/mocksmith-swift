@@ -1,5 +1,16 @@
 import Synchronization
 
+/// Captors record only while a successful verification replays its matching invocations, so
+/// stub selection, call histories, partial matches, and failed verifications never capture.
+enum ArgumentCapture {
+    @TaskLocal static var isRecording = false
+
+    /// Runs `replay`, which re-evaluates the matchers of verified invocations, with captors recording.
+    static func record(_ replay: () -> Void) {
+        $isRecording.withValue(true, operation: replay)
+    }
+}
+
 /// Thread-safe collector for argument values matched by a capturing parameter.
 public final class ArgumentCaptor<Value>: Sendable {
     private let storage = Mutex<[Value]>([])

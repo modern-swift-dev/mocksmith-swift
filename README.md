@@ -194,6 +194,9 @@ resetMock(ServiceMock.self, scopes: [.stubs, .actions])
 
 Resetting stubs detaches any fluent `Given` sequence still held: its later `then…` calls are ignored.
 
+A captor records arguments only when the verification using it succeeds, once per matching
+invocation, in call order. Stubs, actions, `Calls`, and failed verifications never capture.
+
 Verification counts include integer literals, `.never`, `.exactly`, `.atLeast`, `.atMost`, and `.between`.
 Successful verification marks matching calls; `VerifyNoMoreInteractions` reports any calls not covered by successful verification.
 

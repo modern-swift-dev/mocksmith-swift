@@ -188,11 +188,12 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
 
     public func verification(matching: @escaping (Arguments) -> Bool, count: Count) -> VerificationResult {
         let (sequences, arguments) = state.withLock { ($0.log.sequences, $0.invocationArguments) }
-        let matchingSequences = zip(sequences, arguments).compactMap { matching($1) ? $0 : nil }
-        let actual = matchingSequences.count
+        let matches = zip(sequences, arguments).filter { matching($0.1) }
+        let actual = matches.count
         let success = count.matches(actual)
         if success {
-            markVerified(matchingSequences)
+            markVerified(matches.map(\.0))
+            ArgumentCapture.record { matches.forEach { _ = matching($0.1) } }
         }
         return .init(
             success: success,
