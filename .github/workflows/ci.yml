@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 defaults:
@@ -33,8 +35,12 @@ jobs:
         run: python3 Scripts/test-plugin-imports.py
       - name: Test build plugin generator invocation
         run: python3 Scripts/test-build-plugin.py
+      - name: Test build plugin generator classification
+        run: python3 Scripts/test-plugin-tool.py
+      - name: Test generator artifact fingerprint
+        run: python3 Scripts/test-generator-fingerprint.py
 
-  generator-parity:
+  source-generator:
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -48,6 +54,8 @@ jobs:
           python3 Scripts/compare-generators.py \
             Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator \
             "$(swift build --show-bin-path)/MocksmithGenerator"
+      - name: Test with generator built from source
+        run: swift test
 
   linux:
     runs-on: ubuntu-24.04
@@ -75,6 +83,14 @@ jobs:
         run: |
           swift build --product MocksmithGenerator
           python3 Scripts/test-generator.py "$(swift build --show-bin-path)/MocksmithGenerator"
+      - name: Test plugin import scanning
+        run: python3 Scripts/test-plugin-imports.py
+      - name: Test build plugin generator invocation
+        run: python3 Scripts/test-build-plugin.py
+      - name: Test build plugin generator classification
+        run: python3 Scripts/test-plugin-tool.py
+      - name: Test generator artifact fingerprint
+        run: python3 Scripts/test-generator-fingerprint.py
 
   apple:
     runs-on: macos-26
