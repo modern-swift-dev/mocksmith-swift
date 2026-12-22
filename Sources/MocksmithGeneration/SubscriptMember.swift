@@ -192,10 +192,10 @@ struct SubscriptMember {
         }
         let policy = isAsync ? "_mocksmithDefaultPolicy" : "self._mocksmithDefaultPolicy"
         if kind == .set || isVoidResult {
-            return "{ switch \(policy) { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member subscript.get\") } }"
+            return "{ switch \(policy) { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
         }
         if isOptionalResult {
-            return "{ switch \(policy) { case .voidAndOptional: nil; case .strict, .void: preconditionFailure(\"Unstubbed nonthrowing member subscript.get\") } }"
+            return "{ switch \(policy) { case .voidAndOptional: nil; case .strict, .void: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
         }
         return nil
     }
@@ -331,8 +331,7 @@ struct SubscriptMember {
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterMember = self.setterMember
         let setterArgs = setterMember.invocationArguments
-        let setterFallback = !isStatic ?
-            ", unstubbed: { switch self._mocksmithDefaultPolicy { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member subscript.set\") } }" : ""
+        let setterFallback = setterMember.defaultFallback.map { ", unstubbed: \($0)" } ?? ""
         let setter = isReadWrite ?
             "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.set: \\(error)\") }\n        }" :
             ""

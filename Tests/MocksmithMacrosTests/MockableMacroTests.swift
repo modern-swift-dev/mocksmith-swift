@@ -964,6 +964,20 @@
             XCTAssertTrue(source.contains("required override init()"))
         }
 
+        func testSubscriptSetterFallbackNamesTheSetter() throws {
+            let source = try peerSource(
+                """
+                protocol Service {
+                    subscript(_ key: Int) -> String { get set }
+                }
+                """
+            )
+            let setter = try XCTUnwrap(source.range(of: "        set {").map { String(source[$0.lowerBound...]) })
+            let setterBody = try XCTUnwrap(setter.components(separatedBy: "\n        }").first)
+            XCTAssertTrue(setterBody.contains("case .strict: preconditionFailure(\"Unstubbed nonthrowing member subscript.set\")"))
+            XCTAssertFalse(setterBody.contains("subscript.get"))
+        }
+
         func testInitializerAvailabilityPropagatesToVerifyFactory() throws {
             let source = try peerSource(
                 """
