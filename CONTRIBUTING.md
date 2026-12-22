@@ -11,7 +11,7 @@ python3 Scripts/test-generator.py Tools/MocksmithGenerator.artifactbundle/bin/Mo
 python3 Scripts/test-xcode-build-cache.py
 ```
 
-Commit the rebuilt artifact with its source changes. The bundle records source hashes, dependency revisions, compiler information, and licenses. CI checks for stale source hashes, and compares the bundled generator's output for this package's plugin targets with a generator it builds from source using its own toolchain:
+Commit the rebuilt artifact with its source changes. The bundle records source hashes, dependency revisions, compiler information, and licenses. CI only runs on Linux, so before merging, compare the bundled generator's output for this package's plugin targets with a generator built from source:
 
 ```bash
 python3 Scripts/compare-generators.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator "$(MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --show-bin-path)/MocksmithGenerator"
