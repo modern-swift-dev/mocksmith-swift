@@ -1,14 +1,41 @@
 import Foundation
 
 /// Errors thrown while waiting for recorded mock calls.
-public enum MockWaitError: Error, Sendable, Equatable {
+public enum MockWaitError: Error, Sendable, Equatable, CustomStringConvertible {
     case timedOut(member: String, expectedCount: Int, actualCount: Int)
+
+    public var description: String {
+        switch self {
+            case let .timedOut(member, expectedCount, actualCount):
+                "Timed out waiting for \(expectedCount) call(s) to \(member); received \(actualCount)."
+        }
+    }
 }
 
 /// Errors thrown while reading a call history with an invalid cardinality.
-public enum CallHistoryError: Error, Sendable, Equatable {
+public enum CallHistoryError: Error, Sendable, Equatable, CustomStringConvertible {
     case expectedExactlyOne(member: String, actualCount: Int)
     case expectedAtLeastOne(member: String)
+
+    public var description: String {
+        switch self {
+            case let .expectedExactlyOne(member, actualCount):
+                "Expected exactly one matching call to \(member); received \(actualCount)."
+            case let .expectedAtLeastOne(member):
+                "Expected at least one matching call to \(member)."
+        }
+    }
+}
+
+/// The failure message the test-runner adapters report for an error thrown by a call-history wait or
+/// requirement.
+package func mocksmithAdapterMessage(for error: any Error) -> String {
+    switch error {
+        case let error as MockWaitError: error.description
+        case let error as CallHistoryError: error.description
+        case is CancellationError: "Waiting for mock calls was cancelled."
+        default: "Waiting for mock calls failed: \(error)."
+    }
 }
 
 /// The recorded arguments of one channel at one point in time.

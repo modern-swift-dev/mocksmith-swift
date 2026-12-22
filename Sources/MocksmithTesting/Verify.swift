@@ -121,18 +121,3 @@ private func record(_ result: VerificationResult, sourceLocation: SourceLocation
     }
     Issue.record(Comment(rawValue: result.message), sourceLocation: sourceLocation)
 }
-
-private func mocksmithAdapterMessage(for error: Error) -> String {
-    switch error {
-        case let .timedOut(member, expectedCount, actualCount) as MockWaitError:
-            "Timed out waiting for \(expectedCount) call(s) to \(member); received \(actualCount)."
-        case let .expectedExactlyOne(member, actualCount) as CallHistoryError:
-            "Expected exactly one matching call to \(member); received \(actualCount)."
-        case let .expectedAtLeastOne(member) as CallHistoryError:
-            "Expected at least one matching call to \(member)."
-        case is CancellationError:
-            "Waiting for mock calls was cancelled."
-        default:
-            "Waiting for mock calls failed: \(error)."
-    }
-}

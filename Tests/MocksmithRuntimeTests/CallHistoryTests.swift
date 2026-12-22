@@ -262,3 +262,12 @@ private func eventually(_ condition: () -> Bool) async {
         try history.onlyArgument
     }
 }
+
+@Test func callHistoryErrorsDescribeTheFailedExpectation() {
+    #expect(MockWaitError.timedOut(member: "save(_:)", expectedCount: 2, actualCount: 1).description
+        == "Timed out waiting for 2 call(s) to save(_:); received 1.")
+    #expect(CallHistoryError.expectedExactlyOne(member: "save(_:)", actualCount: 3).description
+        == "Expected exactly one matching call to save(_:); received 3.")
+    #expect(CallHistoryError.expectedAtLeastOne(member: "save(_:)").description
+        == "Expected at least one matching call to save(_:).")
+}
