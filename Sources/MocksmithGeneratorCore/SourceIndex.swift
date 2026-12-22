@@ -22,24 +22,31 @@ struct SourceFingerprint: Codable, Equatable {
 
 struct SourceSnapshot: Codable, Equatable {
     let modules: [String]
+    /// The modules besides the target that inherited-protocol resolution read.
+    /// Resolution reaches modules only through the sources of the target and of
+    /// these modules, so others cannot change the result.
+    let dependencies: [String]
     let sources: [SourceFingerprint]
     /// The texts behind `sources`, kept in memory for parsing but never cached.
     let contents: [SourceInput]
 
     private enum CodingKeys: String, CodingKey {
         case modules
+        case dependencies
         case sources
     }
 
     init(targetOf arguments: Arguments) throws {
         self.init(
             modules: Set(arguments.modules.map(\.name)).sorted(),
+            dependencies: [],
             contents: try Self.read(arguments.modules.filter { $0.name == arguments.targetModule })
         )
     }
 
-    init(modules: [String], contents: [SourceInput]) {
+    init(modules: [String], dependencies: [String], contents: [SourceInput]) {
         self.modules = modules
+        self.dependencies = dependencies
         self.contents = contents
         sources = contents.map(\.fingerprint)
     }
@@ -47,22 +54,26 @@ struct SourceSnapshot: Codable, Equatable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         modules = try container.decode([String].self, forKey: .modules)
+        dependencies = try container.decode([String].self, forKey: .dependencies)
         sources = try container.decode([SourceFingerprint].self, forKey: .sources)
         contents = []
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.modules == rhs.modules && lhs.sources == rhs.sources
+        lhs.modules == rhs.modules && lhs.dependencies == rhs.dependencies && lhs.sources == rhs.sources
     }
 
-    func includingDependencies(from arguments: Arguments) throws -> Self {
-        let dependencies = try Self.read(arguments.modules.filter { $0.name != arguments.targetModule })
-        return Self(modules: modules, contents: (contents + dependencies).sorted {
-            ($0.module, $0.path) < ($1.module, $1.path)
-        })
+    /// Adds the current sources of `dependencies`, which equal a cached
+    /// snapshot's only when nothing resolution read has changed.
+    func including(_ dependencies: [String], from arguments: Arguments) throws -> Self {
+        var contents = contents
+        for dependency in dependencies {
+            contents += try Self.read(arguments.modules.filter { $0.name == dependency })
+        }
+        return Self(modules: modules, dependencies: dependencies, contents: contents)
     }
 
-    private static func read(_ modules: [ModuleInput]) throws -> [SourceInput] {
+    static func read(_ modules: [ModuleInput]) throws -> [SourceInput] {
         var sources: [SourceInput] = []
         for module in modules.sorted(by: { $0.name < $1.name }) {
             for path in module.paths.sorted() {

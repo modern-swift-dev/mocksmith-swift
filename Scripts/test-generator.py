@@ -280,6 +280,20 @@ import Dependency
         assert str(declarations) in parsed_paths()
         assert read_generated(output) == inherited
 
+        # A build command passes every reachable module, because SwiftPM may not
+        # rerun the plugin after an import edit. Modules that resolution does not
+        # reach through imports are neither read nor part of the cached snapshot,
+        # and cannot make an inherited name ambiguous.
+        unimported = directory / "Unimported.swift"
+        unimported.write_text("public protocol Parent { func unimported() }\n")
+        command.extend(["--module", "Unimported", str(unimported)])
+        assert generate() == inherited
+        assert json.loads(cache.read_text())["snapshot"]["dependencies"] == ["Dependency"]
+        unimported.write_text("public protocol Parent { func edited() }\n")
+        assert parsed_paths() == []
+        assert read_generated(output) == inherited
+        del command[-3:]
+
         # A cache miss parses only the dependency files that inherited-protocol
         # resolution needs, not every file that declares some protocol.
         lazy = directory / "Lazy"

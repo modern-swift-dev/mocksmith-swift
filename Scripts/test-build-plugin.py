@@ -79,6 +79,8 @@ let package = Package(
         write_source(external, "ExtUsed", ["ExtTransitive"])
         for target in ("ExtTransitive", "ExtNotImported", "ExtUnused", "ExtDeep"):
             write_source(external, target, [])
+        with (external / "Sources/ExtUnused/ExtUnused.swift").open("a") as source:
+            source.write("public protocol ExtParent { func ext() -> Int }\n")
 
         def build(label):
             print(label, flush=True)
@@ -104,13 +106,25 @@ let package = Package(
             assert lines[lines.index("--target-module") + 1] == "App", lines
             return {lines[index + 1] for index, line in enumerate(lines) if line == "--module"}
 
-        # Every local dependency is passed to the generator. External modules are
-        # passed only when imported by a scanned module: the target, local modules
-        # it reaches through imports, and external modules already selected.
-        local_modules = {"App", "Library", "Deep"}
+        def check_modules(unimported_name, scanned_external):
+            """A prebuild command receives every local dependency, but external
+            modules only when imported by a scanned module: the target, local
+            modules it reaches through imports, and external modules already
+            selected. SwiftPM's native build system does not rerun the plugin
+            after an import edit, so a build command receives every reachable
+            module, and the generator reads only those resolution reaches."""
+            selected = selected_modules()
+            fixture = {"App", "Library", "Deep", unimported_name}
+            if build_command:
+                fixture |= {"ExtUsed", "ExtTransitive", "ExtNotImported", "ExtUnused", "ExtDeep"}
+                # Mocksmith and the modules it depends on are reachable too.
+                assert fixture | {"Mocksmith", "SwiftSyntax"} <= selected, selected
+                assert not ({"Unimported", "Renamed"} - fixture) & selected, selected
+            else:
+                assert selected == fixture | scanned_external, selected
+
         assert build("Initial build")
-        assert selected_modules() == local_modules | {"Unimported", "ExtUsed", "ExtTransitive", "ExtDeep"}, \
-            selected_modules()
+        check_modules("Unimported", {"ExtUsed", "ExtTransitive", "ExtDeep"})
         # SwiftPM's native build system (Linux) relinks the generator on the next
         # build, which reruns it regardless of the plugin's inputs.
         build("Settling build")
@@ -126,17 +140,26 @@ let package = Package(
         # arguments, which reach the generator only through the response file.
         write_manifest("Renamed")
         assert build("Renamed dependency")
-        assert selected_modules() == local_modules | {"Renamed", "ExtUsed", "ExtTransitive", "ExtDeep"}, \
-            selected_modules()
+        check_modules("Renamed", {"ExtUsed", "ExtTransitive", "ExtDeep"})
 
-        # Dropping an import deselects the external modules reached only through it.
+        # Dropping an import deselects the external modules reached only through it
+        # from a prebuild command; a build command still receives every module.
         write_source(package, "Deep", [])
-        if sys.platform != "darwin":
-            # SwiftPM's native build system re-invokes build tool plugins only
-            # when the file list or manifest changes, not after content edits.
-            (package / "Sources/Deep/Added.swift").write_text("")
         assert build("Removed import")
-        assert selected_modules() == local_modules | {"Renamed", "ExtUsed", "ExtTransitive"}, selected_modules()
+        check_modules("Renamed", {"ExtUsed", "ExtTransitive"})
+
+        # A new import of a dependency makes its protocols inheritable, without
+        # a file list or manifest change that would rerun the plugin on Linux.
+        (package / "Sources/App/App.swift").write_text("""import ExtUnused
+import ExtUsed
+import Library
+import Mocksmith
+@Mockable protocol Child: ExtParent {}
+func useChildMock() -> ChildMock { ChildMock() }
+""")
+        assert build("Added import")
+        generated = "".join(path.read_text() for path in generator_arguments().parent.glob("GeneratedSources/*.generated.swift"))
+        assert "class ChildMock:" in generated and "func ext() -> Int" in generated, generated
 
     mode = "build command" if build_command else "prebuild command"
     print(f"Build plugin module selection and response-file checks passed ({mode}).")

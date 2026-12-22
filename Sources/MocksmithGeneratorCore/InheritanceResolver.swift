@@ -167,6 +167,8 @@ final class Scanner {
     }
 
     private let targetModule: String
+    private let target: SourceSnapshot
+    private let modules: [ModuleInput]
     private var units: [SourceUnit] = []
     private let availableSourceModules: Set<String>
     /// Whether any root mock inherits requirements, which is the only case that
@@ -174,7 +176,9 @@ final class Scanner {
     let usesDependencySources: Bool
     private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
     private var aliases: [DeclarationID: [AliasRecord]] = [:]
-    /// Sources not parsed as candidates, by module; resolution parses them on demand.
+    /// Sources not parsed as candidates, by module, read when resolution first
+    /// consults the module and parsed on demand. The modules read are the only
+    /// dependencies whose sources can affect the generated mocks.
     private var remainingSources: [String: [SourceInput]] = [:]
     /// Unparsed sources by module and by a name they may declare.
     private var declarationIndex: [String: [String: [SourceInput]]] = [:]
@@ -186,25 +190,35 @@ final class Scanner {
     private var memberTexts: [SyntaxIdentifier: String] = [:]
     private var importTexts: [Int: [String]] = [:]
 
-    /// Parses only the target module's candidates. Call `loadRemainingSources`
-    /// before rendering when `usesDependencySources` is true.
-    init(targetModule: String, snapshot: SourceSnapshot) throws {
-        self.targetModule = targetModule
+    /// Parses only the target module's candidates; other sources are read
+    /// from `arguments` when inherited-protocol resolution needs them.
+    init(arguments: Arguments, snapshot: SourceSnapshot) throws {
+        targetModule = arguments.targetModule
+        target = snapshot
+        modules = arguments.modules
         availableSourceModules = Set(snapshot.modules)
 
-        let targetInputs = snapshot.contents.filter { $0.module == targetModule }
-        let targetCandidates = Self.parse(targetInputs, onlyMockableCandidates: true)
+        let targetCandidates = Self.parse(snapshot.contents, onlyMockableCandidates: true)
         try validateBuildPluginDeclarations(targetCandidates)
         usesDependencySources = targetCandidates.contains(where: requiresDependencySources)
         register(targetCandidates)
     }
 
-    /// Makes every source not already loaded as a candidate available to
-    /// inherited-protocol resolution, which parses only the files it needs.
-    func loadRemainingSources(from snapshot: SourceSnapshot) {
-        for input in snapshot.contents where !loadedSources.contains(SourceKey(module: input.module, path: input.path)) {
-            remainingSources[input.module, default: []].append(input)
+    /// The sources of `module` that resolution may parse, read on first use.
+    /// Direct mocks never need sources beyond their own candidates.
+    private func remainingSources(of module: String) throws -> [SourceInput] {
+        if let sources = remainingSources[module] {
+            return sources
         }
+        let sources = if !usesDependencySources {
+            [SourceInput]()
+        } else if module == targetModule {
+            target.contents
+        } else {
+            try SourceSnapshot.read(modules.filter { $0.name == module })
+        }
+        remainingSources[module] = sources
+        return sources
     }
 
     private func load(_ sources: [SourceInput]) {
@@ -214,11 +228,11 @@ final class Scanner {
     /// Parses the sources of `module` that may declare `name`. The module's
     /// sources are indexed lexically on first use; files whose declarations
     /// cannot be read that way are parsed immediately.
-    private func loadDeclarations(named name: String, in module: String) {
+    private func loadDeclarations(named name: String, in module: String) throws {
         if declarationIndex[module] == nil {
             var index: [String: [SourceInput]] = [:]
             var unindexed: [SourceInput] = []
-            for input in remainingSources[module] ?? [] where !loadedSources.contains(SourceKey(module: input.module, path: input.path)) {
+            for input in try remainingSources(of: module) where !loadedSources.contains(SourceKey(module: input.module, path: input.path)) {
                 guard let names = declaredNames(in: input.source) else {
                     unindexed.append(input)
                     continue
@@ -235,22 +249,22 @@ final class Scanner {
 
     /// The modules that `module` makes visible to its importers through
     /// `@_exported import`, transitively.
-    private func reexportedModules(of module: String) -> Set<String> {
+    private func reexportedModules(of module: String) throws -> Set<String> {
         var result = Set<String>()
         var pending = [module]
         while let next = pending.popLast() {
-            for exported in directlyReexportedModules(of: next) where result.insert(exported).inserted {
+            for exported in try directlyReexportedModules(of: next) where result.insert(exported).inserted {
                 pending.append(exported)
             }
         }
         return result
     }
 
-    private func directlyReexportedModules(of module: String) -> Set<String> {
+    private func directlyReexportedModules(of module: String) throws -> Set<String> {
         if let modules = reexports[module] {
             return modules
         }
-        load((remainingSources[module] ?? []).filter { containsText("@_exported", in: $0.source) })
+        try load(remainingSources(of: module).filter { containsText("@_exported", in: $0.source) })
         let modules = Set(units.filter { $0.module == module }.flatMap(\.exportedModules))
         reexports[module] = modules
         return modules
@@ -305,11 +319,7 @@ final class Scanner {
         return units
     }
 
-    func render(cached: GenerationCache?, identity: ExecutableIdentity?, snapshot: SourceSnapshot) throws -> GenerationCache {
-        let snapshot = usesDependencySources ? snapshot : SourceSnapshot(
-            modules: snapshot.modules,
-            contents: snapshot.contents.filter { $0.module == targetModule }
-        )
+    func render(cached: GenerationCache?, identity: ExecutableIdentity?) throws -> GenerationCache {
         let roots = protocols.values
             .flatMap(\.self)
             .filter {
@@ -327,7 +337,7 @@ final class Scanner {
         var preparedMocks: [String: [PreparedMock]] = [:]
         var importLines: [String: Set<String>] = [:]
         for root in roots {
-            loadDeclarations(named: root.id.name, in: root.id.module)
+            try loadDeclarations(named: root.id.name, in: root.id.module)
             if protocols[root.id]?.count != 1 {
                 throw sourceError(at: root, "ambiguous top-level protocol '\(root.id.name)' in module '\(root.id.module)'")
             }
@@ -357,6 +367,12 @@ final class Scanner {
             let source = "\(emptyGeneratedFile)\(imports)\n\n\(sections.joined(separator: "\n\n"))\n"
             files[path] = GeneratedFile(input: input, source: source, warnings: warnings)
         }
+        let dependencies = remainingSources.keys.filter { $0 != targetModule }.sorted()
+        let snapshot = SourceSnapshot(
+            modules: target.modules,
+            dependencies: dependencies,
+            contents: target.contents + dependencies.flatMap { remainingSources[$0] ?? [] }
+        )
         return GenerationCache(
             generator: identity, targetModule: targetModule, snapshot: snapshot,
             usesDependencySources: usesDependencySources, files: files
@@ -500,22 +516,22 @@ final class Scanner {
                     "inherited protocol '\(module).\(reference.name)' has no readable source available; binary, SDK, and precompiled modules are unsupported"
                 )
             }
-            loadDeclarations(named: reference.name, in: module)
+            try loadDeclarations(named: reference.name, in: module)
             return try resolvedDeclaration(.init(module: module, name: reference.name), referencedFrom: unit)
         }
 
         let local = DeclarationID(module: units[unit].module, name: reference.name)
-        loadDeclarations(named: reference.name, in: local.module)
+        try loadDeclarations(named: reference.name, in: local.module)
         if protocols[local] != nil || aliases[local] != nil {
             return try resolvedDeclaration(local, referencedFrom: unit)
         }
 
         let directlyImported = units[unit].importedModules.filter(availableSourceModules.contains)
-        let importedModules = directlyImported
-            .union(directlyImported.flatMap(reexportedModules(of:)))
+        let importedModules = try directlyImported
+            .union(directlyImported.flatMap { try reexportedModules(of: $0) })
             .filter(availableSourceModules.contains)
         for module in importedModules {
-            loadDeclarations(named: reference.name, in: module)
+            try loadDeclarations(named: reference.name, in: module)
         }
         let candidates = importedModules
             .map { DeclarationID(module: $0, name: reference.name) }

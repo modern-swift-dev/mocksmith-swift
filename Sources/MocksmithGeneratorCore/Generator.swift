@@ -15,10 +15,10 @@ package func generate(_ arguments: Arguments) throws -> [SourceDiagnostic] {
             && cached?.usesDependencySources != nil && cached?.snapshot == snapshot
     }
     // When the previous run needed dependency sources, an identical snapshot of
-    // them proves the target is unchanged too, so compare it before parsing.
-    let fullSnapshot = cached?.usesDependencySources == true
-        ? try targetSnapshot.includingDependencies(from: arguments)
-        : nil
+    // the ones it read proves the target is unchanged too, so compare it before
+    // parsing. Other modules, even when passed, cannot affect the result.
+    let fullSnapshot = try cached.flatMap { $0.usesDependencySources == true ? $0.snapshot : nil }
+        .map { try targetSnapshot.including($0.dependencies, from: arguments) }
     let generated: GenerationCache
     let cacheHit: Bool
     if let cached, cached.usesDependencySources == false, cacheMatches(targetSnapshot) {
@@ -30,21 +30,9 @@ package func generate(_ arguments: Arguments) throws -> [SourceDiagnostic] {
     } else {
         // Parse the target's candidates first: direct mocks never need another
         // module's sources, so those files are read only when inheritance demands.
-        let scanner = try Scanner(targetModule: arguments.targetModule, snapshot: targetSnapshot)
-        if scanner.usesDependencySources {
-            let snapshot = try fullSnapshot ?? targetSnapshot.includingDependencies(from: arguments)
-            if let cached, cacheMatches(snapshot) {
-                generated = cached
-                cacheHit = true
-            } else {
-                scanner.loadRemainingSources(from: snapshot)
-                generated = try scanner.render(cached: cached, identity: identity, snapshot: snapshot)
-                cacheHit = false
-            }
-        } else {
-            generated = try scanner.render(cached: cached, identity: identity, snapshot: targetSnapshot)
-            cacheHit = false
-        }
+        let scanner = try Scanner(arguments: arguments, snapshot: targetSnapshot)
+        generated = try scanner.render(cached: cached, identity: identity)
+        cacheHit = false
     }
     try writeGeneratedFiles(generated.files, to: arguments.outputs, in: arguments.outputDirectory)
     if !cacheHit {
