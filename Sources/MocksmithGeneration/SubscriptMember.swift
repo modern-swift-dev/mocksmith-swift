@@ -150,6 +150,15 @@ struct SubscriptMember {
         Self(declaration: declaration, kind: .set, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: factoryIsolation)
     }
 
+    /// Requirements with equal keys would declare identical helpers.
+    var helperKey: String {
+        let arguments = isTransient
+            ? []
+            : parameters.map { "\($0.external):\($0.type)" } + (kind == .set ? ["value:\(valueType)"] : [])
+        let name = kind == .get ? "subscriptGet" : "subscriptSet"
+        return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
+    }
+
     var registrySetup: String {
         guard !packGenericNames.isEmpty else {
             return ""

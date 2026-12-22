@@ -354,3 +354,47 @@ private protocol SendingResultMacro {
     Given(macro).find().willReturn("found")
     #expect(macro.find() == "found")
 }
+
+// MARK: - Overloads that differ only in return type
+
+@Mockable
+protocol ReturnTypeOverloadsPlugin {
+    func make() -> Int
+    func make() -> String
+    func parse(_ text: String) -> Int
+    func parse(_ text: String) async -> String
+}
+
+@Mockable(.macro)
+private protocol ReturnTypeOverloadsMacro {
+    func make() -> Int
+    func make() -> String
+}
+
+@Test private func returnTypeOverloadsTakeAReturningMetatype() async {
+    let plugin = ReturnTypeOverloadsPluginMock()
+    var performed = 0
+    Given(plugin).make(returning: Int.self).willReturn(1)
+    Given(plugin).make(returning: String.self).willReturn("one")
+    Given(plugin).parse(returning: Int.self, .value("2")).willReturn(2)
+    Given(plugin).parse(returning: String.self, .any).willReturn("two")
+    Perform(plugin).make(returning: Int.self) { performed += 1 }
+    let number: Int = plugin.make()
+    let text: String = plugin.make()
+    let parsed: Int = plugin.parse("2")
+    let parsedText: String = await plugin.parse("2")
+    #expect(number == 1)
+    #expect(text == "one")
+    #expect(parsed == 2)
+    #expect(parsedText == "two")
+    #expect(performed == 1)
+    Verify(plugin, 1).make(returning: Int.self)
+    Verify(plugin, 1).make(returning: String.self)
+    #expect(Calls(plugin).parse(returning: String.self, .any).lastArgument == "2")
+
+    let macro = ReturnTypeOverloadsMacroMock()
+    Given(macro).make(returning: String.self).willReturn("macro")
+    let macroText: String = macro.make()
+    #expect(macroText == "macro")
+    Verify(macro, 0).make(returning: Int.self)
+}

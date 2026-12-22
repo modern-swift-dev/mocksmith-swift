@@ -726,6 +726,39 @@
             )
         }
 
+        func testDiagnosesOverloadsWithConflictingHelpers() {
+            let message = "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type"
+            assertMacroExpansion(
+                """
+                @Mockable(.macro)
+                protocol Service {
+                    func load() -> Int
+                    func load() async -> Int
+                    func run(_ body: () -> Void)
+                    func run(_ body: (Int) -> Void)
+                    var value: Int { get }
+                    func value() -> Int
+                    @MockNoncopyable func consume(_ first: borrowing Int)
+                    @MockNoncopyable func consume(_ second: borrowing String)
+                }
+                """,
+                expandedSource: """
+                protocol Service {
+                    func load() -> Int
+                    func load() async -> Int
+                    func run(_ body: () -> Void)
+                    func run(_ body: (Int) -> Void)
+                    var value: Int { get }
+                    func value() -> Int
+                    func consume(_ first: borrowing Int)
+                    func consume(_ second: borrowing String)
+                }
+                """,
+                diagnostics: (3 ... 10).map { DiagnosticSpec(message: message, line: $0, column: 5) },
+                macros: macros
+            )
+        }
+
         func testDiagnosesNestedOpaqueParameterTypes() {
             let message = "opaque types nested inside a parameter type are not supported; use a generic parameter"
             assertMacroExpansion(

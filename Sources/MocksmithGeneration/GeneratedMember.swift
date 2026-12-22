@@ -43,6 +43,14 @@ enum GeneratedMember {
         "\(channelType)(name: \"\(displayName)\")"
     }
 
+    var index: Int {
+        switch self { case let .function(x): x.index; case let .property(x): x.index; case let .subscriptMember(x): x.index }
+    }
+
+    var helperKey: String {
+        switch self { case let .function(x): x.helperKey; case let .property(x): x.helperKey; case let .subscriptMember(x): x.helperKey }
+    }
+
     var isStatic: Bool {
         switch self { case let .function(x): x.isStatic; case let .property(x): x.isStatic; case let .subscriptMember(x): x.isStatic }
     }

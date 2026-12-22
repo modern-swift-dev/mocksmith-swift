@@ -145,6 +145,12 @@ struct InitializerMember {
         configurationCollisionKey = collisionKey(["defaults:MockDefaultPolicy", "configure:(\(mockType))->Void"])
     }
 
+    /// Initializers with equal keys would declare identical helpers.
+    var helperKey: String {
+        let arguments = isTransient ? transientTypeTokens : parameters.map { "\($0.external):\($0.type)" }.joined(separator: ",")
+        return "initializer\(genericClause)(\(arguments))\(whereClause)"
+    }
+
     var registrySetup: String {
         guard !packGenericNames.isEmpty else {
             return ""

@@ -342,6 +342,15 @@ These members use a transient channel: arguments are borrowed and never retained
 - `Self` inputs/results and dependent `Self.Associated` paths;
 - `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation.
 
+Overloads that differ only in their return type take a leading `returning:` metatype in every helper:
+
+```swift
+Given(mock).make(returning: Int.self).willReturn(1)
+Verify(mock, 1).make(returning: String.self)
+```
+
+Overloads whose helpers would still be identical are diagnosed: overloads that differ only in `async`, in nonescaping closure parameters, or in noncopyable argument types that count-only helpers do not record, and a property and a method sharing a name.
+
 Nonescaping callback values are forwarded synchronously to `Perform` and are never retained; remaining arguments stay matchable and verifiable:
 
 ```swift

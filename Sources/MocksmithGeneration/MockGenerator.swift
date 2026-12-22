@@ -78,6 +78,55 @@ package struct MockGenerator {
         return result
     }
 
+    private var initializerMembers: [InitializerMember] {
+        protocolDecl.memberBlock.members.enumerated().compactMap { index, item in
+            item.decl.as(InitializerDeclSyntax.self).map {
+                InitializerMember(
+                    declaration: $0,
+                    index: index,
+                    access: access,
+                    replacements: replacements,
+                    mockType: mockType,
+                    factoryIsolation: configurationIsolation,
+                    isActor: isActor,
+                    isObjectiveC: isObjectiveC
+                )
+            }
+        }
+    }
+
+    /// Finds requirements whose generated helpers would share a signature.
+    /// Functions that differ only in their return type are disambiguated with a
+    /// `returning:` metatype; any other conflict cannot be generated.
+    private func helperConflicts(
+        _ members: [GeneratedMember],
+        _ initializers: [InitializerMember]
+    ) -> (returnTypeOverloads: Set<String>, unresolved: Set<Int>) {
+        var groups: [String: [(index: Int, function: FunctionMember?)]] = [:]
+        for member in members {
+            let function: FunctionMember? = if case let .function(value) = member, !value.isTransient, !value.isGeneric {
+                value
+            } else {
+                nil
+            }
+            groups[member.helperKey, default: []].append((member.index, function))
+        }
+        for initializer in initializers {
+            groups[initializer.helperKey, default: []].append((initializer.index, nil))
+        }
+        var returnTypeOverloads: Set<String> = []
+        var unresolved: Set<Int> = []
+        for group in groups.values where group.count > 1 {
+            let functions = group.compactMap(\.function)
+            if functions.count == group.count, Set(functions.map(\.outputType)).count == functions.count {
+                returnTypeOverloads.formUnion(functions.map(\.channelName))
+            } else {
+                unresolved.formUnion(group.map(\.index))
+            }
+        }
+        return (returnTypeOverloads, unresolved)
+    }
+
     package func validate(in context: some MacroExpansionContext) -> Bool {
         var valid = true
         if let whereClause = protocolDecl.genericWhereClause, containsNoncopyableSuppression(whereClause) {
@@ -150,7 +199,18 @@ package struct MockGenerator {
             diagnose("@Mockable supports associated types, methods, properties, subscripts, and initializers", at: item.decl, in: context)
             valid = false
         }
-        return valid
+        guard valid else {
+            return false
+        }
+        let unresolved = helperConflicts(members, initializerMembers).unresolved
+        for (index, item) in protocolDecl.memberBlock.members.enumerated() where unresolved.contains(index) {
+            diagnose(
+                "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type",
+                at: item.decl,
+                in: context
+            )
+        }
+        return unresolved.isEmpty
     }
 
     private func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {
@@ -218,20 +278,15 @@ package struct MockGenerator {
         let attributePrefix = availability.isEmpty ? "" : availability + "\n"
         let kind = isActor ? "actor" : "class"
         let isolation = configurationIsolation
-        let all = members
-        let initializers = protocolDecl.memberBlock.members.enumerated().compactMap { index, item in
-            item.decl.as(InitializerDeclSyntax.self).map {
-                InitializerMember(
-                    declaration: $0,
-                    index: index,
-                    access: access,
-                    replacements: replacements,
-                    mockType: mockType,
-                    factoryIsolation: configurationIsolation,
-                    isActor: isActor,
-                    isObjectiveC: isObjectiveC
-                )
+        let initializers = initializerMembers
+        let built = members
+        let returnTypeOverloads = helperConflicts(built, initializers).returnTypeOverloads
+        let all = built.map { member -> GeneratedMember in
+            guard case var .function(function) = member, returnTypeOverloads.contains(function.channelName) else {
+                return member
             }
+            function.disambiguatesReturnType = true
+            return .function(function)
         }
         let instance = all.filter { !$0.isStatic }
         let staticMembers = all.filter(\.isStatic)

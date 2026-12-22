@@ -119,6 +119,12 @@ struct PropertyMember {
         "_mock_" + name.replacingOccurrences(of: "`", with: "")
     }
 
+    /// Requirements with equal keys would declare identical helpers.
+    var helperKey: String {
+        let setter = isTransient ? "set:Void" : "set:\(type)"
+        return "\(isStatic ? "static " : "")\(name)(\(kind == .get ? "" : setter))"
+    }
+
     var channelName: String {
         "\(channelPrefix)_\(suffix)_\(index)"
     }

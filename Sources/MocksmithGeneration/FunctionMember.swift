@@ -44,6 +44,9 @@ struct FunctionMember {
     let matcherDeclarations: String
     private let returnsVoid: Bool
     private let returnsOptional: Bool
+    /// Set for overloads that differ only in their return type: every helper then
+    /// takes a leading `returning:` metatype that selects the overload.
+    var disambiguatesReturnType = false
 
     init(
         declaration: FunctionDeclSyntax,
@@ -139,6 +142,15 @@ struct FunctionMember {
         packGenericNames = genericParameters?.compactMap { $0.specifier == nil ? nil : $0.name.text } ?? []
 
         channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeralArgumentsType), \(outputType)>"
+    }
+
+    /// Requirements with equal keys would declare identical Verify, Calls, and
+    /// InOrder helpers.
+    var helperKey: String {
+        let arguments = isTransient
+            ? parameters.filter { $0.external != "_" }.map { "\($0.external):Void" }
+            : parameters.map { "\($0.external):\($0.type)" }
+        return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
     }
 
     var hasEphemeralDispatcher: Bool {
@@ -548,7 +560,8 @@ struct FunctionMember {
             }
             return "\(label) _: \(parameter).Type"
         }
-        let parameters = (tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+        let disambiguation = disambiguatesReturnType ? ["returning _: (\(outputType)).Type"] : []
+        let parameters = (disambiguation + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
         let result = returnType.map { " -> \($0)" } ?? ""
         return "\(factoryIsolation)func \(name)\(genericClause)(\(parameters))\(result)\(whereClause)"
     }
