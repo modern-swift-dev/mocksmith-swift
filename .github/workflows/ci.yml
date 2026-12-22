@@ -34,6 +34,21 @@ jobs:
       - name: Test build plugin generator invocation
         run: python3 Scripts/test-build-plugin.py
 
+  generator-parity:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build generator from source
+        run: swift build --product MocksmithGenerator
+      - name: Compare bundled and source-built generator output
+        run: |
+          python3 Scripts/compare-generators.py \
+            Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator \
+            "$(swift build --show-bin-path)/MocksmithGenerator"
+
   linux:
     runs-on: ubuntu-24.04
     container: swift:6.3

@@ -42,9 +42,17 @@ source_fingerprint() {
     )
 }
 
+# Sources.sha256 starts with a comment naming the toolchain that built the
+# binary. It is informational: CI's toolchain differs from the maintainer's, so
+# --check compares only the source hashes, and CI's generator-parity job compares
+# the binary's output with a generator built from source.
+recorded_fingerprint() {
+    grep -v '^#' "$1"
+}
+
 if [[ "${1:-}" == "--check" ]]; then
     if [[ ! -f "$bundle_dir/Sources.sha256" ]] ||
-        ! cmp -s <(source_fingerprint) "$bundle_dir/Sources.sha256"; then
+        ! cmp -s <(source_fingerprint) <(recorded_fingerprint "$bundle_dir/Sources.sha256"); then
         echo "Generator artifact is stale; run Scripts/build-generator-artifact.sh." >&2
         exit 1
     fi
@@ -62,7 +70,10 @@ work_dir="$(mktemp -d "$repo_root/.build/generator-artifact-staging.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
 staging_dir="$work_dir/MocksmithGenerator.artifactbundle"
 mkdir -p "$staging_dir/bin" "$staging_dir/Licenses"
-source_fingerprint > "$staging_dir/Sources.sha256"
+{
+    echo "# Toolchain: $(swift --version 2>&1 | grep -m 1 'Swift version')"
+    source_fingerprint
+} > "$staging_dir/Sources.sha256"
 sdk_path="$(xcrun --sdk macosx --show-sdk-path)"
 executables=()
 
@@ -142,7 +153,7 @@ fi
 } > "$staging_dir/Provenance.txt"
 (cd "$staging_dir" && shasum -a 256 bin/MocksmithGenerator > Binary.sha256)
 
-if ! cmp -s <(source_fingerprint) "$staging_dir/Sources.sha256"; then
+if ! cmp -s <(source_fingerprint) <(recorded_fingerprint "$staging_dir/Sources.sha256"); then
     echo "Generator sources changed during packaging; rebuild with stable inputs." >&2
     exit 1
 fi
