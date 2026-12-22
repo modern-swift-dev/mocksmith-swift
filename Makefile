@@ -8,7 +8,7 @@ IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
 TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=latest
 WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=latest
 
-.PHONY: setup lint format docs-release test-linux test-macos test-ios test-swift test test-tvos test-watchos test-all
+.PHONY: setup lint format docs-release test-linux test-macos test-ios test-swift test test-tvos test-watchos test-scripts test-all
 
 setup:
 
@@ -67,7 +67,20 @@ test-watchos:
 		-scheme Mocksmith-Package \
 		-destination "$(WATCHOS_DESTINATION)" | mint run --no-install cpisciotta/xcbeautify -q
 
-test-all: test-swift test-macos test-ios test-tvos test-watchos test-linux
+# The generator, build plugin, and prebuilt artifact tests; the last one needs Xcode.
+test-scripts:
+	MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator
+	generator="$$(MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --show-bin-path)/MocksmithGenerator" && \
+	python3 Scripts/test-generator.py "$$generator" && \
+	python3 Scripts/compare-generators.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator "$$generator"
+	python3 Scripts/test-generator.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator
+	python3 Scripts/test-generator-fingerprint.py
+	python3 Scripts/test-plugin-imports.py
+	python3 Scripts/test-plugin-tool.py
+	python3 Scripts/test-build-plugin.py
+	python3 Scripts/test-xcode-build-cache.py
+
+test-all: test-swift test-macos test-ios test-tvos test-watchos test-linux test-scripts
 
 .PHONY: lint-workflows
 

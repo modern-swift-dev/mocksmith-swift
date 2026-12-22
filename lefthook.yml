@@ -7,3 +7,14 @@ pre-commit:
     lint-workflows:
       glob: ".github/{workflows/*.{yml,yaml},actionlint.{yml,yaml}}"
       run: make lint-workflows
+    # The fingerprinted inputs of Tools/MocksmithGenerator.artifactbundle.
+    generator-artifact:
+      glob:
+        - "Package.swift"
+        - "Package.resolved"
+        - "LICENSE"
+        - "Scripts/build-generator-artifact.sh"
+        - "Sources/MocksmithGenerator/**"
+        - "Sources/MocksmithGeneratorCore/**"
+        - "Sources/MocksmithGeneration/**"
+      run: Scripts/build-generator-artifact.sh --check
