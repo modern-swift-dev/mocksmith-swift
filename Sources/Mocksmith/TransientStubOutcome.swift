@@ -6,25 +6,35 @@ public enum TransientStubOutcome<
     Ephemeral: ~Copyable,
     Output: ~Copyable
 > {
+    /// Calls the closure for a new result each time the outcome is used, since a noncopyable result
+    /// cannot be stored and returned again.
     case produce(() -> Output)
+    /// Throws this error.
     case throwError(any Error)
+    /// Computes the result on the calling thread by borrowing the arguments and `Ephemeral` values.
     case answer((borrowing Arguments, borrowing Ephemeral) throws -> Output)
+    /// Awaits a result computed from the borrowed arguments. Selecting it in a synchronous invocation is
+    /// a precondition failure.
     case asyncAnswer((borrowing Arguments) async throws -> Output)
 
+    /// Creates a ``produce(_:)`` outcome.
     public static func producing(_ producer: @escaping () -> Output) -> Self {
         .produce(producer)
     }
 
+    /// Creates a ``throwError(_:)`` outcome.
     public static func throwing(_ error: any Error) -> Self {
         .throwError(error)
     }
 
+    /// Creates an ``answer(_:)`` outcome from a synchronous closure.
     public static func answering(
         _ answer: @escaping (borrowing Arguments, borrowing Ephemeral) throws -> Output
     ) -> Self {
         .answer(answer)
     }
 
+    /// Creates an ``asyncAnswer(_:)`` outcome from an asynchronous closure.
     public static func answering(
         _ answer: @escaping (borrowing Arguments) async throws -> Output
     ) -> Self {

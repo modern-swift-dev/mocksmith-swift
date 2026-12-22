@@ -2,14 +2,18 @@ import Foundation
 
 /// Reports whether mock verification succeeded and describes the result.
 public struct VerificationResult: Sendable, Equatable, CustomStringConvertible {
+    /// Whether the recorded calls satisfied the verification.
     public let success: Bool
+    /// What was verified, or why it failed. Test adapters report it as the failure message.
     public let message: String
 
+    /// Creates a result from its outcome and message.
     public init(success: Bool, message: String) {
         self.success = success
         self.message = message
     }
 
+    /// The same text as ``message``.
     public var description: String {
         message
     }

@@ -5,30 +5,39 @@ public struct Count: Sendable, ExpressibleByIntegerLiteral, Equatable, CustomStr
     private enum Kind: Sendable, Equatable { case exactly(Int), atLeast(Int), atMost(Int), between(Int, Int) }
     private let kind: Kind
 
+    /// Creates an exact count from an integer literal. A negative value is a precondition failure.
     public init(integerLiteral value: Int) {
         self = .exactly(value)
     }
 
+    /// No matching calls. Equal to `exactly(0)`.
     public static var never: Count {
         .exactly(0)
     }
 
+    /// Exactly `value` matching calls. A negative `value` is a precondition failure.
     public static func exactly(_ value: Int) -> Count {
         .init(kind: .exactly(value))
     }
 
+    /// `value` or more matching calls, so `atLeast(0)` accepts any number. A negative `value` is a
+    /// precondition failure.
     public static func atLeast(_ value: Int) -> Count {
         .init(kind: .atLeast(value))
     }
 
+    /// At most `value` matching calls, including none. A negative `value` is a precondition failure.
     public static func atMost(_ value: Int) -> Count {
         .init(kind: .atMost(value))
     }
 
+    /// From `lower` through `upper` matching calls, both included. A negative `lower`, or an `upper`
+    /// below `lower`, is a precondition failure.
     public static func between(_ lower: Int, _ upper: Int) -> Count {
         .init(kind: .between(lower, upper))
     }
 
+    /// A number of matching calls within `range`. A negative lower bound is a precondition failure.
     public static func between(_ range: ClosedRange<Int>) -> Count {
         .between(range.lowerBound, range.upperBound)
     }
@@ -45,6 +54,7 @@ public struct Count: Sendable, ExpressibleByIntegerLiteral, Equatable, CustomStr
         self.kind = kind
     }
 
+    /// Returns whether `value` matching calls satisfy this count.
     public func matches(_ value: Int) -> Bool {
         switch kind {
             case let .exactly(expected): value == expected
@@ -54,6 +64,8 @@ public struct Count: Sendable, ExpressibleByIntegerLiteral, Equatable, CustomStr
         }
     }
 
+    /// The count in words, such as `exactly 2 times` or `between 1 and 3 times`, as used in
+    /// verification messages.
     public var description: String {
         switch kind {
             case let .exactly(value): "exactly \(value) times"

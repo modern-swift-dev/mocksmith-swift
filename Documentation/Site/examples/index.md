@@ -99,7 +99,7 @@ control.resume(returning: "value")
 
 ## Verify call order
 
-`VerifyInOrder` checks calls across mocks. The default strict mode requires each later expectation to match the very next call on a participating mock; `.relaxed` lets unrelated calls happen in between.
+`VerifyInOrder` checks calls across mocks. The default strict mode requires each later expectation to match the very next call on a participating mock; `.relaxed` lets unrelated calls happen in between. `service` is a mock created with `defaults: .void`, so its `record` method needs no stub.
 
 Call order
 

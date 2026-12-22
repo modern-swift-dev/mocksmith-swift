@@ -15,15 +15,20 @@ enum ArgumentCapture {
 public final class ArgumentCaptor<Value>: Sendable {
     private let storage = Mutex<[Value]>([])
 
+    /// Creates an empty captor. Pass it to ``Parameter/capturing(_:)`` to fill it.
     public init() {}
+    /// Every captured value, oldest first. Each successful verification that uses the captor appends
+    /// its matching arguments, so verifying the same calls twice captures them twice.
     public var values: [Value] {
         storage.withLock { $0 }
     }
 
+    /// The most recently captured value, or `nil` when nothing was captured.
     public var lastValue: Value? {
         storage.withLock { $0.last }
     }
 
+    /// Discards the captured values. Mocks keep their recorded calls and verification state.
     public func reset() {
         let retired = storage.withLock { state in
             let retired = state

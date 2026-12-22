@@ -6,10 +6,13 @@ import Testing
 /// `@Suite(.isolatedStaticMocks)`. See `withIsolatedStaticMocks(isolation:_:)` for which calls the
 /// isolated registry covers.
 public struct IsolatedStaticMocksTrait: TestTrait, SuiteTrait, TestScoping {
+    /// `true`, so a suite trait applies to every test in the suite and its nested suites.
     public var isRecursive: Bool {
         true
     }
 
+    /// Runs `function` inside `withIsolatedStaticMocks`. Swift Testing calls this for each test case,
+    /// so the cases of a parameterized test don't share static mock state either.
     public func provideScope(
         for _: Test,
         testCase _: Test.Case?,

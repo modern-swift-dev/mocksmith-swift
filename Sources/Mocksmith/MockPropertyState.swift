@@ -7,6 +7,8 @@ import Synchronization
 public final class MockPropertyState<Value, Failure: Error>: Sendable {
     private let storedResult: Mutex<Result<Value, Failure>>
 
+    /// Creates a controller whose outcome starts as `result`. Tests normally get one from
+    /// `MockState(mock)`, which also connects it to the mock property.
     public init(initial result: Result<Value, Failure>) {
         // Nothing else can reach the new mutex yet; the value is shared across threads by design, as before.
         nonisolated(unsafe) let result = result
@@ -29,10 +31,12 @@ public final class MockPropertyState<Value, Failure: Error>: Sendable {
         }
     }
 
+    /// Makes later reads of the property return `value`.
     public func succeed(with value: Value) {
         result = .success(value)
     }
 
+    /// Makes later reads of the property throw `failure`.
     public func fail(with failure: Failure) {
         result = .failure(failure)
     }
@@ -44,6 +48,7 @@ public final class MockPropertyState<Value, Failure: Error>: Sendable {
 }
 
 public extension MockPropertyState where Failure == Never {
+    /// Creates a controller whose outcome starts as the value `value`.
     convenience init(initial value: Value) {
         self.init(initial: .success(value))
     }

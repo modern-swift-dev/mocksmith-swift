@@ -35,6 +35,12 @@ public enum InOrderMode: Sendable {
     case relaxed
 }
 
+/// Collects expected calls and checks that they happened in that order, across any number of mocks.
+///
+/// Add expectations with `expect(_:)` and a member selector, then call ``verification()``.
+/// `VerifyInOrder` in MocksmithTesting and MocksmithXCTest does both and reports a failure. Only the
+/// calls of mocks, or static mock types, named by at least one expectation take part. `InOrder` is not
+/// thread-safe, so use it from one task.
 public final class InOrder {
     private enum SourceID: Hashable {
         case instance(ObjectIdentifier)
@@ -51,6 +57,8 @@ public final class InOrder {
     private var expectations: [Expectation] = []
     private let mode: InOrderMode
 
+    /// Creates an object with no expectations. `mode` decides whether other calls may come between the
+    /// expected ones.
     public init(mode: InOrderMode = .strict) {
         self.mode = mode
     }
@@ -77,6 +85,16 @@ public final class InOrder {
         expectations.append(.init(member: member, matches: matches, markVerified: markVerified))
     }
 
+    /// Checks the expectations against the calls recorded so far.
+    ///
+    /// The first expectation can match any participating call. In ``InOrderMode/strict`` mode, each
+    /// later expectation must match the very next participating call. In ``InOrderMode/relaxed`` mode,
+    /// it matches the next call that satisfies it. Calls before and after the matched ones are allowed.
+    ///
+    /// A successful check marks the matched calls as verified, and captors in their matchers record the
+    /// arguments. A failed check marks and captures nothing.
+    ///
+    /// - Returns: The outcome and its explanation. It fails when no expectation was added.
     public func verification() -> VerificationResult {
         guard let first = expectations.first else {
             return .init(success: false, message: "In-order verification needs at least one expected invocation")
@@ -151,21 +169,34 @@ public final class InOrder {
     }
 }
 
+/// A mock whose calls can be expected in order. Generated mocks conform.
 public protocol InOrderMock: Mock {
+    /// The selectors that add expected calls of this mock.
     associatedtype OrderExpect
+    /// Returns selectors that each add one expected call to `order`. Tests normally call
+    /// `expect(_:)` on the ``InOrder`` instead.
     func orderExpectations(in order: InOrder) -> OrderExpect
 }
 
+/// A mock type whose static calls can be expected in order. Generated mocks of protocols with static
+/// requirements conform.
 public protocol InOrderStaticMock: StaticMock {
+    /// The selectors that add expected static calls of this mock type.
     associatedtype StaticOrderExpect
+    /// Returns selectors that each add one expected static call to `order`. Tests normally call
+    /// `expect(_:)` on the ``InOrder`` instead.
     static func orderExpectations(in order: InOrder) -> StaticOrderExpect
 }
 
 public extension InOrder {
+    /// Returns selectors that each add one expected call on `mock`. Nothing is checked until
+    /// ``verification()``.
     func expect<M: InOrderMock>(_ mock: M) -> M.OrderExpect {
         mock.orderExpectations(in: self)
     }
 
+    /// Returns selectors that each add one expected static call on `type`. Nothing is checked until
+    /// ``verification()``.
     func expect<M: InOrderStaticMock>(_ type: M.Type) -> M.StaticOrderExpect {
         type.orderExpectations(in: self)
     }

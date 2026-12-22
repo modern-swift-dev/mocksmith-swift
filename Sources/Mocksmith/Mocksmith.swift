@@ -31,44 +31,70 @@ public enum _MocksmithAccess {
 @attached(peer, names: arbitrary)
 public macro MockNoncopyable() = #externalMacro(module: "MocksmithMacros", type: "MockNoncopyableMacro")
 
+/// Returns the selectors that stub the members of `mock`.
+///
+/// Selectors take ``Parameter`` matchers. When several stubs match a call, the most specific one wins,
+/// then the newest.
 public func Given<M: Mock>(_ mock: M) -> M.Given {
     mock.given()
 }
 
+/// Returns the selectors that stub the static members of the mock type `type`.
+///
+/// Static stubs are shared by the whole process. Use ``withIsolatedStaticMocks(isolation:_:)`` to keep
+/// parallel tests apart.
 public func Given<M: StaticMock>(_ type: M.Type) -> M.StaticGiven {
     type.given()
 }
 
+/// Returns the selectors that read the recorded calls of `mock` as ``CallHistory`` values. Reading
+/// history neither marks calls as verified nor captures arguments. Noncopyable requirements have no
+/// history selector.
 public func Calls<M: _MocksmithCallInspectable>(_ mock: M) -> M.Calls {
     mock._mocksmithCalls()
 }
 
+/// Returns the selectors that read the recorded static calls of the mock type `type`.
 public func Calls<M: _MocksmithStaticCallInspectable>(_ type: M.Type) -> M.StaticCalls {
     type._mocksmithStaticCalls()
 }
 
+/// Returns the selectors that control the properties of `mock`.
+///
+/// Each selector takes an initial value, or an initial `Result` for a throwing property, stubs the
+/// getter, and returns a ``MockPropertyState``. For a settable property, assignments also update that
+/// state.
 public func MockState<M: _MocksmithStateControllable>(_ mock: M) -> M.MockState {
     mock._mocksmithState()
 }
 
+/// Returns the selectors that control the static properties of the mock type `type`, each through a
+/// ``MockPropertyState``.
 public func MockState<M: _MocksmithStaticStateControllable>(_ type: M.Type) -> M.StaticMockState {
     type._mocksmithStaticState()
 }
 
+/// Returns the selectors that add actions to the members of `mock`. An action runs on each matching
+/// call. A member that returns a value still needs a stub.
 public func Perform<M: Mock>(_ mock: M) -> M.Perform {
     mock.perform()
 }
 
+/// Returns the selectors that add actions to the static members of the mock type `type`.
 public func Perform<M: StaticMock>(_ type: M.Type) -> M.StaticPerform {
     type.perform()
 }
 
+/// Clears the state selected by `scopes` for every member of `mock`. The default is everything; an
+/// empty array clears nothing.
 public func resetMock(_ mock: some Mock, scopes: [MockScope] = Array(MockScope.all)) {
     for scope in scopes {
         mock.resetMock(scope)
     }
 }
 
+/// Clears the state selected by `scopes` for every static member of the mock type `type`, in the
+/// current static mock registry. The default is everything; an empty array clears nothing.
 public func resetMock(_ type: (some StaticMock).Type, scopes: [MockScope] = Array(MockScope.all)) {
     for scope in scopes {
         type.resetMock(scope)
