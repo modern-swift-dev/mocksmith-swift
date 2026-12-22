@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run two MocksmithGenerator executables over this package's plugin targets and compare their output.
 
-CI compares the bundled binary with one built from source. Equal output shows
+`make test-scripts` compares the bundled binary with one built from source. Equal output shows
 that the binary matches its source, independent of the toolchain that built it.
 """
 

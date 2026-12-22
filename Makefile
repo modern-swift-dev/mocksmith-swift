@@ -3,10 +3,10 @@ SHELL := /bin/bash
 
 # Override with a shell-quoted file list to check only changed Swift files.
 SWIFT_FILES ?= .
-# Simulators use the newest installed runtime; override when a device name is missing.
-IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
-TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=latest
-WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=latest
+# Simulators that Xcode 27.3 creates by default; override to use others.
+IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3
+TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (4th generation),OS=27.3
+WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 12 (46mm),OS=27.3
 
 .PHONY: setup lint format docs-release test-linux test-macos test-ios test-swift test test-tvos test-watchos test-scripts test-all
 
@@ -34,7 +34,7 @@ test-linux:
 		--rm \
 		-v "$(PWD):/workspace" \
 		-w /workspace \
-		swift:6.3 \
+		swift:6.4 \
 		bash -c 'swift test --scratch-path .build/linux'
 
 test-macos:
