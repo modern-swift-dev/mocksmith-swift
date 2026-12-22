@@ -13,16 +13,32 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 bundle_dir="$repo_root/Tools/MocksmithGenerator.artifactbundle"
 
+# The manifest's generator targets and language mode: unrelated manifest edits
+# must not force a rebuild of the committed binary. Dependency versions are
+# pinned by Package.resolved, which is fingerprinted whole.
+generator_manifest() {
+    awk '
+        /^        [.]/ || /^    []]/ {
+            if (entry ~ /name: "MocksmithGenerat(or|orCore|ion)"/) printf "%s", entry
+            entry = ""
+        }
+        /^        [.]/ { entry = $0 "\n"; next }
+        entry != "" { entry = entry $0 "\n" }
+        /swiftLanguageModes/ { print }
+    ' "$repo_root/Package.swift"
+}
+
 source_fingerprint() {
     (
         cd "$repo_root"
         git ls-files --cached --others --exclude-standard -- \
-            Package.swift Package.resolved LICENSE Scripts/build-generator-artifact.sh \
+            Package.resolved LICENSE Scripts/build-generator-artifact.sh \
             Sources/MocksmithGenerator Sources/MocksmithGeneratorCore Sources/MocksmithGeneration |
             LC_ALL=C sort |
             while IFS= read -r source_file; do
                 shasum -a 256 "$source_file"
             done
+        generator_manifest | shasum -a 256 | sed 's/-$/Package.swift (generator targets)/'
     )
 }
 
