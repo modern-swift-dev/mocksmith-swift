@@ -195,7 +195,10 @@ package struct MockGenerator {
                 valid = validate(subscriptDecl, in: context) && valid
                 continue
             }
-            diagnose("@Mockable supports associated types, methods, properties, subscripts, and initializers", at: item.decl, in: context)
+            let message = item.decl.is(IfConfigDeclSyntax.self)
+                ? "@Mockable does not support #if inside a protocol; wrap the whole protocol in #if instead"
+                : "@Mockable supports associated types, methods, properties, subscripts, and initializers"
+            diagnose(message, at: item.decl, in: context)
             valid = false
         }
         guard valid else {

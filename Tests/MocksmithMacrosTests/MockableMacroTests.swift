@@ -786,6 +786,30 @@
             )
         }
 
+        func testDiagnosesConditionalCompilationInsideProtocol() {
+            assertMacroExpansion(
+                """
+                @Mockable(.macro)
+                protocol Service {
+                    #if DEBUG
+                    func debug()
+                    #endif
+                }
+                """,
+                expandedSource: """
+                protocol Service {
+                    #if DEBUG
+                    func debug()
+                    #endif
+                }
+                """,
+                diagnostics: [
+                    DiagnosticSpec(message: "@Mockable does not support #if inside a protocol; wrap the whole protocol in #if instead", line: 3, column: 5)
+                ],
+                macros: macros
+            )
+        }
+
         func testDiagnosesNonescapingSubscriptClosure() {
             assertMacroExpansion(
                 """
