@@ -3,6 +3,10 @@ SHELL := /bin/bash
 
 # Override with a shell-quoted file list to check only changed Swift files.
 SWIFT_FILES ?= .
+# Simulators use the newest installed runtime; override when a device name is missing.
+IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
+TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=latest
+WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=latest
 
 .PHONY: setup lint format docs-release test-linux test-macos test-ios test-swift test test-tvos test-watchos test-all
 
@@ -43,7 +47,7 @@ test-ios:
 	set -o pipefail && \
 	xcodebuild test \
 		-scheme Mocksmith-Package \
-		-destination platform="iOS Simulator,name=iPhone 17 Pro,OS=26.5" | mint run --no-install cpisciotta/xcbeautify -q
+		-destination "$(IOS_DESTINATION)" | mint run --no-install cpisciotta/xcbeautify -q
 
 test-swift:
 	set -o pipefail && \
@@ -55,13 +59,13 @@ test-tvos:
 	set -o pipefail && \
 	xcodebuild test \
 		-scheme Mocksmith-Package \
-		-destination platform="tvOS Simulator,name=Apple TV 4K (3rd generation),OS=26.5" | mint run --no-install cpisciotta/xcbeautify -q
+		-destination "$(TVOS_DESTINATION)" | mint run --no-install cpisciotta/xcbeautify -q
 
 test-watchos:
 	set -o pipefail && \
 	xcodebuild test \
 		-scheme Mocksmith-Package \
-		-destination platform="watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=26.5" | mint run --no-install cpisciotta/xcbeautify -q
+		-destination "$(WATCHOS_DESTINATION)" | mint run --no-install cpisciotta/xcbeautify -q
 
 test-all: test-swift test-macos test-ios test-tvos test-watchos test-linux
 
