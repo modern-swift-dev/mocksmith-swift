@@ -102,29 +102,9 @@ public struct _MocksmithPendingSequence<Arguments, Ephemeral, Output, Answer>: S
         self.member = member
     }
 
-    public var callCount: Int {
-        pending.callCount
-    }
-
-    public var arguments: [Arguments] {
-        pending.arguments
-    }
-
     /// The type-safe controller for invocations suspended by this sequence.
     public var control: PendingCall<Arguments, Output, Never> {
         pending
-    }
-
-    public func waitUntilCalled(count: Int = 1, timeout: Duration) async throws {
-        try await pending.waitUntilCalled(count: count, timeout: timeout)
-    }
-
-    @discardableResult public func resume(returning output: sending Output) -> Bool {
-        pending.resume(returning: output)
-    }
-
-    @discardableResult public func resume() -> Bool where Output == Void {
-        pending.resume()
     }
 
     @discardableResult public func thenReturn(_ value: Output, _ values: Output...) -> Self {
@@ -279,37 +259,9 @@ public struct _MocksmithThrowingPendingSequence<Arguments, Ephemeral, Output, Fa
         self.member = member
     }
 
-    public var callCount: Int {
-        pending.callCount
-    }
-
-    public var arguments: [Arguments] {
-        pending.arguments
-    }
-
     /// The type-safe controller for invocations suspended by this sequence.
     public var control: PendingCall<Arguments, Output, Failure> {
         pending
-    }
-
-    public func waitUntilCalled(count: Int = 1, timeout: Duration) async throws {
-        try await pending.waitUntilCalled(count: count, timeout: timeout)
-    }
-
-    @discardableResult public func resume(returning output: sending Output) -> Bool {
-        pending.resume(returning: output)
-    }
-
-    @discardableResult public func resume() -> Bool where Output == Void {
-        pending.resume()
-    }
-
-    @discardableResult public func resume(throwing failure: Failure) -> Bool {
-        pending.resume(throwing: failure)
-    }
-
-    @discardableResult public func resume(with result: sending Result<Output, Failure>) -> Bool {
-        pending.resume(with: result)
     }
 
     @discardableResult public func thenReturn(_ value: Output, _ values: Output...) -> Self {

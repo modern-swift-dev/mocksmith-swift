@@ -21,15 +21,15 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let first = Task { try await member.invokeAsync(1) }
-    try await pending.waitUntilCalled(timeout: .seconds(1))
+    try await pending.control.waitUntilCalled(timeout: .seconds(1))
     let second = Task { try await member.invokeAsync(2) }
 
-    try await pending.waitUntilCalled(count: 2, timeout: .seconds(1))
-    #expect(pending.callCount == 2)
-    #expect(pending.arguments == [1, 2])
+    try await pending.control.waitUntilCalled(count: 2, timeout: .seconds(1))
+    #expect(pending.control.callCount == 2)
+    #expect(pending.control.arguments == [1, 2])
 
-    pending.resume(returning: "first")
-    pending.resume(returning: "second")
+    pending.control.resume(returning: "first")
+    pending.control.resume(returning: "second")
     #expect(try await first.value == "first")
     #expect(try await second.value == "second")
 }
@@ -66,8 +66,8 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
         )
         let pending = builder.willSuspend()
         let task = Task { try await member.invokeAsync(iteration) }
-        try await pending.waitUntilCalled(timeout: .seconds(1))
-        pending.resume(returning: iteration)
+        try await pending.control.waitUntilCalled(timeout: .seconds(1))
+        pending.control.resume(returning: iteration)
         #expect(try await task.value == iteration)
     }
 }
@@ -76,19 +76,19 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let first = Task { try await member.invokeAsync(1) }
-    try await pending.waitUntilCalled(timeout: .seconds(1))
+    try await pending.control.waitUntilCalled(timeout: .seconds(1))
     member.reset([.stubs])
-    pending.resume(returning: "selected")
+    pending.control.resume(returning: "selected")
     #expect(try await first.value == "selected")
     await #expect(throws: MockError.self) { try await member.invokeAsync(2) }
 
     let repeated = pendingBuilder(member).willSuspend()
     let second = Task { try await member.invokeAsync(2) }
-    try await repeated.waitUntilCalled(timeout: .seconds(1))
+    try await repeated.control.waitUntilCalled(timeout: .seconds(1))
     let third = Task { try await member.invokeAsync(3) }
-    try await repeated.waitUntilCalled(count: 2, timeout: .seconds(1))
-    repeated.resume(returning: "two")
-    repeated.resume(returning: "three")
+    try await repeated.control.waitUntilCalled(count: 2, timeout: .seconds(1))
+    repeated.control.resume(returning: "two")
+    repeated.control.resume(returning: "three")
     #expect(try await second.value == "two")
     #expect(try await third.value == "three")
 }
@@ -103,18 +103,18 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
         .thenSuspend()
 
     let one = Task { try await member.invokeAsync(1) }
-    try await first.waitUntilCalled(timeout: .seconds(1))
-    first.resume(returning: "pending")
+    try await first.control.waitUntilCalled(timeout: .seconds(1))
+    first.control.resume(returning: "pending")
     #expect(try await one.value == "pending")
     #expect(try await member.invokeAsync(2) == "fixed")
     await #expect(throws: PendingFailure.configured) { try await member.invokeAsync(3) }
     #expect(try await member.invokeAsync(4) == "answer-4")
 
     let five = Task { try await member.invokeAsync(5) }
-    try await second.waitUntilCalled(timeout: .seconds(1))
-    #expect(first.callCount == 1)
-    #expect(second.arguments == [5])
-    second.resume(returning: "second pending")
+    try await second.control.waitUntilCalled(timeout: .seconds(1))
+    #expect(first.control.callCount == 1)
+    #expect(second.control.arguments == [5])
+    second.control.resume(returning: "second pending")
     #expect(try await five.value == "second pending")
 }
 
@@ -122,19 +122,19 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     let ignoredMember = MockMember<Int, Void, String>(name: "ignored")
     let ignored = pendingBuilder(ignoredMember).willSuspend()
     let ignoredTask = Task { try await ignoredMember.invokeAsync(1) }
-    try await ignored.waitUntilCalled(timeout: .seconds(1))
+    try await ignored.control.waitUntilCalled(timeout: .seconds(1))
     ignoredTask.cancel()
-    ignored.resume(returning: "still pending")
+    ignored.control.resume(returning: "still pending")
     #expect(try await ignoredTask.value == "still pending")
 
     let failedMember = MockMember<Int, Void, String>(name: "failed")
     let failed = pendingBuilder(failedMember).willSuspend(cancellation: .fail(with: .cancelled))
     let failedTask = Task { try await failedMember.invokeAsync(2) }
-    try await failed.waitUntilCalled(timeout: .seconds(1))
+    try await failed.control.waitUntilCalled(timeout: .seconds(1))
     failedTask.cancel()
     await #expect(throws: PendingFailure.cancelled) { try await failedTask.value }
-    #expect(failed.callCount == 1)
-    #expect(failed.arguments == [2])
+    #expect(failed.control.callCount == 1)
+    #expect(failed.control.arguments == [2])
 }
 
 @Test func pendingVoidCallsResumeAndChainSuccess() async throws {
@@ -146,8 +146,8 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     )
     let pending = builder.willSuspend().thenSucceed()
     let first = Task { try await member.invokeAsync(()) }
-    try await pending.waitUntilCalled(timeout: .seconds(1))
-    pending.resume()
+    try await pending.control.waitUntilCalled(timeout: .seconds(1))
+    pending.control.resume()
     try await first.value
     try await member.invokeAsync(())
 }
@@ -196,8 +196,8 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     let pending = pendingBuilder(member).willSuspend().thenResolve(.failure(.configured), .success("resolved"))
     let task = Task { try await member.invokeAsync(1) }
 
-    try await pending.waitUntilCalled(timeout: .seconds(1))
-    pending.resume(returning: "suspended")
+    try await pending.control.waitUntilCalled(timeout: .seconds(1))
+    pending.control.resume(returning: "suspended")
     #expect(try await task.value == "suspended")
     await #expect(throws: PendingFailure.configured) { try await member.invokeAsync(2) }
     #expect(try await member.invokeAsync(3) == "resolved")
@@ -216,26 +216,26 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     task.cancel()
 
     await #expect(throws: PendingFailure.cancelled) { try await task.value }
-    #expect(first.arguments == [1])
+    #expect(first.control.arguments == [1])
 
     let next = Task { try await member.invokeAsync(2) }
-    try await second.waitUntilCalled(timeout: .seconds(1))
-    second.resume(returning: "second")
+    try await second.control.waitUntilCalled(timeout: .seconds(1))
+    second.control.resume(returning: "second")
     #expect(try await next.value == "second")
 }
 
 @Test func cancellingWaitUntilCalledRemovesTheWaiter() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
-    let waiting = Task { try await pending.waitUntilCalled(timeout: .seconds(10)) }
+    let waiting = Task { try await pending.control.waitUntilCalled(timeout: .seconds(10)) }
 
     await Task.yield()
     waiting.cancel()
     await #expect(throws: CancellationError.self) { try await waiting.value }
 
     let task = Task { try await member.invokeAsync(1) }
-    try await pending.waitUntilCalled(timeout: .seconds(1))
-    pending.resume(returning: "resumed")
+    try await pending.control.waitUntilCalled(timeout: .seconds(1))
+    pending.control.resume(returning: "resumed")
     #expect(try await task.value == "resumed")
 }
 
@@ -245,8 +245,8 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     let task = Task { try await member.invokeAsync(1) }
 
     try await Task.detached {
-        try await pending.waitUntilCalled(timeout: .seconds(1))
-        pending.resume(with: .success("detached"))
+        try await pending.control.waitUntilCalled(timeout: .seconds(1))
+        pending.control.resume(with: .success("detached"))
     }.value
     #expect(try await task.value == "detached")
 }

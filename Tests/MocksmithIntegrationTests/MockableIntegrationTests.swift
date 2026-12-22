@@ -328,7 +328,7 @@ private struct Identifier: IdentifiedValue, Equatable {
 @Test private func generatedAsyncMembersSupportDeferredFIFOOutcomes() async throws {
     let weather = WeatherServiceMock()
     let weatherBox = UncheckedSendableBox(weather)
-    let temperatures = Given(weather).temperature(for: .any).willSuspend()
+    let temperatures = Given(weather).temperature(for: .any).willSuspend().control
     let toronto = Task { try await weatherBox.value.temperature(for: "Toronto") }
     try await temperatures.waitUntilCalled(timeout: .seconds(1))
     let montreal = Task { try await weatherBox.value.temperature(for: "Montreal") }
@@ -340,13 +340,13 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(try await montreal.value == 21)
 
     let cancelled = Given(weather).temperature(for: .value("cancelled"))
-        .willSuspend(cancellation: .fail(with: CancellationError()))
+        .willSuspend(cancellation: .fail(with: CancellationError())).control
     let cancelledTask = Task { try await weatherBox.value.temperature(for: "cancelled") }
     try await cancelled.waitUntilCalled(timeout: .seconds(1))
     cancelledTask.cancel()
     await #expect(throws: CancellationError.self) { try await cancelledTask.value }
 
-    let status = Given(weather).status().willSuspend().thenReturn("ready")
+    let status = Given(weather).status().willSuspend().thenReturn("ready").control
     let waitingStatus = Task { await weatherBox.value.status() }
     try await status.waitUntilCalled(timeout: .seconds(1))
     status.resume(returning: "starting")
@@ -355,13 +355,13 @@ private struct Identifier: IdentifiedValue, Equatable {
 
     let accessors = EffectfulAccessorServiceMock()
     let accessorsBox = UncheckedSendableBox(accessors)
-    let current = Given(accessors).current.willSuspend(cancellation: .fail(with: .unavailable))
+    let current = Given(accessors).current.willSuspend(cancellation: .fail(with: .unavailable)).control
     let waitingCurrent = Task { try await accessorsBox.value.current }
     try await current.waitUntilCalled(timeout: .seconds(1))
     current.resume(throwing: .unavailable)
     await #expect(throws: LoadFailure.unavailable) { try await waitingCurrent.value }
 
-    let subscriptValue = Given(accessors).subscriptGet(.value("key")).willSuspend()
+    let subscriptValue = Given(accessors).subscriptGet(.value("key")).willSuspend().control
     let waitingSubscript = Task { try await accessorsBox.value["key"] }
     try await subscriptValue.waitUntilCalled(timeout: .seconds(1))
     subscriptValue.resume(returning: "value")
