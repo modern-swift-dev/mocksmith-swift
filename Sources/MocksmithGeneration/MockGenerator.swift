@@ -16,7 +16,6 @@ package struct MockGenerator {
     private let mockType: String
     private let conformanceType: String
     private let isObjectiveC: Bool
-    private let hasGlobalActor: Bool
     private let configurationIsolation: String
     private let access: String
 
@@ -36,14 +35,10 @@ package struct MockGenerator {
         self.conformanceType = conformanceType ?? protocolDecl.name.text
         isObjectiveC = hasAttribute(named: "objc", in: protocolDecl.attributes)
             || protocolDecl.inheritanceClause?.inheritedTypes.contains(where: { $0.type.trimmedDescription.hasSuffix("NSObjectProtocol") }) == true
-        hasGlobalActor = protocolDecl.attributes.contains { element in
-            guard let attribute = element.as(AttributeSyntax.self) else {
-                return false
-            }
-            let name = attribute.attributeName.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
-            return name.hasSuffix("Actor") && name != "Mockable"
-        }
-        configurationIsolation = isActor || hasGlobalActor ? "nonisolated " : ""
+        // A conforming class infers any global actor of the protocol, whatever its
+        // attribute is named, so generated storage and DSL entry points always opt
+        // out of isolation; the runtime protocols they witness are nonisolated.
+        configurationIsolation = "nonisolated "
         self.access = access ?? Self.declaredAccess(of: protocolDecl)
     }
 

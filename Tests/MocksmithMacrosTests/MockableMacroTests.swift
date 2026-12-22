@@ -38,11 +38,11 @@
                 protocol Empty {}
 
                 final class EmptyMock: Empty, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable {
-                    private let _mocksmithDefaultPolicy: MockDefaultPolicy
+                    nonisolated private let _mocksmithDefaultPolicy: MockDefaultPolicy
 
-                    fileprivate var _mocksmithOrderedInvocations: [_MocksmithInvocation] { [] }
+                    fileprivate nonisolated var _mocksmithOrderedInvocations: [_MocksmithInvocation] { [] }
 
-                    var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] { [] }
+                    nonisolated var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] { [] }
 
                     init() { _mocksmithDefaultPolicy = .strict }
 
@@ -80,18 +80,18 @@
                         fileprivate let _mocksmithMock: EmptyMock
                     }
 
-                    func given() -> Given { Given(_mocksmithMock: self) }
-                    func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }
-                    func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }
-                    func perform() -> Perform { Perform(_mocksmithMock: self) }
-                    func orderExpectations(in order: InOrder) -> OrderExpect {
+                    nonisolated func given() -> Given { Given(_mocksmithMock: self) }
+                    nonisolated func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }
+                    nonisolated func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }
+                    nonisolated func perform() -> Perform { Perform(_mocksmithMock: self) }
+                    nonisolated func orderExpectations(in order: InOrder) -> OrderExpect {
                         OrderExpect(_mocksmithMock: self, _mocksmithOrder: order)
                     }
-                    func verification(
+                    nonisolated func verification(
                         count: Count,
                         report: @escaping (VerificationResult) -> Void
                     ) -> Verify { Verify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report) }
-                    func resetMock(_ scopes: MockScope...) {
+                    nonisolated func resetMock(_ scopes: MockScope...) {
                     }
                 }
                 """,
@@ -411,8 +411,8 @@
             XCTAssertTrue(source.contains("public struct StaticCalls"))
             XCTAssertTrue(source.contains("public init() { _mocksmithDefaultPolicy = .strict }"))
             XCTAssertTrue(source.contains("public init(defaults: MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }"))
-            XCTAssertTrue(source.contains("public var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
-            XCTAssertTrue(source.contains("public static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
+            XCTAssertTrue(source.contains("public nonisolated var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
+            XCTAssertTrue(source.contains("public nonisolated static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)"))
             XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
             XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
@@ -900,7 +900,7 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("@available(macOS 99, *)\n        func initializer(value matching0: Parameter<Int>)"))
+            XCTAssertTrue(source.contains("@available(macOS 99, *)\n        nonisolated func initializer(value matching0: Parameter<Int>)"))
         }
 
         func testGenericReturnOnlySubscriptFactoriesHaveMetatypeToken() throws {

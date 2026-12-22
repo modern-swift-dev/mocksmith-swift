@@ -428,3 +428,40 @@ private protocol NoncopyableAggregatesMacro {
     #expect(macro.store(5, token: EdgeCaseToken(raw: 6)) == 4)
     Verify(macro, 1).store(token: ())
 }
+
+// MARK: - Custom global actors
+
+@globalActor
+actor EdgeCaseDatabaseIsolation {
+    static let shared = EdgeCaseDatabaseIsolation()
+}
+
+@EdgeCaseDatabaseIsolation
+@Mockable
+protocol CustomGlobalActorPlugin {
+    var name: String { get set }
+    func count() -> Int
+}
+
+@EdgeCaseDatabaseIsolation
+@Mockable(.macro)
+private protocol CustomGlobalActorMacro {
+    var name: String { get set }
+    func count() -> Int
+}
+
+@Test @EdgeCaseDatabaseIsolation private func customGlobalActorMocksKeepTheirIsolation() {
+    let plugin = CustomGlobalActorPluginMock()
+    Given(plugin).count().willReturn(1)
+    Given(plugin).name(set: .any)
+    let state = MockState(plugin).name(initial: "initial")
+    plugin.name = "updated"
+    #expect(plugin.count() == 1)
+    #expect(state.value == "updated")
+    Verify(plugin, 1).count()
+
+    let macro = CustomGlobalActorMacroMock()
+    Given(macro).count().willReturn(2)
+    #expect(macro.count() == 2)
+    Verify(macro, 1).count()
+}
