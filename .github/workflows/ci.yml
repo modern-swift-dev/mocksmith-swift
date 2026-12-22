@@ -14,7 +14,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify Swift 6.3
         run: swift --version | grep -F 'Swift version 6.3'
       - name: Install lint tools
@@ -40,7 +40,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build generator from source
         run: swift build --product MocksmithGenerator
       - name: Compare bundled and source-built generator output
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify Swift 6.3
         run: swift --version | grep -F 'Swift version 6.3'
       - name: Install Mint and xcbeautify
@@ -62,7 +62,7 @@ jobs:
           swift build --package-path "$RUNNER_TEMP/Mint" -c release
           mint_bin="$(swift build --package-path "$RUNNER_TEMP/Mint" -c release --show-bin-path)"
           echo "$mint_bin" >> "$GITHUB_PATH"
-          "$mint_bin/mint" install cpisciotta/xcbeautify
+          "$mint_bin/mint" install cpisciotta/xcbeautify@3.2.1
       - name: Build
         run: swift build 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
       - name: Test
@@ -99,11 +99,11 @@ jobs:
             device_type: com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm
             runtime: com.apple.CoreSimulator.SimRuntime.watchOS-26-5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install xcbeautify
         run: |
           brew install mint
-          mint install cpisciotta/xcbeautify
+          mint install cpisciotta/xcbeautify@3.2.1
       - name: Verify Xcode 26.6 and Swift 6.3
         run: |
           xcodebuild -version | grep -F 'Xcode 26.6' 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
