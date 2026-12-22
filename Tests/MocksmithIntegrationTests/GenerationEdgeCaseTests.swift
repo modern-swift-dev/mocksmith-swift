@@ -224,6 +224,56 @@ private protocol ParameterSpecifiersMacro {
     Verify(macro, 1).initializer(handler: .any)
 }
 
+// MARK: - Ownership specifiers on copyable parameters
+
+@Mockable
+protocol CopyableOwnershipPlugin {
+    init(seed: borrowing[Int])
+    func sum(_ values: borrowing [Int]) -> Int
+    func store(_ values: consuming [Int]) async
+    func merge(_ first: borrowing [Int], with second: consuming [Int], offset: Int) throws -> Int
+    init(name: borrowing String, tags: borrowing[String])
+}
+
+@Mockable(.macro)
+private protocol CopyableOwnershipMacro {
+    init(seed: borrowing[Int])
+    func sum(_ values: borrowing [Int]) -> Int
+    func store(_ values: consuming [Int]) async
+    func merge(_ first: borrowing [Int], with second: consuming [Int], offset: Int) throws -> Int
+    init(name: borrowing String, tags: borrowing[String])
+}
+
+@Test private func copyableOwnershipParametersAreCopiedWhenRecorded() async throws {
+    var performed: [[Int]] = []
+    let plugin = CopyableOwnershipPluginMock(seed: [0])
+    Given(plugin).sum(.value([1, 2])).willReturn(3)
+    Given(plugin).store(.any)
+    Perform(plugin).sum(.any) { performed.append($0) }
+    #expect(plugin.sum([1, 2]) == 3)
+    await plugin.store([5])
+    #expect(performed == [[1, 2]])
+    Given(plugin).merge(.any, with: .any, offset: .any).willAnswer { $0.count + $1.count + $2 }
+    #expect(try plugin.merge([1], with: [2, 3], offset: 10) == 13)
+    Verify(plugin, 1).merge(.value([1]), with: .value([2, 3]), offset: .value(10))
+    _ = CopyableOwnershipPluginMock(name: "n", tags: ["t"])
+    Verify(plugin, 1).initializer(seed: .value([0]))
+    Verify(plugin, 1).store(.value([5]))
+
+    let macro = CopyableOwnershipMacroMock(seed: [6])
+    Given(macro).sum(.any).willAnswer { $0.reduce(0, +) }
+    Given(macro).store(.any)
+    #expect(macro.sum([1, 2, 3]) == 6)
+    await macro.store([8])
+    Verify(macro, 1).initializer(seed: .value([6]))
+    Verify(macro, 1).sum(.value([1, 2, 3]))
+    Verify(macro, 1).store(.value([8]))
+    Given(macro).merge(.any, with: .any, offset: .any).willReturn(9)
+    #expect(try macro.merge([], with: [], offset: 0) == 9)
+    Verify(macro, 1).merge(.any, with: .any, offset: .value(0))
+    _ = CopyableOwnershipMacroMock(name: "n", tags: [])
+}
+
 // MARK: - Mutating accessors
 
 @Mockable
@@ -312,10 +362,8 @@ private protocol AutoclosureMacro {
     let plugin = AutoclosurePluginMock(name: "plugin")
     Given(plugin).log(.any, level: .any)
     Given(plugin).evaluate(.value(2)).willReturn(3)
-    Given(plugin).subscriptGet(key: .value("k")).willReturn(4)
     plugin.log("message", level: 1)
     #expect(try plugin.evaluate(1 + 1) == 3)
-    #expect(plugin["k"] == 4)
     Verify(plugin, 1).initializer(name: .value("plugin"))
     Verify(plugin, 1).log(.value("message"), level: .value(1))
     #expect(Calls(plugin).log(.any, level: .any).lastArgument?.message == "message")

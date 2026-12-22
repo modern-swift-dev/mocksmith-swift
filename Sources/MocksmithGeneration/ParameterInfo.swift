@@ -14,6 +14,9 @@ struct ParameterInfo {
     /// An `@autoclosure` parameter is evaluated when the call is recorded, so
     /// its value is matched and recorded like any other argument.
     let isAutoclosure: Bool
+    /// A `borrowing` binding is not implicitly copyable, so packing it into the
+    /// recorded arguments aggregate needs an explicit copy.
+    let isBorrowing: Bool
 
     /// Normalizes a declared function, initializer, or subscript parameter into
     /// the value its mock records and matches.
@@ -36,11 +39,19 @@ struct ParameterInfo {
         matcher = "matching\(position)"
         self.position = position
         isAutoclosure = isAutoclosureType(parameter.type)
+        isBorrowing = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains {
+            $0.as(SimpleTypeSpecifierSyntax.self)?.specifier.tokenKind == .keyword(.borrowing)
+        } ?? false
     }
 
     /// The expression a witness records for this parameter.
     var argument: String {
         isAutoclosure ? "\(local)()" : local
+    }
+
+    /// The labeled element a witness stores in a multi-parameter arguments aggregate.
+    var aggregateField: String {
+        "\(local): \(isBorrowing ? "copy " : "")\(argument)"
     }
 
     var isPack: Bool {

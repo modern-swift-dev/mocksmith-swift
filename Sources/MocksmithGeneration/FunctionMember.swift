@@ -169,7 +169,7 @@ struct FunctionMember {
 
     var argumentsExpression: String {
         if isTransient, parameters.count > 1 {
-            return "\(argumentsType)(" + parameters.map { "\($0.local): \($0.argument)" }.joined(separator: ", ") + ")"
+            return "\(argumentsType)(" + parameters.map(\.aggregateField).joined(separator: ", ") + ")"
         }
         if parameters.count == 1, parameters[0].isPack {
             return "(repeat each \(parameters[0].local))"
@@ -177,7 +177,7 @@ struct FunctionMember {
         return switch parameters.count {
             case 0: "()"
             case 1: parameters[0].argument
-            default: "(" + parameters.map { "\($0.local): \($0.argument)" }.joined(separator: ", ") + ")"
+            default: "(" + parameters.map(\.aggregateField).joined(separator: ", ") + ")"
         }
     }
 
