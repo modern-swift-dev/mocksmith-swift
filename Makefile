@@ -1,3 +1,6 @@
+# Recipes use set -o pipefail, which /bin/sh does not support everywhere.
+SHELL := /bin/bash
+
 # Override with a shell-quoted file list to check only changed Swift files.
 SWIFT_FILES ?= .
 
