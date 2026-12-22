@@ -6,9 +6,6 @@ SWIFT_FILES ?= .
 setup:
 
 	brew bundle install
-	brew upgrade
-	brew cleanup
-	brew autoremove
 	mint bootstrap
 	lefthook install
 
