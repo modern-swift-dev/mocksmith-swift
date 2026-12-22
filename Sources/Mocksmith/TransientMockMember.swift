@@ -11,9 +11,7 @@ public final class TransientMockMember<
     Output: ~Copyable
 >: Sendable {
     private struct State {
-        /// Recorded sequences in ascending order; assigning them under the lock keeps them sorted.
-        var invocations: [UInt64] = []
-        var verifiedSequences: Set<UInt64> = []
+        var log = InvocationLog()
         // Sound: the mutex guards every access; user matchers, actions, and outcomes are registered on
         // one thread and run on invoking threads, which is the mock's documented contract.
         nonisolated(unsafe) var configuration = MockConfiguration<Arguments, Ephemeral, TransientStubOutcome<Arguments, Ephemeral, Output>>()
@@ -132,25 +130,19 @@ public final class TransientMockMember<
     }
 
     public func record() {
-        state.withLock { $0.invocations.append(nextMockInvocationSequence()) }
+        state.withLock { $0.log.sequences.append(nextMockInvocationSequence()) }
     }
 
     var invocationCount: Int {
-        state.withLock { $0.invocations.count }
+        state.withLock { $0.log.sequences.count }
     }
 
     public var orderedInvocations: [_MocksmithInvocation] {
-        state.withLock { state in
-            state.invocations.map { .init(sequence: $0, member: name) }
-        }
+        state.withLock { $0.log.invocations(of: name) }
     }
 
     public var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] {
-        state.withLock { state in
-            state.invocations.compactMap {
-                state.verifiedSequences.contains($0) ? nil : .init(sequence: $0, member: name)
-            }
-        }
+        state.withLock { $0.log.unverifiedInvocations(of: name) }
     }
 
     public func _mocksmithMarkVerified(sequence: UInt64) {
@@ -158,11 +150,11 @@ public final class TransientMockMember<
     }
 
     public func matchesInvocation(sequence: UInt64) -> Bool {
-        state.withLock { $0.invocations.sortedIndex(of: sequence) != nil }
+        state.withLock { $0.log.sequences.sortedIndex(of: sequence) != nil }
     }
 
     public func verification(count: Count) -> VerificationResult {
-        let snapshot = state.withLock { $0.invocations }
+        let snapshot = state.withLock { $0.log.sequences }
         let actual = snapshot.count
         let success = count.matches(actual)
         if success {
@@ -179,8 +171,7 @@ public final class TransientMockMember<
         let retired = state.withLock { state in
             let retired = state.configuration
             if scopes.contains(.invocations) {
-                state.invocations.removeAll()
-                state.verifiedSequences.removeAll()
+                state.log.removeAll()
             }
             state.configuration.reset(scopes)
             return retired
@@ -198,15 +189,13 @@ public final class TransientMockMember<
         // it from `withLock` avoids generic metadata lookups on every call.
         var snapshot: MockConfiguration<Arguments, Ephemeral, TransientStubOutcome<Arguments, Ephemeral, Output>>?
         state.withLock { state in
-            state.invocations.append(nextMockInvocationSequence())
+            state.log.sequences.append(nextMockInvocationSequence())
             snapshot = state.configuration
         }
         return snapshot?.select(for: arguments, ephemeral: ephemeral)?.next()
     }
 
     private func markVerified(_ sequences: [UInt64]) {
-        state.withLock { state in
-            state.verifiedSequences.formUnion(sequences.filter { state.invocations.sortedIndex(of: $0) != nil })
-        }
+        state.withLock { $0.log.markVerified(sequences) }
     }
 }

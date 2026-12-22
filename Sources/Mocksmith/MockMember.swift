@@ -7,12 +7,11 @@ import Synchronization
 /// and answers are assumed safe to use from any thread that calls the mock.
 public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     private struct State {
-        /// Recorded invocations as parallel arrays; sequences ascend because they are assigned under the lock.
-        var invocationSequences: [UInt64] = []
+        /// Recorded invocations as parallel arrays: `log.sequences` and `invocationArguments`.
+        var log = InvocationLog()
         // Sound: the mutex guards every access; recording arguments on the invoking thread for the test
         // that reads them is the mock's documented contract, so region checking is waived for them.
         nonisolated(unsafe) var invocationArguments: [Arguments] = []
-        var verifiedSequences: Set<UInt64> = []
         // Sound: the mutex guards every access; user matchers, actions, and outcomes are registered on
         // one thread and run on invoking threads, which is the mock's documented contract.
         nonisolated(unsafe) var configuration = MockConfiguration<Arguments, Ephemeral, StubOutcome<Arguments, Ephemeral, Output>>()
@@ -168,17 +167,11 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     }
 
     public var orderedInvocations: [_MocksmithInvocation] {
-        state.withLock { state in
-            state.invocationSequences.map { .init(sequence: $0, member: name) }
-        }
+        state.withLock { $0.log.invocations(of: name) }
     }
 
     public var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] {
-        state.withLock { state in
-            state.invocationSequences.compactMap {
-                state.verifiedSequences.contains($0) ? nil : .init(sequence: $0, member: name)
-            }
-        }
+        state.withLock { $0.log.unverifiedInvocations(of: name) }
     }
 
     public func _mocksmithMarkVerified(sequence: UInt64) {
@@ -189,12 +182,12 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         sequence: UInt64,
         matching: @escaping (Arguments) -> Bool
     ) -> Bool {
-        let arguments = state.withLock { state in state.invocationSequences.sortedIndex(of: sequence).map { state.invocationArguments[$0] } }
+        let arguments = state.withLock { state in state.log.sequences.sortedIndex(of: sequence).map { state.invocationArguments[$0] } }
         return arguments.map(matching) ?? false
     }
 
     public func verification(matching: @escaping (Arguments) -> Bool, count: Count) -> VerificationResult {
-        let (sequences, arguments) = state.withLock { ($0.invocationSequences, $0.invocationArguments) }
+        let (sequences, arguments) = state.withLock { ($0.log.sequences, $0.invocationArguments) }
         let matchingSequences = zip(sequences, arguments).compactMap { matching($1) ? $0 : nil }
         let actual = matchingSequences.count
         let success = count.matches(actual)
@@ -213,9 +206,8 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
             // User values and captured objects may reenter this member from deinit.
             let retired = (state.invocationArguments, state.configuration)
             if scopes.contains(.invocations) {
-                state.invocationSequences.removeAll()
+                state.log.removeAll()
                 state.invocationArguments.removeAll()
-                state.verifiedSequences.removeAll()
                 state.invocationGeneration &+= 1
                 state.invocationResets &+= 1
             }
@@ -243,17 +235,15 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     }
 
     private func markVerified(_ sequences: [UInt64]) {
-        state.withLock { state in
-            state.verifiedSequences.formUnion(sequences.filter { state.invocationSequences.sortedIndex(of: $0) != nil })
-        }
+        state.withLock { $0.log.markVerified(sequences) }
     }
 
-    /// Assigning the sequence under the member lock keeps `invocationSequences` sorted. Returns the
+    /// Assigning the sequence under the member lock keeps `log.sequences` sorted. Returns the
     /// waiters to resume once the lock is released. An instance method rather than a `State` method,
     /// because calling a method of the generic `State` looks up its metadata on every invocation.
     private func recordInvocation(_ arguments: Arguments, in state: inout State) -> [CheckedContinuation<Void, any Error>] {
         let sequence = nextMockInvocationSequence()
-        state.invocationSequences.append(sequence)
+        state.log.sequences.append(sequence)
         state.invocationArguments.append(arguments)
         state.invocationGeneration &+= 1
         return drainInvocationWaiters(in: &state)
