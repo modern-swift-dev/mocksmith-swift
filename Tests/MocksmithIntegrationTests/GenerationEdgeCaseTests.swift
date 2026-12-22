@@ -398,3 +398,33 @@ private protocol ReturnTypeOverloadsMacro {
     #expect(macroText == "macro")
     Verify(macro, 0).make(returning: Int.self)
 }
+
+// MARK: - Noncopyable argument aggregates sharing a display name
+
+struct EdgeCaseToken: ~Copyable {
+    let raw: Int
+}
+
+@Mockable
+protocol NoncopyableAggregatesPlugin {
+    @MockNoncopyable func store(_ prefix: Int, token: consuming EdgeCaseToken) -> Int
+    @MockNoncopyable static func store(_ prefix: Int, token: consuming EdgeCaseToken) -> Int
+}
+
+@Mockable(.macro)
+private protocol NoncopyableAggregatesMacro {
+    @MockNoncopyable func store(_ prefix: Int, token: consuming EdgeCaseToken) -> Int
+    @MockNoncopyable static func store(_ prefix: Int, token: consuming EdgeCaseToken) -> Int
+}
+
+@Test private func staticAndInstanceNoncopyableAggregatesAreDistinct() {
+    let plugin = NoncopyableAggregatesPluginMock()
+    Given(plugin).store(.value(1), token: .matching { $0.raw == 2 }).willProduce { 3 }
+    #expect(plugin.store(1, token: EdgeCaseToken(raw: 2)) == 3)
+    Verify(plugin, 1).store(token: ())
+
+    let macro = NoncopyableAggregatesMacroMock()
+    Given(macro).store(.any, token: .any).willProduce { 4 }
+    #expect(macro.store(5, token: EdgeCaseToken(raw: 6)) == 4)
+    Verify(macro, 1).store(token: ())
+}

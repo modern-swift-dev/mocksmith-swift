@@ -105,7 +105,17 @@ struct FunctionMember {
 
         isTransient = isTransientRequirement(declaration)
         if isTransient, parameters.count > 1 {
-            argumentsType = "_MockArguments_\(stableIdentifier(displayName))"
+            // Overloads and static/instance pairs share a display name, so the
+            // aggregate is named after the whole declaration.
+            let modifiers = declaration.modifiers.map(\.trimmedDescription)
+                .filter { !["public", "package", "internal", "fileprivate", "private"].contains($0) }
+            let signatureSource = [
+                modifiers.joined(separator: " "),
+                declaration.genericParameterClause?.trimmedDescription ?? "",
+                signature.trimmedDescription,
+                declaration.genericWhereClause?.trimmedDescription ?? ""
+            ].joined(separator: "|")
+            argumentsType = "_MockArguments_\(stableIdentifier(displayName + signatureSource))"
         } else if parameters.count == 1, parameters[0].isPack {
             argumentsType = "(\(parameters[0].type))"
         } else {
