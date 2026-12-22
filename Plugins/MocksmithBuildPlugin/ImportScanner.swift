@@ -2,6 +2,8 @@ import Foundation
 
 private enum SourceRegion {
     case code
+    /// Code inside a string interpolation, with its unclosed parentheses.
+    case interpolation(depth: Int)
     case lineComment
     case blockComment(depth: Int)
     case string(hashes: Int, multiline: Bool)
@@ -134,10 +136,15 @@ struct ImportScanner {
         return source
     }
 
+    /// Masks comments and string contents, including interpolations, so only
+    /// top-level code can match an import. Regions nest: interpolations may
+    /// contain strings and comments. A single-line string ends at its line, so
+    /// a quote this scanner misreads, as in the regex literal `/"/`, cannot
+    /// hide later lines.
     private func sourceCodeOnly(_ source: String) -> String {
         let bytes = Array(source.utf8)
         var result = bytes
-        var region = SourceRegion.code
+        var regions = [SourceRegion.code]
         var index = 0
 
         func matches(_ pattern: [UInt8], at index: Int) -> Bool {
@@ -151,80 +158,135 @@ struct ImportScanner {
             }
         }
 
+        /// Code inside an interpolation is part of a string, not a statement.
+        func maskIfNested(_ range: Range<Int>) {
+            if regions.count > 1 {
+                mask(range)
+            }
+        }
+
+        /// Comments, strings, and interpolation parentheses in code.
+        func scanCode() {
+            if matches([47, 47], at: index) {
+                mask(index ..< index + 2)
+                index += 2
+                regions.append(.lineComment)
+            } else if matches([47, 42], at: index) {
+                mask(index ..< index + 2)
+                index += 2
+                regions.append(.blockComment(depth: 1))
+            } else if bytes[index] == 35 || bytes[index] == 34 {
+                var quoteIndex = index
+                while quoteIndex < bytes.count, bytes[quoteIndex] == 35 {
+                    quoteIndex += 1
+                }
+                guard quoteIndex < bytes.count, bytes[quoteIndex] == 34 else {
+                    maskIfNested(index ..< index + 1)
+                    index += 1
+                    return
+                }
+                let hashes = quoteIndex - index
+                let multiline = matches([34, 34, 34], at: quoteIndex)
+                let openingLength = hashes + (multiline ? 3 : 1)
+                mask(index ..< index + openingLength)
+                index += openingLength
+                regions.append(.string(hashes: hashes, multiline: multiline))
+            } else if case let .interpolation(depth) = regions[regions.count - 1], bytes[index] == 40 || bytes[index] == 41 {
+                mask(index ..< index + 1)
+                index += 1
+                if bytes[index - 1] == 40 {
+                    regions[regions.count - 1] = .interpolation(depth: depth + 1)
+                } else if depth > 0 {
+                    regions[regions.count - 1] = .interpolation(depth: depth - 1)
+                } else {
+                    regions.removeLast()
+                }
+            } else {
+                maskIfNested(index ..< index + 1)
+                index += 1
+            }
+        }
+
+        func scanString(hashes: Int, multiline: Bool) {
+            let delimiter = [UInt8](repeating: 35, count: hashes)
+            let closing = [UInt8](repeating: 34, count: multiline ? 3 : 1) + delimiter
+            if matches(closing, at: index) {
+                mask(index ..< index + closing.count)
+                index += closing.count
+                regions.removeLast()
+            } else if matches([92] + delimiter, at: index) {
+                // An escape: `\(` opens an interpolation; any other escaped
+                // character, such as a quote, is consumed with it.
+                let escaped = index + 1 + hashes
+                if escaped < bytes.count, bytes[escaped] == 40 {
+                    mask(index ..< escaped + 1)
+                    index = escaped + 1
+                    regions.append(.interpolation(depth: 0))
+                } else {
+                    let end = escaped < bytes.count && bytes[escaped] != 10 && bytes[escaped] != 13 ? escaped + 1 : escaped
+                    mask(index ..< end)
+                    index = end
+                }
+            } else {
+                mask(index ..< index + 1)
+                index += 1
+            }
+        }
+
         while index < bytes.count {
-            switch region {
-                case .code:
-                    if bytes[index] != 47, bytes[index] != 35, bytes[index] != 34 {
-                        index += 1
-                        continue
-                    }
-                    if matches([47, 47], at: index) {
-                        mask(index ..< index + 2)
-                        index += 2
-                        region = .lineComment
-                    } else if bytes[index] == 47, matches([47, 42], at: index) {
-                        mask(index ..< index + 2)
-                        index += 2
-                        region = .blockComment(depth: 1)
+            if bytes[index] == 10 || bytes[index] == 13 {
+                if let line = regions.firstIndex(where: {
+                    if case .string(_, multiline: false) = $0 {
+                        true
                     } else {
-                        var quoteIndex = index
-                        while quoteIndex < bytes.count, bytes[quoteIndex] == 35 {
-                            quoteIndex += 1
-                        }
-                        guard quoteIndex < bytes.count, bytes[quoteIndex] == 34 else {
-                            index += 1
-                            continue
-                        }
-                        let hashes = quoteIndex - index
-                        let multiline = matches([34, 34, 34], at: quoteIndex)
-                        let openingLength = hashes + (multiline ? 3 : 1)
-                        mask(index ..< index + openingLength)
-                        index += openingLength
-                        region = .string(hashes: hashes, multiline: multiline)
+                        false
                     }
+                }) {
+                    regions.removeSubrange(line...)
+                }
+                if case .lineComment = regions[regions.count - 1] {
+                    regions.removeLast()
+                }
+                index += 1
+                continue
+            }
+
+            switch regions[regions.count - 1] {
+                case .code where bytes[index] != 47 && bytes[index] != 35 && bytes[index] != 34:
+                    index += 1
+
+                case .code,
+                     .interpolation:
+                    scanCode()
 
                 case .lineComment:
-                    if bytes[index] == 10 || bytes[index] == 13 {
-                        index += 1
-                        region = .code
-                    } else {
-                        result[index] = 32
-                        index += 1
-                    }
+                    mask(index ..< index + 1)
+                    index += 1
 
                 case let .blockComment(depth):
-                    if bytes[index] == 47, matches([47, 42], at: index) {
+                    if matches([47, 42], at: index) {
                         mask(index ..< index + 2)
                         index += 2
-                        region = .blockComment(depth: depth + 1)
-                    } else if bytes[index] == 42, matches([42, 47], at: index) {
+                        regions[regions.count - 1] = .blockComment(depth: depth + 1)
+                    } else if matches([42, 47], at: index) {
                         mask(index ..< index + 2)
                         index += 2
-                        region = depth == 1 ? .code : .blockComment(depth: depth - 1)
+                        if depth == 1 {
+                            regions.removeLast()
+                        } else {
+                            regions[regions.count - 1] = .blockComment(depth: depth - 1)
+                        }
                     } else {
                         mask(index ..< index + 1)
                         index += 1
                     }
 
+                case .string where bytes[index] != 34 && bytes[index] != 92:
+                    mask(index ..< index + 1)
+                    index += 1
+
                 case let .string(hashes, multiline):
-                    if bytes[index] != 34, bytes[index] != 92 {
-                        mask(index ..< index + 1)
-                        index += 1
-                        continue
-                    }
-                    let quotes = multiline ? [UInt8](repeating: 34, count: 3) : [34]
-                    let closing = quotes + [UInt8](repeating: 35, count: hashes)
-                    if matches(closing, at: index) {
-                        mask(index ..< index + closing.count)
-                        index += closing.count
-                        region = .code
-                    } else if hashes == 0, bytes[index] == 92, index + 1 < bytes.count {
-                        mask(index ..< index + 2)
-                        index += 2
-                    } else {
-                        mask(index ..< index + 1)
-                        index += 1
-                    }
+                    scanString(hashes: hashes, multiline: multiline)
             }
         }
 

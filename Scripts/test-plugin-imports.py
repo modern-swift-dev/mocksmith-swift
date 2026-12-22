@@ -80,12 +80,25 @@ import FakeMultiline
 let rawMultiline = ##"""
 import FakeRawMultiline
 """##
+let interpolated = "\(value ?? "/*")"
+import AfterInterpolation
+let rawInterpolated = #"\#(value ?? "/*") \(notInterpolated "#
+import AfterRawInterpolation
+let fakeInterpolated = "\(value ?? "import FakeInterpolated")"
+let multilineInterpolated = """
+\(values.map { "\($0)" }.joined(separator: "/*"))
+import FakeMultilineInterpolated
+"""
+import AfterMultilineInterpolation
+let regex = /"/
+import AfterRegex
 ''')
         paths = [first, lexical]
         expected = {
             "Alpha", "Foundation", "TestModule", "ConcurrentModule",
             "PublicModule", "ScopedModule", "ConditionalModule",
             "SameLineFirst", "SameLineSecond", "SameLineThird",
+            "AfterInterpolation", "AfterRawInterpolation", "AfterMultilineInterpolation", "AfterRegex",
         }
 
         def scan(expected_scans, expected_reads=None):
