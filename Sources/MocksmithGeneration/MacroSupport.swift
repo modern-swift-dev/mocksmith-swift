@@ -86,7 +86,7 @@ func accessorHeader(_ accessor: AccessorDeclSyntax) -> String {
     var copy = accessor
     copy.body = nil
     copy.attributes = []
-    copy.modifier = nil
+    copy.modifiers = []
     return copy.trimmedDescription
 }
 

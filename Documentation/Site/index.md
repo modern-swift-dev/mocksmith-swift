@@ -1,11 +1,11 @@
 ---
 title: "Mocksmith"
-description: "Strict, compile-time protocol mocks for Swift 6.3 tests."
+description: "Strict, compile-time protocol mocks for Swift 6.4 tests."
 ---
 
 <a id="content"></a>
 
-Protocol mocks for Swift 6.3
+Protocol mocks for Swift 6.4
 
 # Strict mocks, checked by the compiler.
 
@@ -93,7 +93,7 @@ temperature(for: "Toronto")
 
 Platform support
 
-## Swift 6.3, across Apple and Linux
+## Swift 6.4, across Apple and Linux
 
 Apple platforms
 
@@ -101,7 +101,7 @@ iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer
 
 Linux
 
-Supported with the Swift 6.3 toolchain
+Supported with the Swift 6.4 toolchain
 
 Swift Testing
 

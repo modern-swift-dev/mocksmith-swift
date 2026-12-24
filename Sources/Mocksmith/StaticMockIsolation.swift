@@ -8,5 +8,5 @@ public func withIsolatedStaticMocks<Result>(
     isolation: isolated (any Actor)? = #isolation,
     _ body: () async throws -> Result
 ) async rethrows -> Result {
-    try await StaticMockRegistry.$isolated.withValue(StaticMockRegistry(), operation: body, isolation: isolation)
+    try await StaticMockRegistry.$isolated.withValue(StaticMockRegistry()) { try await body() }
 }

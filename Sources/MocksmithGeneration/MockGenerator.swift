@@ -154,7 +154,7 @@ package struct MockGenerator {
                     valid = false
                 } else if transient, function.signature.parameterClause.parameters.count > 1,
                           function.signature.parameterClause.parameters.contains(where: { $0.type.trimmedDescription.hasPrefix("borrowing ") }) {
-                    diagnose("Swift 6.3 cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter", at: function, in: context)
+                    diagnose("Swift cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter", at: function, in: context)
                     valid = false
                 } else if transient, function.signature.parameterClause.parameters.count > 1, function.genericParameterClause != nil {
                     diagnose("generic multiargument noncopyable requirements are not supported yet; use a named wrapper parameter", at: function, in: context)

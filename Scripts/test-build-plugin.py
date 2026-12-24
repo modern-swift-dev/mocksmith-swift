@@ -26,7 +26,7 @@ def main():
         external.mkdir()
 
         def write_manifest(unimported_name):
-            (package / "Package.swift").write_text(f'''// swift-tools-version: 6.3
+            (package / "Package.swift").write_text(f'''// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
     name: "PluginFixture",
@@ -62,7 +62,7 @@ let package = Package(
         write_source(package, "Library", ["Deep"])
         write_source(package, "Deep", ["ExtDeep"])
         write_source(package, "Unimported", [])
-        (external / "Package.swift").write_text('''// swift-tools-version: 6.3
+        (external / "Package.swift").write_text('''// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
     name: "External",

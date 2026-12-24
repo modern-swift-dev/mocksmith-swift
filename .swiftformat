@@ -1,5 +1,5 @@
 --exclude .build
---swiftversion 6.0
+--swiftversion 6.4
 --allman false
 --commas always
 --conflictmarkers reject
@@ -29,4 +29,4 @@
 --maxwidth 200
 --enable redundantOptionalBinding,wrapIfStatementBodies,wrapGuardStatementBodies,wrapIfExpressionBodies,wrapEnumCases,wrapSwitchCases
 # Preserve async XCTest signatures required by Linux test discovery.
---disable redundantAsync,redundantSendable,unusedArguments,wrapSingleLineComments,initCoderUnavailable,anyObjectProtocol,blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,enumNamespaces,strongOutlets,trailingCommas,wrapMultilineStatementBraces,hoistAwait,hoistTry,redundantSelf
+--disable redundantAsync,redundantSendable,unusedArguments,wrapSingleLineComments,initCoderUnavailable,anyObjectProtocol,blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,enumNamespaces,strongOutlets,trailingCommas,wrapMultilineStatementBraces,hoistAwait,hoistTry,redundantSelf,swiftTestingTestCaseNames
