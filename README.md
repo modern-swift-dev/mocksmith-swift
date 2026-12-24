@@ -1,12 +1,12 @@
 # Mocksmith
 
-`Mocksmith` creates strict protocol mocks at compile time with Swift 6.3. Annotate protocols with `@Mockable`; the build plugin generates their implementations before compilation. It takes inspiration from [SwiftyMocky](https://github.com/MakeAWishFoundation/SwiftyMocky), without Sourcery or checked-in generated source files.
+`Mocksmith` creates strict protocol mocks at compile time with Swift 6.4. Annotate protocols with `@Mockable`; the build plugin generates their implementations before compilation. It takes inspiration from [SwiftyMocky](https://github.com/MakeAWishFoundation/SwiftyMocky), without Sourcery or checked-in generated source files.
 
 Source code, issues, and releases live in the canonical [modern-swift-dev/mocksmith-swift repository](https://github.com/modern-swift-dev/mocksmith-swift).
 
 ## Installation
 
-Add the latest stable release of the package to a Swift 6.3 project:
+Add the latest stable release of the package to a Swift 6.4 project:
 
 ```swift
 dependencies: [
@@ -52,7 +52,7 @@ Incremental builds cache import discovery during plugin setup and compare snapsh
 
 On macOS, the plugin runs the bundled universal generator as a prebuild command. This avoids an Xcode issue that hashes per-target build commands in dictionary order, invalidating the build description even when no inputs changed. Only generated Swift files go into the prebuild output directory; import and generation caches stay outside it. Other hosts build the generator from source and use a regular build command. It receives every reachable source module, because SwiftPM's native build system does not rerun plugins after an import edit; the generator reads only the modules that inherited-protocol resolution reaches through imports.
 
-The package supports Swift 6.3 on Linux and iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
+The package supports Swift 6.4 on Linux and iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
 
 ## Documentation
 
@@ -413,8 +413,8 @@ Use `.void` for setup mocks whose unstubbed nonthrowing `Void` requirements shou
 
 `MocksmithTesting.Verify` records a failed `VerificationResult` with `Testing.Issue.record` and the caller's `SourceLocation`. `MocksmithXCTest.Verify` uses `XCTFail(_:file:line:)`. Their call-history and pending-call assertion extensions use the same reporting mechanism. If both adapters are imported, qualify `Verify` with the module name and keep identically named assertion extensions in files that import only one runner adapter. A test target that links both adapters should also enable the `MemberImportVisibility` upcoming feature (`swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]`); without it, Swift resolves those extensions the same way in every file regardless of its imports, so some files call the other runner's assertion.
 
-## Swift 6.3 limits
+## Swift 6.4 limits
 
-Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported when `some` is the whole parameter type, not nested as in `[some P]`. Swift 6.3 rejects noncopyable associated types, so Mocksmith diagnoses them precisely. Parameter packs currently require one pack parameter, and named noncopyable types require `@MockNoncopyable`.
+Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported when `some` is the whole parameter type, not nested as in `[some P]`. Mocksmith doesn't support noncopyable associated types and diagnoses them precisely. Parameter packs currently require one pack parameter, and named noncopyable types require `@MockNoncopyable`.
 
 Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph. Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported. Generic requirements with several noncopyable arguments require a named wrapper parameter. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.

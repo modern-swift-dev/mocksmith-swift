@@ -745,7 +745,7 @@
                 """,
                 diagnostics: [
                     DiagnosticSpec(
-                        message: "Swift 6.3 cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter",
+                        message: "Swift cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter",
                         line: 3,
                         column: 5
                     )

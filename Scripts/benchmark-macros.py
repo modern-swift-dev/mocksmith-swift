@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare macro and build-plugin generation during incremental compilation.
 
-Run from any directory with Python 3 and the package's Swift 6.3 toolchain.
+Run from any directory with Python 3 and the package's Swift 6.4 toolchain.
 On macOS, DEVELOPER_DIR can select the Xcode installation to benchmark.
 This exercises Swift's incremental compiler with 20 protocols of 10 methods each.
 It excludes initial compilation, dependency builds, linking, and test execution;

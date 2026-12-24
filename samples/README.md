@@ -10,7 +10,7 @@ From the repository root:
 swift test
 ```
 
-The package requires Swift 6.3. Applications normally add `Mocksmith` and exactly one verification adapter to their test target. Attach the build plugin to every target declaring default `@Mockable` protocols:
+The package requires Swift 6.4. Applications normally add `Mocksmith` and exactly one verification adapter to their test target. Attach the build plugin to every target declaring default `@Mockable` protocols:
 
 ```swift
 .testTarget(
@@ -61,4 +61,4 @@ Some failures cannot safely live in an always-green test target. For example, ca
 // _ = mock.value() // Precondition failure: no legal error can be thrown here.
 ```
 
-Macro diagnostics are compile-time failures and are documented rather than compiled. Current Swift 6.3 limits include distributed actors, opaque `some` results, noncopyable associated types, multiple noncopyable generic arguments without a wrapper, nonescaping initializer closures, and settable parameter-pack subscripts. The build plugin handles inherited protocols and protocol-composition aliases from the target and reachable SwiftPM source dependencies. Binary, SDK, precompiled, conditional, macro-synthesized, and dependency plugin-generated declarations remain unsupported.
+Macro diagnostics are compile-time failures and are documented rather than compiled. Current Swift 6.4 limits include distributed actors, opaque `some` results, noncopyable associated types, multiple noncopyable generic arguments without a wrapper, nonescaping initializer closures, and settable parameter-pack subscripts. The build plugin handles inherited protocols and protocol-composition aliases from the target and reachable SwiftPM source dependencies. Binary, SDK, precompiled, conditional, macro-synthesized, and dependency plugin-generated declarations remain unsupported.

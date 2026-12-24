@@ -15,7 +15,7 @@ def main():
         directory = Path(temporary)
         package = directory / "Fixture"
         package.mkdir()
-        (package / "Package.swift").write_text(f'''// swift-tools-version: 6.3
+        (package / "Package.swift").write_text(f'''// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
     name: "MocksmithCacheFixture",
