@@ -14,7 +14,7 @@ private final class ReferenceItem {}
     func record(_ value: Int)
 }
 
-@Test private func everyParameterMatcherHasAFocusedUse() throws {
+@Test private func `every parameter matcher has a focused use`() throws {
     let service = MatchingServiceMock()
     let expectedReference = ReferenceItem()
 
@@ -36,7 +36,7 @@ private final class ReferenceItem {}
     #expect(!service.owns(ReferenceItem()))
 }
 
-@Test private func captorsAndEveryVerificationCountForm() {
+@Test private func `captors and every verification count form`() {
     let service = MatchingServiceMock()
     let values = ArgumentCaptor<Int>()
     Given(service).record(.any)
@@ -62,7 +62,7 @@ private final class ReferenceItem {}
     #expect(values.values.isEmpty)
 }
 
-@Test private func strictOrderCanSpanMocks() {
+@Test private func `strict order can span mocks`() {
     let first = MatchingServiceMock()
     let second = MatchingServiceMock()
     Given(first).record(.any)
@@ -79,7 +79,7 @@ private final class ReferenceItem {}
     }
 }
 
-@Test private func relaxedOrderSkipsUnrelatedCalls() {
+@Test private func `relaxed order skips unrelated calls`() {
     let service = MatchingServiceMock()
     Given(service).record(.any)
 
@@ -94,7 +94,7 @@ private final class ReferenceItem {}
     }
 }
 
-@Test private func resetScopesClearOnlyRequestedState() throws {
+@Test private func `reset scopes clear only requested state`() throws {
     let service = MatchingServiceMock()
     var actions = 0
 

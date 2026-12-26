@@ -17,16 +17,16 @@ private func stubCallAndVerify(_ value: Int) async {
 }
 
 @Suite(.isolatedStaticMocks) struct IsolatedStaticMockSuiteTests {
-    @Test func stubsOne() async {
+    @Test func `stubs one`() async {
         await stubCallAndVerify(1)
     }
 
-    @Test func stubsTwo() async {
+    @Test func `stubs two`() async {
         await stubCallAndVerify(2)
     }
 }
 
-@Test(.isolatedStaticMocks, arguments: 1 ... 20) private func parallelCasesStubStaticMockIndependently(value: Int) async {
+@Test(.isolatedStaticMocks, arguments: 1 ... 20) private func `parallel cases stub static mock independently`(value: Int) async {
     await stubCallAndVerify(value)
 }
 

@@ -12,7 +12,7 @@ import Testing
     func ownValue() -> Int
 }
 
-@Test private func inheritedProtocolResolvesThroughConditionalReexport() {
+@Test private func `inherited protocol resolves through conditional reexport`() {
     let mock = ReexportedExternalChildMock()
     Given(mock).baseValue(.value(1)).willReturn("one")
     Given(mock).ownValue().willReturn(2)

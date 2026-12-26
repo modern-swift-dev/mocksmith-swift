@@ -5,7 +5,7 @@ private enum StateFailure: Error, Equatable {
     case unavailable
 }
 
-@Test func nonthrowingPropertyStateStoresMutableValues() {
+@Test func `nonthrowing property state stores mutable values`() {
     let state = MockPropertyState<Int, Never>(initial: 1)
 
     #expect(state.value == 1)
@@ -15,7 +15,7 @@ private enum StateFailure: Error, Equatable {
     #expect(state.value == 3)
 }
 
-@Test func throwingPropertyStateStoresTypedResults() throws {
+@Test func `throwing property state stores typed results`() throws {
     let state = MockPropertyState<Int, StateFailure>(initial: .failure(.unavailable))
 
     #expect(throws: StateFailure.unavailable) { try state.get() }

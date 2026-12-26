@@ -52,7 +52,7 @@ final class EvaluationCounter: Sendable {
         return member
     }
 
-    @Test func invokeWithOneStub() {
+    @Test func `invoke with one stub`() {
         let duration = median {
             let member = stubbedMember(stubs: 1)
             for value in 0 ..< Self.calls {
@@ -62,7 +62,7 @@ final class EvaluationCounter: Sendable {
         report("invoke, 1 stub", duration, per: Self.calls)
     }
 
-    @Test func invokeWithFiftyStubs() {
+    @Test func `invoke with fifty stubs`() {
         let duration = median {
             let member = stubbedMember(stubs: 50)
             for value in 0 ..< Self.calls {
@@ -72,7 +72,7 @@ final class EvaluationCounter: Sendable {
         report("invoke, 50 stubs", duration, per: Self.calls)
     }
 
-    @Test func invokeConcurrently() {
+    @Test func `invoke concurrently`() {
         let threads = 8
         let perThread = Self.calls / threads
         let single = median {
@@ -94,7 +94,7 @@ final class EvaluationCounter: Sendable {
         print("[benchmark] invoke, \(threads) threads / 1 thread wall ratio: \(String(format: "%.2f", microseconds(concurrent) / microseconds(single)))")
     }
 
-    @Test func transientInvokeWithOneStub() {
+    @Test func `transient invoke with one stub`() {
         let duration = median {
             let member = TransientMockMember<Int, Void, Int>(name: "value")
             member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
@@ -105,7 +105,7 @@ final class EvaluationCounter: Sendable {
         report("transient invoke, 1 stub", duration, per: Self.calls)
     }
 
-    @Test func callHistoryAccess() {
+    @Test func `call history access`() {
         let recorded = 200_000
         let member = MockMember<Int, Void, Void>(name: "save")
         for value in 0 ..< recorded {
@@ -127,7 +127,7 @@ final class EvaluationCounter: Sendable {
         report("CallHistory.lastArgument after \(recorded) calls", last, per: accesses, unit: "access")
     }
 
-    @Test func callHistoryWaitWhileRecording() async throws {
+    @Test func `call history wait while recording`() async throws {
         let recorded = 20000
         let clock = ContinuousClock()
         var durations: [Duration] = []
@@ -152,7 +152,7 @@ final class EvaluationCounter: Sendable {
         print("[benchmark] waitForCount matcher evaluations for \(recorded) calls: median \(evaluations.sorted()[2])")
     }
 
-    @Test func genericRegistryHit() {
+    @Test func `generic registry hit`() {
         let lookups = 200_000
         let registry = GenericMockRegistry()
         let types: [ObjectIdentifier] = [ObjectIdentifier(Int.self)]
@@ -165,7 +165,7 @@ final class EvaluationCounter: Sendable {
         report("GenericMockRegistry hit", duration, per: lookups, unit: "lookup")
     }
 
-    @Test func staticRegistryHit() {
+    @Test func `static registry hit`() {
         enum Owner {}
         let lookups = 200_000
         let registry = StaticMockRegistry()

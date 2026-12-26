@@ -21,7 +21,7 @@ public protocol InheritedParent {
     func own() -> Int
 }
 
-@Test private func inheritedMockUsesGeneratedRuntimeSupport() {
+@Test private func `inherited mock uses generated runtime support`() {
     let mock = InheritedChildMock(seed: 3)
 
     Given(mock).inherited(.value(1)).willReturn("one")
@@ -45,7 +45,7 @@ public protocol InheritedParent {
     func childValue() -> Int
 }
 
-@Test private func samePackageCrossTargetParentIsResolved() {
+@Test private func `same package cross target parent is resolved`() {
     let mock = CrossTargetChildMock()
     Given(mock).parentValue(.value(1)).willReturn("one")
     Given(mock).childValue().willReturn(2)
@@ -56,7 +56,7 @@ public protocol InheritedParent {
     Verify(mock, 1).childValue()
 }
 
-@Test private func inheritedMockCanBeGeneratedInALibraryTarget() {
+@Test private func `inherited mock can be generated in a library target`() {
     let mock = LibraryTargetChildMock()
     Given(mock).parentValue(.value(1)).willReturn("one")
     Given(mock).childValue().willReturn(2)
@@ -76,7 +76,7 @@ public protocol InheritedParent {
     func ownValue() -> Int
 }
 
-@Test private func externalPackageCompositionUsesGeneratedRuntimeSupport() {
+@Test private func `external package composition uses generated runtime support`() {
     let mock = ExternalPackageChildMock()
     Given(mock).baseValue(.value(1)).willReturn("one")
     Given(mock).enabled.willReturn(true)
@@ -105,7 +105,7 @@ public protocol InheritedParent {
 
 @Mockable protocol QualifiedExternalPackageChild: ExternalChildProtocols.ExternalIndexedProtocol {}
 
-@Test private func moduleQualifiedExternalParentIsResolved() {
+@Test private func `module qualified external parent is resolved`() {
     let mock = QualifiedExternalPackageChildMock()
     Given(mock).baseValue(.value(2)).willReturn("two")
     Given(mock).enabled.willReturn(false)
@@ -123,7 +123,7 @@ protocol AssociatedParent {
 
 @Mockable protocol AssociatedChild: AssociatedParent {}
 
-@Test private func inheritedAssociatedTypeBecomesMockGenericParameter() {
+@Test private func `inherited associated type becomes mock generic parameter`() {
     let mock = AssociatedChildMock<String>()
     Given(mock).inheritedValue().willReturn("value")
 
@@ -140,7 +140,7 @@ protocol DiamondRight: DiamondBase {}
 
 @Mockable protocol DiamondChild: DiamondLeft, DiamondRight {}
 
-@Test private func diamondInheritanceGeneratesOneWitness() {
+@Test private func `diamond inheritance generates one witness`() {
     let mock = DiamondChildMock()
     Given(mock).baseValue().willReturn(3)
 
@@ -155,7 +155,7 @@ protocol DiamondRight: DiamondBase {}
 @Mockable
 @MainActor protocol MainActorInherited: MainActorParent {}
 
-@Test @MainActor private func globalActorInheritedMockKeepsConfigurationNonisolated() {
+@Test @MainActor private func `global actor inherited mock keeps configuration nonisolated`() {
     let mock = MainActorInheritedMock()
     Given(mock).value().willReturn(4)
     #expect(mock.value() == 4)
@@ -168,7 +168,7 @@ protocol ActorParent: Actor {
 
 @Mockable protocol ActorInherited: ActorParent {}
 
-@Test private func actorInheritedMockKeepsConfigurationNonisolated() async {
+@Test private func `actor inherited mock keeps configuration nonisolated`() async {
     let mock = ActorInheritedMock()
     Given(mock).value().willReturn(5)
     #expect(await mock.value() == 5)
@@ -187,7 +187,7 @@ typealias CombinedParents = IndexedParent & NamedParent
 
 @Mockable protocol CombinedChild: CombinedParents {}
 
-@Test private func compositionAliasAndSubscriptsUseGeneratedSupport() {
+@Test private func `composition alias and subscripts use generated support`() {
     let mock = CombinedChildMock()
     Given(mock).subscriptGet(.value("key")).willReturn(1)
     Given(mock).subscriptSet(.value("key"), value: .value(2))
@@ -210,7 +210,7 @@ protocol EffectfulIndexedParent {
 
 @Mockable protocol EffectfulIndexedChild: EffectfulIndexedParent {}
 
-@Test private func effectfulSubscriptUsesGeneratedSupport() async throws {
+@Test private func `effectful subscript uses generated support`() async throws {
     let mock = EffectfulIndexedChildMock()
     Given(mock).subscriptGet(.value(1)).willReturn(7)
 
@@ -235,7 +235,7 @@ protocol ReadableRequirements {
     subscript(_ index: Int) -> Int { get set }
 }
 
-@Test private func inheritedSettersSurviveReadOnlyRequirements() {
+@Test private func `inherited setters survive read only requirements`() {
     let first = WritableThenReadableMock()
     Given(first).mergedValue(set: .any)
     Given(first).subscriptSet(.any, value: .any)
@@ -273,7 +273,7 @@ protocol CodableValueParent {
 @Mockable protocol HashableThenCodable: HashableValueParent, CodableValueParent {}
 @Mockable protocol CodableThenHashable: CodableValueParent, HashableValueParent {}
 
-@Test private func inheritedAssociatedTypeConstraintsAreCombined() {
+@Test private func `inherited associated type constraints are combined`() {
     let first = HashableThenCodableMock<String>()
     Given(first).constrainedValue().willReturn("first")
     #expect(first.constrainedValue() == "first")

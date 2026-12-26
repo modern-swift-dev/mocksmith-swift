@@ -1,7 +1,7 @@
 @testable import Mocksmith
 import Testing
 
-@Test func memberUsesSpecificNewestStubAndRepeatsLastOutcome() throws {
+@Test func `member uses specific newest stub and repeats last outcome`() throws {
     let member = MockMember<String, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
     member.addStub(matching: { $0 == "x" }, specificity: 1, outcomes: [.returning(2), .returning(3)])
@@ -10,7 +10,7 @@ import Testing
     #expect(try member.invoke("other") == 1)
 }
 
-@Test func unstubbedFallbackDoesNotMaskConfiguredErrors() {
+@Test func `unstubbed fallback does not mask configured errors`() {
     let member = MockMember<Void, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.throwing(MockError.unstubbed("configured"))])
 
@@ -19,20 +19,20 @@ import Testing
     }
 }
 
-@Test func transientUnstubbedFallbackRunsAfterRecording() throws {
+@Test func `transient unstubbed fallback runs after recording`() throws {
     let member = TransientMockMember<Void, Void, Void>()
     try member.invoke((), unstubbed: { () })
     #expect(member.invocationCount == 1)
 }
 
-@Test func moreSpecificStubBeatsNewerRegistration() throws {
+@Test func `more specific stub beats newer registration`() throws {
     let member = MockMember<String, Void, Int>()
     member.addStub(matching: { $0 == "x" }, specificity: 1, outcomes: [.returning(1)])
     member.addStub(matching: { _ in true }, outcomes: [.returning(2)])
     #expect(try member.invoke("x") == 1)
 }
 
-@Test func mixedOutcomesConsumeInOrderAndRepeatLast() throws {
+@Test func `mixed outcomes consume in order and repeat last`() throws {
     enum Failure: Error { case expected }
     let member = MockMember<Void, Void, Int>()
     member.addStub(
@@ -45,7 +45,7 @@ import Testing
     #expect(try member.invoke(()) == 3)
 }
 
-@Test func appendableStubRegistrationBuildsMixedOutcomeSequence() throws {
+@Test func `appendable stub registration builds mixed outcome sequence`() throws {
     enum Failure: Error { case expected }
     let member = MockMember<Void, Void, Int>(name: "value")
     let registration = member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
@@ -57,7 +57,7 @@ import Testing
     #expect(try member.invoke(()) == 3)
 }
 
-@Test func appendingToAStubRemovedByResetIsIgnored() {
+@Test func `appending to a stub removed by reset is ignored`() {
     let member = MockMember<Void, Void, Int>(name: "value")
     let registration = member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
     let transient = TransientMockMember<Void, Void, Int>(name: "value")
@@ -71,7 +71,7 @@ import Testing
     #expect(throws: MockError.unstubbed("value")) { try transient.invoke(()) }
 }
 
-@Test func answersUseArgumentsAndMixWithFixedOutcomes() throws {
+@Test func `answers use arguments and mix with fixed outcomes`() throws {
     enum Failure: Error { case expected }
     let member = MockMember<Int, Void, Int>()
     member.addStub(
@@ -91,7 +91,7 @@ import Testing
     #expect(try member.invoke(6) == 7)
 }
 
-@Test func asyncAnswersSuspendOutsideMemberLock() async throws {
+@Test func `async answers suspend outside member lock`() async throws {
     let member = MockMember<Int, Void, Int>()
     member.addStub(
         matching: { _ in true },
@@ -105,7 +105,7 @@ import Testing
     #expect(try await member.invokeAsync(4) == 8)
 }
 
-@Test func asyncInvocationRunsEphemeralActionBeforeAnswer() async throws {
+@Test func `async invocation runs ephemeral action before answer`() async throws {
     let member = MockMember<Int, Int, Int>()
     var actionValue = 0
     member.addAction(matching: { _ in true }, action: { arguments, ephemeral in
@@ -123,7 +123,7 @@ import Testing
     #expect(try await member.invokeAsync(4, ephemeral: 3) == 8)
 }
 
-@Test func answerBuildersAppendMixedSequence() throws {
+@Test func `answer builders append mixed sequence`() throws {
     enum Failure: Error { case expected }
     typealias Answer = (Int) throws -> Int
     let member = MockMember<Int, Void, Int>()
@@ -142,7 +142,7 @@ import Testing
     #expect(try member.invoke(3) == 6)
 }
 
-@Test func inOrderUsesStrictAdjacencyAcrossSources() throws {
+@Test func `in order uses strict adjacency across sources`() throws {
     let first = MockMember<Int, Void, Void>(name: "first")
     let second = MockMember<Int, Void, Void>(name: "second")
     first.addStub(matching: { _ in true }, outcomes: [.returning(())])
@@ -213,7 +213,7 @@ import Testing
     #expect(second._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func verificationMarksOnlySuccessfulMatchingSnapshot() {
+@Test func `verification marks only successful matching snapshot`() {
     let member = MockMember<Int, Void, Void>(name: "load(_:)")
     member.record(1)
     member.record(2)
@@ -232,7 +232,7 @@ import Testing
     #expect(member._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func verificationEvaluatesMatcherOutsideLockAndUsesSnapshot() {
+@Test func `verification evaluates matcher outside lock and uses snapshot`() {
     let member = MockMember<Int, Void, Void>(name: "load(_:)")
     member.record(1)
     var recorded = false
@@ -249,7 +249,7 @@ import Testing
     #expect(member._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func actionAndCaptorWorkWithoutLeakingResetState() throws {
+@Test func `action and captor work without leaking reset state`() throws {
     let member = MockMember<Int, Void, Int>()
     let captor = ArgumentCaptor<Int>()
     let parameter = Parameter<Int>.capturing(captor)
@@ -264,7 +264,7 @@ import Testing
     #expect(member.verification(matching: { _ in true }, count: .never).success)
 }
 
-@Test func coupledVoidActionEvaluatesMatcherOnceAndResetsByScope() throws {
+@Test func `coupled void action evaluates matcher once and resets by scope`() throws {
     let member = MockMember<Int, Void, Void>()
     var evaluated: [Int] = []
     let parameter = Parameter<Int>.matching { evaluated.append(copy $0); return true }
@@ -289,7 +289,7 @@ import Testing
     #expect(throws: MockError.unstubbed("member")) { try member.invoke(3) }
 }
 
-@Test(arguments: [false, true]) func coupledVoidActionOutcomeNeverOverridesRegularStub(stubFirst: Bool) {
+@Test(arguments: [false, true]) func `coupled void action outcome never overrides regular stub`(stubFirst: Bool) {
     let member = MockMember<Int, Void, Void>()
     var actions = 0
     let addStub = { _ = member.addStub(matching: { _ in true }, outcomes: [.throwing(MockError.unstubbed("configured"))]) }
@@ -306,18 +306,18 @@ import Testing
     #expect(actions == 1)
 }
 
-@Test func missingStubThrowsFrameworkError() {
+@Test func `missing stub throws framework error`() {
     let member = MockMember<Void, Void, Void>(name: "work")
     #expect(throws: MockError.unstubbed("work")) { try member.invoke(()) }
 }
 
-@Test func recordAddsInvocationWithoutNeedingStub() {
+@Test func `record adds invocation without needing stub`() {
     let member = MockMember<Int, Void, Void>(name: "init")
     member.record(42)
     #expect(member.verification(matching: { $0 == 42 }, count: 1).success)
 }
 
-@Test func everyCountFormMatchesExpectedInvocations() throws {
+@Test func `every count form matches expected invocations`() throws {
     let member = MockMember<Void, Void, Void>()
     member.addStub(matching: { _ in true }, outcomes: [.returning(())])
     try member.invoke(())
@@ -331,7 +331,7 @@ import Testing
     #expect(!member.verification(matching: { _ in true }, count: .never).success)
 }
 
-@Test func scopedResetOnlyClearsRequestedState() throws {
+@Test func `scoped reset only clears requested state`() throws {
     let member = MockMember<Int, Void, Int>()
     var actions = 0
     member.addAction(matching: { _ in true }, action: { _ in actions += 1 })
@@ -351,7 +351,7 @@ import Testing
     #expect(throws: MockError.unstubbed("member")) { try member.invoke(4) }
 }
 
-@Test func staticRegistryReusesTypedMemberAndResetsIt() throws {
+@Test func `static registry reuses typed member and resets it`() throws {
     enum Owner {}
     let registry = StaticMockRegistry()
     let first: MockMember<Void, Void, Int> = registry.member(owner: Owner.self, key: "value") { .init(name: "value") }
@@ -363,7 +363,7 @@ import Testing
     #expect(throws: MockError.unstubbed("value")) { try second.invoke(()) }
 }
 
-@Test func staticRegistrySeparatesGenericSpecializations() throws {
+@Test func `static registry separates generic specializations`() throws {
     enum Owner {}
     let registry = StaticMockRegistry()
     let strings: MockMember<String, Void, String> = registry.member(owner: Owner.self, key: "echo", types: [String.self]) { .init(name: "echo") }
@@ -377,7 +377,7 @@ import Testing
     #expect(throws: MockError.unstubbed("echo")) { try integers.invoke(0) }
 }
 
-@Test func genericRegistrySeparatesTypeSpecializations() throws {
+@Test func `generic registry separates type specializations`() throws {
     let registry = GenericMockRegistry()
     let strings: MockMember<String, Void, String> = registry.member(key: "echo", types: [String.self]) { .init(name: "echo") }
     let integers: MockMember<Int, Void, Int> = registry.member(key: "echo", types: [Int.self]) { .init(name: "echo") }
@@ -387,7 +387,7 @@ import Testing
     #expect(try integers.invoke(0) == 1)
 }
 
-@Test func registriesAggregateUnverifiedInvocationsInSequenceOrder() {
+@Test func `registries aggregate unverified invocations in sequence order`() {
     enum Owner {}
     enum OtherOwner {}
     let staticRegistry = StaticMockRegistry()
@@ -410,7 +410,7 @@ import Testing
     #expect(genericRegistry.unverifiedInvocations.count == 2)
 }
 
-@Test func memberSupportsConcurrentInvocation() async throws {
+@Test func `member supports concurrent invocation`() async throws {
     let member = MockMember<Int, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
 
@@ -426,7 +426,7 @@ import Testing
     #expect(member.invocationCount(matching: { _ in true }) == 100)
 }
 
-@Test func memberSupportsConcurrentConfiguration() async throws {
+@Test func `member supports concurrent configuration`() async throws {
     let member = MockMember<Int, Void, Int>()
 
     await withTaskGroup(of: Void.self) { group in
@@ -442,7 +442,7 @@ import Testing
     }
 }
 
-@Test func invocationRunsMatchersActionsAndAnswersOutsideMemberLock() throws {
+@Test func `invocation runs matchers actions and answers outside member lock`() throws {
     let member = MockMember<Int, Void, Int>()
     let transient = TransientMockMember<Int, Void, Int>()
     member.addAction(
@@ -461,7 +461,7 @@ import Testing
     #expect(try transient.invoke(7) == 2)
 }
 
-@Test func concurrentRecordingKeepsSequencesOrderedAndLookupsExact() async {
+@Test func `concurrent recording keeps sequences ordered and lookups exact`() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     let transient = TransientMockMember<Int, Void, Void>(name: "send")
     await withTaskGroup(of: Void.self) { group in
@@ -493,7 +493,7 @@ import Testing
     #expect(Set(values) == Set(0 ..< 200))
 }
 
-@Test func memberRecordsConcurrentInvocationsInSequenceOrder() async throws {
+@Test func `member records concurrent invocations in sequence order`() async throws {
     let member = MockMember<Int, Void, Int>(name: "load(_:)")
     member.addStub(matching: { _ in true }, outcomes: [.answering { arguments, _ in arguments * 2 }])
 
@@ -519,7 +519,7 @@ import Testing
     #expect(member.verification(matching: { $0 < 100 }, count: 100).success)
 }
 
-@Test func captorRecordsOnlyFullyMatchedInvocationsOfSuccessfulVerifications() throws {
+@Test func `captor records only fully matched invocations of successful verifications`() throws {
     let member = MockMember<(Int, Int), Void, Void>()
     member.addStub(matching: { _ in true }, outcomes: [.returning(())])
     let captor = ArgumentCaptor<Int>()
@@ -542,7 +542,7 @@ import Testing
     #expect(captor.values == [5, 5])
 }
 
-@Test func captorRecordsInOrderMatchesOnlyWhenTheOrderVerifies() throws {
+@Test func `captor records in order matches only when the order verifies`() throws {
     let member = MockMember<Int, Void, Void>()
     member.addStub(matching: { _ in true }, outcomes: [.returning(())])
     try member.invoke(1)

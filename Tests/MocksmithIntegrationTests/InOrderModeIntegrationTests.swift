@@ -17,7 +17,7 @@ private func makeInterleavedService() -> OrderModeServiceMock {
     return service
 }
 
-@Test private func swiftTestingRelaxedInOrderSkipsUnrelatedInvocations() {
+@Test private func `swift testing relaxed in order skips unrelated invocations`() {
     let service = makeInterleavedService()
 
     MocksmithTesting.VerifyInOrder(.relaxed) { order in
@@ -28,7 +28,7 @@ private func makeInterleavedService() -> OrderModeServiceMock {
     MocksmithTesting.VerifyNoMoreInteractions(service)
 }
 
-@Test private func swiftTestingInOrderDefaultsToStrict() {
+@Test private func `swift testing in order defaults to strict`() {
     let service = makeInterleavedService()
 
     withKnownIssue {

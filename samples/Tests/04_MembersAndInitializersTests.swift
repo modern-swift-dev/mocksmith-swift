@@ -21,7 +21,7 @@ import Testing
     func mutate(_ value: inout Int)
 }
 
-@Test private func staticMembersSubscriptsAndInitializersUseTypedFactories() {
+@Test private func `static members subscripts and initializers use typed factories`() {
     // Required initializers are the only members that do not need a stub. They
     // construct the mock and record their arguments for later verification.
     let service = AdvancedMembersServiceMock(seed: 1)
@@ -50,7 +50,7 @@ import Testing
     Verify(service, 1).initializer(seed: .value(1))
 }
 
-@Test private func associatedTypesOverloadsVariadicsAndInoutStayTyped() {
+@Test private func `associated types overloads variadics and inout stay typed`() {
     // Associated types become generic arguments on the generated mock.
     let repository = RepositoryServiceMock<String>()
     var mutableValue = 5

@@ -24,7 +24,7 @@
         )
     }
 
-    @Test @MainActor func willPublishDeliversCurrentAndSubsequentValues() throws {
+    @Test @MainActor func `will publish delivers current and subsequent values`() throws {
         let member = MockMember<Void, Void, AnyPublisher<Int, PublisherFailure>>(name: "updates")
         let control = publisherStub(member).willPublish(current: 1)
         var values: [Int] = []
@@ -39,7 +39,7 @@
         withExtendedLifetime(cancellable) {}
     }
 
-    @Test @MainActor func publisherControlBroadcastsToMultipleSubscribers() throws {
+    @Test @MainActor func `publisher control broadcasts to multiple subscribers`() throws {
         let member = MockMember<Void, Void, AnyPublisher<Int, PublisherFailure>>(name: "updates")
         let control = publisherStub(member).willPublish(current: 1)
         let publisher = try member.invoke(())
@@ -55,7 +55,7 @@
         withExtendedLifetime((firstCancellable, secondCancellable)) {}
     }
 
-    @Test @MainActor func resetDoesNotInvalidateAnAlreadyReturnedPublisher() throws {
+    @Test @MainActor func `reset does not invalidate an already returned publisher`() throws {
         let member = MockMember<Void, Void, AnyPublisher<Int, PublisherFailure>>(name: "updates")
         let control = publisherStub(member).willPublish(current: 1)
         let publisher = try member.invoke(())
@@ -69,7 +69,7 @@
         withExtendedLifetime(cancellable) {}
     }
 
-    @Test @MainActor func publisherControlSendsFailureAndCompletion() throws {
+    @Test @MainActor func `publisher control sends failure and completion`() throws {
         let member = MockMember<Void, Void, AnyPublisher<Int, PublisherFailure>>(name: "updates")
         let control = publisherStub(member).willPublish(current: 1)
         var completion: Subscribers.Completion<PublisherFailure>?
@@ -84,7 +84,7 @@
         withExtendedLifetime(cancellable) {}
     }
 
-    @Test @MainActor func publisherControlFinishesNormally() throws {
+    @Test @MainActor func `publisher control finishes normally`() throws {
         let member = MockMember<Void, Void, AnyPublisher<Int, PublisherFailure>>(name: "updates")
         let control = publisherStub(member).willPublish(current: 1)
         var completion: Subscribers.Completion<PublisherFailure>?

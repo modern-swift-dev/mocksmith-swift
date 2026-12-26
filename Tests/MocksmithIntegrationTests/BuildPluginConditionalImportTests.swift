@@ -19,7 +19,7 @@ protocol BuildPluginURLService {
     func destination() -> Foundation.URL
 }
 
-@Test private func buildPluginMockPreservesConditionalImports() {
+@Test private func `build plugin mock preserves conditional imports`() {
     let mock = BuildPluginURLServiceMock()
     let destination = Foundation.URL(fileURLWithPath: "/mocksmith/fixture")
     Given(mock).destination().willReturn(destination)

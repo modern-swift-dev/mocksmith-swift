@@ -53,7 +53,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
     }
 #endif
 
-@Test private func associatedAndGenericTypesRemainCompileTimeChecked() {
+@Test private func `associated and generic types remain compile time checked`() {
     // Associated types become generated mock generic parameters.
     let repository = GenericRepositorySampleMock<String>()
     Given(repository).load().willReturn("loaded")
@@ -69,7 +69,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
     Verify(repository, 1).echo(.value(1))
 }
 
-@Test private func rethrowsCallbacksStayNonescapingAndSpecialized() {
+@Test private func `rethrows callbacks stay nonescaping and specialized`() {
     let service = RethrowsSampleServiceMock()
     var callbackResult = 0
 
@@ -87,7 +87,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
     Verify(service, 1).run(returning: Int.self)
 }
 
-@Test private func selfRequirementsUseTheConcreteGeneratedMockType() {
+@Test private func `self requirements use the concrete generated mock type`() {
     let service = SelfSampleServiceMock()
 
     Given(service).clone().willReturn(service)
@@ -100,7 +100,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
     Verify(service, 1).isSame(as: .sameInstance(service))
 }
 
-@Test private func copyableOwnershipModifiersRecordSnapshots() {
+@Test private func `copyable ownership modifiers record snapshots`() {
     let service = OwnershipSampleServiceMock()
 
     // Copyable borrowing, consuming, and sending parameters can all be matched
@@ -117,7 +117,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
     Verify(service, 1).send(.value("sent"))
 }
 
-@Test private func parameterPacksAndOpaqueInputsGetTypedFactories() {
+@Test private func `parameter packs and opaque inputs get typed factories`() {
     let service = PackAndOpaqueSampleServiceMock(0, "seed")
     let identifier = SampleIdentifier(id: 7)
 
@@ -138,7 +138,7 @@ private struct SampleIdentifier: SampleIdentifiedValue, Equatable {
 }
 
 #if canImport(ObjectiveC)
-    @Test private func objectiveCOptionalRequirementsUseTheSameDSL() {
+    @Test private func `Objective-C optional requirements use the same DSL`() {
         let service = ObjectiveCSampleServiceMock()
 
         // On Apple platforms the generated mock subclasses NSObject and implements

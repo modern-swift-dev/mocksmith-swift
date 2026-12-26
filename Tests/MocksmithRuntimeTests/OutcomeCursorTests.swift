@@ -28,7 +28,7 @@ private func expectEachOutcomeOnceThenLast(_ counts: [Int: Int]) {
     #expect(counts == expected)
 }
 
-@Test func concurrentInvocationsConsumeEachOutcomeOnce() {
+@Test func `concurrent invocations consume each outcome once`() {
     let member = MockMember<Void, Void, Int>(name: "value")
     member.addStub(matching: { _ in true }, outcomes: (0 ..< outcomeCount).map { .returning($0) })
     let results = Results()
@@ -39,7 +39,7 @@ private func expectEachOutcomeOnceThenLast(_ counts: [Int: Int]) {
     expectEachOutcomeOnceThenLast(results.counts)
 }
 
-@Test func concurrentTransientInvocationsConsumeEachOutcomeOnce() {
+@Test func `concurrent transient invocations consume each outcome once`() {
     let member = TransientMockMember<Void, Void, Int>(name: "value")
     member.addStub(matching: { _ in true }, outcomes: (0 ..< outcomeCount).map { value in .producing { value } })
     let results = Results()
@@ -50,7 +50,7 @@ private func expectEachOutcomeOnceThenLast(_ counts: [Int: Int]) {
     expectEachOutcomeOnceThenLast(results.counts)
 }
 
-@Test func outcomesAppendedAfterRepeatingTheLastAreReturnedInOrder() throws {
+@Test func `outcomes appended after repeating the last are returned in order`() throws {
     let member = MockMember<Void, Void, Int>(name: "value")
     let registration = member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
     #expect(try member.invoke(()) == 1)

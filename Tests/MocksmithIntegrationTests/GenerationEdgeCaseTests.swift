@@ -23,7 +23,7 @@ private protocol DSLStorageNamesMacro {
     func order(_ id: Int)
 }
 
-@Test private func membersNamedLikeDSLStorageAreStubbedAndVerified() {
+@Test private func `members named like DSL storage are stubbed and verified`() {
     let plugin = DSLStorageNamesPluginMock()
     Given(plugin).count.willReturn(3)
     Given(plugin).mock().willReturn(4)
@@ -58,7 +58,7 @@ private protocol ParameterlessSubscriptMacro {
     subscript() -> Int { get set }
 }
 
-@Test private func parameterlessSubscriptIsStubbedAndVerified() {
+@Test private func `parameterless subscript is stubbed and verified`() {
     let plugin = ParameterlessSubscriptPluginMock()
     Given(plugin).subscriptGet().willReturn(1)
     Given(plugin).subscriptSet(value: .any)
@@ -90,7 +90,7 @@ private protocol BacktickedPropertyMacro {
     var `default`: Int { get set }
 }
 
-@Test private func backtickedPropertyIsStubbedAndVerified() {
+@Test private func `backticked property is stubbed and verified`() {
     let plugin = BacktickedPropertyPluginMock()
     Given(plugin).default.willReturn(1)
     Given(plugin).default(set: .any)
@@ -122,7 +122,7 @@ private protocol GeneratedLocalNamesMacro {
     subscript(member: some Any) -> Int { get }
 }
 
-@Test private func parametersNamedLikeGeneratedLocalsAreRecorded() {
+@Test private func `parameters named like generated locals are recorded`() {
     let plugin = GeneratedLocalNamesPluginMock(member: 1)
     Given(plugin).store(.value("a")).willReturn(2)
     Given(plugin).subscriptGet(member: .value(true)).willReturn(3)
@@ -162,7 +162,7 @@ private protocol VoidSpellingsMacro {
 // swiftlint:enable void_return redundant_void_return
 // swiftformat:enable void redundantVoidReturnType
 
-@Test private func voidSpellingsAreStubbedWithoutAReturnValue() async {
+@Test private func `void spellings are stubbed without a return value`() async {
     let plugin = VoidSpellingsPluginMock()
     Given(plugin).tuple()
     Given(plugin).qualified()
@@ -206,7 +206,7 @@ private protocol ParameterSpecifiersMacro {
     subscript(handler: @escaping () -> Void) -> Int { get }
 }
 
-@Test private func parameterSpecifiersAreDroppedFromRecordedTypes() {
+@Test private func `parameter specifiers are dropped from recorded types`() {
     var handled = 0
     let plugin = ParameterSpecifiersPluginMock { handled += 1 }
     Given(plugin).run(isolation: .any).willReturn(1)
@@ -244,7 +244,7 @@ private protocol CopyableOwnershipMacro {
     init(name: borrowing String, tags: borrowing[String])
 }
 
-@Test private func copyableOwnershipParametersAreCopiedWhenRecorded() async throws {
+@Test private func `copyable ownership parameters are copied when recorded`() async throws {
     var performed: [[Int]] = []
     let plugin = CopyableOwnershipPluginMock(seed: [0])
     Given(plugin).sum(.value([1, 2])).willReturn(3)
@@ -288,7 +288,7 @@ private protocol MutatingAccessorsMacro {
     subscript(index: Int) -> Int { mutating get }
 }
 
-@Test private func mutatingAccessorsAreWitnessedByTheMockClass() {
+@Test private func `mutating accessors are witnessed by the mock class`() {
     let plugin = MutatingAccessorsPluginMock()
     Given(plugin).value.willReturn(1)
     Given(plugin).subscriptGet(index: .any).willReturn(2)
@@ -322,7 +322,7 @@ private protocol ImplicitlyUnwrappedMacro {
 
 // swiftlint:enable implicitly_unwrapped_optional
 
-@Test private func implicitlyUnwrappedOptionalsAreRecordedAsOptionals() {
+@Test private func `implicitly unwrapped optionals are recorded as optionals`() {
     let plugin = ImplicitlyUnwrappedPluginMock()
     Given(plugin).load().willReturn("loaded")
     Given(plugin).save(.value(nil))
@@ -358,7 +358,7 @@ private protocol AutoclosureMacro {
     subscript(key: @autoclosure () -> String) -> Int { get }
 }
 
-@Test private func autoclosureParametersAreEvaluatedAndRecorded() throws {
+@Test private func `autoclosure parameters are evaluated and recorded`() throws {
     let plugin = AutoclosurePluginMock(name: "plugin")
     Given(plugin).log(.any, level: .any)
     Given(plugin).evaluate(.value(2)).willReturn(3)
@@ -392,7 +392,7 @@ private protocol SendingResultMacro {
     func find() -> sending String?
 }
 
-@Test private func sendingResultsAreStubbedWithTheirValueType() {
+@Test private func `sending results are stubbed with their value type`() {
     let plugin = SendingResultPluginMock(defaults: .voidAndOptional)
     Given(plugin).make().willAnswer { SendingResultBox() }
     #expect(plugin.make().value == 0)
@@ -419,7 +419,7 @@ private protocol ReturnTypeOverloadsMacro {
     func make() -> String
 }
 
-@Test private func returnTypeOverloadsTakeAReturningMetatype() async {
+@Test private func `return type overloads take a returning metatype`() async {
     let plugin = ReturnTypeOverloadsPluginMock()
     var performed = 0
     Given(plugin).make(returning: Int.self).willReturn(1)
@@ -465,7 +465,7 @@ private protocol NoncopyableAggregatesMacro {
     @MockNoncopyable static func store(_ prefix: Int, token: consuming EdgeCaseToken) -> Int
 }
 
-@Test private func staticAndInstanceNoncopyableAggregatesAreDistinct() {
+@Test private func `static and instance noncopyable aggregates are distinct`() {
     let plugin = NoncopyableAggregatesPluginMock()
     Given(plugin).store(.value(1), token: .matching { $0.raw == 2 }).willProduce { 3 }
     #expect(plugin.store(1, token: EdgeCaseToken(raw: 2)) == 3)
@@ -498,7 +498,7 @@ private protocol CustomGlobalActorMacro {
     func count() -> Int
 }
 
-@Test @EdgeCaseDatabaseIsolation private func customGlobalActorMocksKeepTheirIsolation() {
+@Test @EdgeCaseDatabaseIsolation private func `custom global actor mocks keep their isolation`() {
     let plugin = CustomGlobalActorPluginMock()
     Given(plugin).count().willReturn(1)
     Given(plugin).name(set: .any)
@@ -529,7 +529,7 @@ private protocol TypeAliasMacro {
     func pair() -> Pair
 }
 
-@Test private func protocolTypeAliasesAreInheritedByTheMock() {
+@Test private func `protocol type aliases are inherited by the mock`() {
     let plugin = TypeAliasPluginMock()
     Given(plugin).load(.value("a")).willReturn(1)
     #expect(plugin.load("a") == 1)

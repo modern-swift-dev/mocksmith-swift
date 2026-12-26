@@ -20,7 +20,7 @@ struct SHA256Tests {
         (String(repeating: "a", count: 1_000_000), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
     ]
 
-    @Test(arguments: vectors.indices) func knownAnswer(index: Int) {
+    @Test(arguments: vectors.indices) func `known answer`(index: Int) {
         let (input, digest) = Self.vectors[index]
         #expect(SHA256.hexDigest(of: Data(input.utf8)) == digest)
         #expect(SHA256.portableHexDigest(of: Data(input.utf8)) == digest)

@@ -4,7 +4,7 @@ import Testing
 
 struct GeneratorTests {
     /// A cache hit skips the validation that finds warnings, so they come from the cache.
-    @Test func reportsWarningsAgainOnCacheHits() throws {
+    @Test func `reports warnings again on cache hits`() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

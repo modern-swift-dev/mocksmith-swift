@@ -24,7 +24,7 @@ import Testing
     subscript(callback: (() -> Void)?) -> Int { get }
 }
 
-@Test private func genericThrowingWitnessReturnsItsStubbedValue() async throws {
+@Test private func `generic throwing witness returns its stubbed value`() async throws {
     let mock = ThrowingGenericRegressionMock()
     Given(mock).run(.value(1)).willReturn(2)
     Given(mock).run(.value("input")).willReturn("output")
@@ -35,7 +35,7 @@ import Testing
     #expect(try await mock.runAsync(3) == 4)
 }
 
-@Test private func associatedTypeRewritePreservesQualifiedMembersAndLabels() {
+@Test private func `associated type rewrite preserves qualified members and labels`() {
     let mock = QualifiedAssociatedTypeRegressionMock<Int>()
     Given(mock).run(Parameter<[Int]>.any).willReturn(2)
     Given(mock).explicitSelf(.any).willReturn(3)
@@ -46,7 +46,7 @@ import Testing
     #expect(mock.label(Element: 1) == 4)
 }
 
-@Test private func optionalAndContainerCallbacksAreRetainedArguments() {
+@Test private func `optional and container callbacks are retained arguments`() {
     let mock = OptionalCallbackRegressionMock(callback: nil)
     var invocations = 0
     Given(mock).run(.any).willAnswer { callback in

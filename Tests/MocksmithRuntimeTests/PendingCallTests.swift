@@ -17,7 +17,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     )
 }
 
-@Test func pendingCallsResumeInFIFOOrderAndRetainArguments() async throws {
+@Test func `pending calls resume in FIFO order and retain arguments`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let first = Task { try await member.invokeAsync(1) }
@@ -34,7 +34,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await second.value == "second")
 }
 
-@Test func pendingControlCanBeStoredWithoutTheFluentSequenceType() async throws {
+@Test func `pending control can be stored without the fluent sequence type`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let control: PendingCall<Int, String, PendingFailure> = pendingBuilder(member).willSuspend().control
     let task = Task { try await member.invokeAsync(42) }
@@ -46,7 +46,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await task.value == "stored")
 }
 
-@Test func pendingControlResumesFailuresFromResults() async throws {
+@Test func `pending control resumes failures from results`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let control = pendingBuilder(member).willSuspend().control
     let task = Task { try await member.invokeAsync(1) }
@@ -56,7 +56,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     await #expect(throws: PendingFailure.configured) { try await task.value }
 }
 
-@Test func waitingUntilCalledAlwaysObservesAResumableInvocation() async throws {
+@Test func `waiting until called always observes a resumable invocation`() async throws {
     for iteration in 0 ..< 100 {
         let member = MockMember<Int, Void, Int>(name: "iteration")
         let builder = _MocksmithAsyncReturnStub<Int, Void, Int, (Int) async -> Int>(
@@ -72,7 +72,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     }
 }
 
-@Test func pendingOutcomeRepeatsAndSelectedCallsSurviveReset() async throws {
+@Test func `pending outcome repeats and selected calls survive reset`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let first = Task { try await member.invokeAsync(1) }
@@ -93,7 +93,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await third.value == "three")
 }
 
-@Test func pendingSequenceMixesAnswersFailuresAndDistinctSuspensions() async throws {
+@Test func `pending sequence mixes answers failures and distinct suspensions`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let first = pendingBuilder(member).willSuspend()
     let second = first
@@ -118,7 +118,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await five.value == "second pending")
 }
 
-@Test func cancellationCanBeIgnoredOrMappedToFailure() async throws {
+@Test func `cancellation can be ignored or mapped to failure`() async throws {
     let ignoredMember = MockMember<Int, Void, String>(name: "ignored")
     let ignored = pendingBuilder(ignoredMember).willSuspend()
     let ignoredTask = Task { try await ignoredMember.invokeAsync(1) }
@@ -137,7 +137,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(failed.control.arguments == [2])
 }
 
-@Test func pendingVoidCallsResumeAndChainSuccess() async throws {
+@Test func `pending void calls resume and chain success`() async throws {
     let member = MockMember<Void, Void, Void>(name: "refresh")
     let builder = _MocksmithAsyncThrowingReturnStub<Void, Void, Void, PendingFailure, () async throws -> Void>(
         member: "refresh",
@@ -152,7 +152,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     try await member.invokeAsync(())
 }
 
-@Test func asyncThrowingBuildersResolveResultSequences() async throws {
+@Test func `async throwing builders resolve result sequences`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let builder = pendingBuilder(member)
     builder.willResolve(.success("first"), .failure(.configured))
@@ -164,7 +164,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await member.invokeAsync(4) == "last")
 }
 
-@Test func throwingVoidBuildersResolveResultSequences() throws {
+@Test func `throwing void builders resolve result sequences`() throws {
     let member = MockMember<Void, Void, Void>(name: "refresh")
     let builder = _MocksmithThrowingVoidStub<Void, Void, PendingFailure, () throws -> Void>(
         apply: { member.addStub(matching: { _ in true }, outcomes: $0) },
@@ -178,7 +178,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     try member.invoke(())
 }
 
-@Test func throwingReturnBuildersResolveResultSequences() throws {
+@Test func `throwing return builders resolve result sequences`() throws {
     let member = MockMember<Int, Void, Int>(name: "load(_:)")
     let builder = _MocksmithThrowingReturnStub<Int, Void, Int, PendingFailure, (Int) throws -> Int>(
         apply: { member.addStub(matching: { _ in true }, outcomes: $0) },
@@ -191,7 +191,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try member.invoke(0) == 3)
 }
 
-@Test func pendingSequencesAppendResolvedResults() async throws {
+@Test func `pending sequences append resolved results`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend().thenResolve(.failure(.configured), .success("resolved"))
     let task = Task { try await member.invokeAsync(1) }
@@ -203,7 +203,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await member.invokeAsync(3) == "resolved")
 }
 
-@Test func invocationCancelledBeforeSuspendingFailsButIsRecorded() async throws {
+@Test func `invocation cancelled before suspending fails but is recorded`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let first = pendingBuilder(member).willSuspend(cancellation: .fail(with: .cancelled))
     let second = first.thenSuspend()
@@ -224,7 +224,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await next.value == "second")
 }
 
-@Test func cancellingWaitUntilCalledRemovesTheWaiter() async throws {
+@Test func `cancelling wait until called removes the waiter`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let waiting = Task { try await pending.control.waitUntilCalled(timeout: .seconds(10)) }
@@ -239,7 +239,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await task.value == "resumed")
 }
 
-@Test func pendingHandlesResumeFromAnotherTask() async throws {
+@Test func `pending handles resume from another task`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let pending = pendingBuilder(member).willSuspend()
     let task = Task { try await member.invokeAsync(1) }
@@ -251,7 +251,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(try await task.value == "detached")
 }
 
-@Test func resumingAnInvocationFailedByCancellationReportsNothingPending() async throws {
+@Test func `resuming an invocation failed by cancellation reports nothing pending`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let control = pendingBuilder(member).willSuspend(cancellation: .fail(with: .cancelled)).control
     let task = Task { try await member.invokeAsync(1) }
@@ -267,7 +267,7 @@ private func pendingBuilder(_ member: MockMember<Int, Void, String>) -> PendingB
     #expect(!control.resume(with: .success("late")))
 }
 
-@Test func stubRegistrationIsSendableAcrossTasks() async throws {
+@Test func `stub registration is sendable across tasks`() async throws {
     let member = MockMember<Int, Void, String>(name: "fetch(_:)")
     let registration = member.addStub(matching: { _ in true }, outcomes: [.returning("first")])
     await Task.detached { registration.append([.returning("second")]) }.value

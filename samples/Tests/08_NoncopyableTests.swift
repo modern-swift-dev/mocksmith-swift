@@ -20,7 +20,7 @@ private struct NoncopyableSampleToken: ~Copyable {
     @MockNoncopyable init(_ token: consuming NoncopyableSampleToken)
 }
 
-@Test private func transientMembersUseProducersWithoutRetainingArguments() {
+@Test private func `transient members use producers without retaining arguments`() {
     let service = NoncopyableSampleServiceMock()
     var inspectedValue = 0
 
@@ -52,7 +52,7 @@ private struct NoncopyableSampleToken: ~Copyable {
     Verify(service, 1).token()
 }
 
-@Test private func noncopyableInitializersRecordOnlyInvocationCount() {
+@Test private func `noncopyable initializers record only invocation count`() {
     let initialized = NoncopyableInitializerSampleMock(
         NoncopyableSampleToken(rawValue: 5)
     )

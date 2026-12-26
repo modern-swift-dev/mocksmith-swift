@@ -1,7 +1,7 @@
 @testable import Mocksmith
 import Testing
 
-@Test func transientMemberUsesSpecificNewestProducerAndRepeatsLast() throws {
+@Test func `transient member uses specific newest producer and repeats last`() throws {
     let member = TransientMockMember<Int, Void, Int>(name: "transient")
     member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
     member.addStub(matching: { $0 == 1 }, specificity: 1, outcomes: [.producing { 2 }, .producing { 3 }])
@@ -12,7 +12,7 @@ import Testing
     #expect(try member.invoke(1) == 4)
 }
 
-@Test func transientMemberRepeatsSelectedProducerSequence() throws {
+@Test func `transient member repeats selected producer sequence`() throws {
     let member = TransientMockMember<Int, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
     member.addStub(matching: { $0 == 1 }, specificity: 1, outcomes: [.producing { 2 }, .producing { 3 }])
@@ -22,7 +22,7 @@ import Testing
     #expect(try member.invoke(1) == 3)
 }
 
-@Test func transientMemberSupportsNoncopyableArgumentsAndResults() throws {
+@Test func `transient member supports noncopyable arguments and results`() throws {
     struct Token: ~Copyable { let value: Int }
     let member = TransientMockMember<Token, Void, Token>(name: "token")
     member.addStub(matching: { _ in true }, outcomes: [.producing { Token(value: 7) }])
@@ -32,7 +32,7 @@ import Testing
     #expect(member.verification(count: 1).success)
 }
 
-@Test func transientMemberIsCountOnlyAndResetsByScope() throws {
+@Test func `transient member is count only and resets by scope`() throws {
     let member = TransientMockMember<Int, Void, Int>(name: "count")
     var actions = 0
     member.addAction(matching: { _ in true }, action: { _ in actions += 1 })
@@ -54,7 +54,7 @@ import Testing
     #expect(throws: MockError.unstubbed("count")) { try member.invoke(4) }
 }
 
-@Test func transientCoupledVoidActionMatchesOnceAndResetsByScope() throws {
+@Test func `transient coupled void action matches once and resets by scope`() throws {
     let member = TransientMockMember<Int, Void, Void>()
     var matches = 0
     var actions = 0
@@ -78,7 +78,7 @@ import Testing
     #expect(matches == 2)
 }
 
-@Test func transientCallbacksCanReenterChannel() throws {
+@Test func `transient callbacks can reenter channel`() throws {
     let member = TransientMockMember<Int, Void, Int>()
     member.addAction(
         matching: { _ in member.verification(count: 1).success },
@@ -90,7 +90,7 @@ import Testing
     member.reset([.stubs])
 }
 
-@Test func transientMemberDoesNotRetainInvocations() throws {
+@Test func `transient member does not retain invocations`() throws {
     final class Probe {}
     let member = TransientMockMember<Probe, Void, Void>()
     member.addStub(matching: { _ in true }, outcomes: [.producing { () }])
@@ -103,7 +103,7 @@ import Testing
     #expect(retained == nil)
 }
 
-@Test func transientMemberRepeatsFinalThrownOutcome() throws {
+@Test func `transient member repeats final thrown outcome`() throws {
     enum Failure: Error { case expected }
     let member = TransientMockMember<Void, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }, .throwing(Failure.expected)])
@@ -113,7 +113,7 @@ import Testing
     #expect(throws: Failure.expected) { try member.invoke(()) }
 }
 
-@Test func transientRegistrationAppendsProducedAndThrownOutcomes() throws {
+@Test func `transient registration appends produced and thrown outcomes`() throws {
     enum Failure: Error { case expected }
     let member = TransientMockMember<Void, Void, Int>()
     let registration = member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
@@ -124,7 +124,7 @@ import Testing
     #expect(try member.invoke(()) == 3)
 }
 
-@Test func transientThrowingVoidBuilderBuildsMixedSequence() throws {
+@Test func `transient throwing void builder builds mixed sequence`() throws {
     enum Failure: Error { case expected }
     typealias Answer = (Int) throws -> Void
     let member = TransientMockMember<Int, Void, Void>()
@@ -143,7 +143,7 @@ import Testing
     #expect(answered == 3)
 }
 
-@Test func transientAsyncThrowingVoidBuilderBuildsMixedSequence() async throws {
+@Test func `transient async throwing void builder builds mixed sequence`() async throws {
     enum Failure: Error { case expected }
     typealias Answer = (Int) async throws -> Void
     let member = TransientMockMember<Int, Void, Void>()
@@ -162,7 +162,7 @@ import Testing
     #expect(answered == 3)
 }
 
-@Test func transientAnswerBorrowsArgumentsAndEphemeralValues() throws {
+@Test func `transient answer borrows arguments and ephemeral values`() throws {
     struct Token: ~Copyable { let value: Int }
     let member = TransientMockMember<Token, Int, Int>()
     member.addStub(
@@ -174,7 +174,7 @@ import Testing
     #expect(try member.invoke(Token(value: 2), ephemeral: 5) == 10)
 }
 
-@Test func transientAsyncAnswerUsesBorrowedArguments() async throws {
+@Test func `transient async answer uses borrowed arguments`() async throws {
     struct Token: ~Copyable { let value: Int }
     let member = TransientMockMember<Token, Void, Int>()
     member.addStub(
@@ -188,7 +188,7 @@ import Testing
     #expect(try await member.invokeAsync(Token(value: 3)) == 6)
 }
 
-@Test func transientRegistriesSeparateSpecializationsAndReset() throws {
+@Test func `transient registries separate specializations and reset`() throws {
     enum Owner {}
     let staticRegistry = StaticMockRegistry()
     let genericRegistry = GenericMockRegistry()
@@ -205,7 +205,7 @@ import Testing
     #expect(throws: MockError.unstubbed("echo")) { try integers.invoke(0) }
 }
 
-@Test func transientRegistryKeysNoncopyableGenericSpecializationsByMetatypeIdentifier() throws {
+@Test func `transient registry keys noncopyable generic specializations by metatype identifier`() throws {
     struct First: ~Copyable {}
     struct Second: ~Copyable {}
     let registry = GenericMockRegistry()
@@ -222,7 +222,7 @@ import Testing
     #expect(try second.invoke(Second()) == 2)
 }
 
-@Test func transientStaticRegistryReleasesRemovedChannel() {
+@Test func `transient static registry releases removed channel`() {
     enum Owner {}
     let registry = StaticMockRegistry()
     weak var retained: AnyObject?
@@ -234,7 +234,7 @@ import Testing
     #expect(retained == nil)
 }
 
-@Test func transientMemberSupportsConcurrentCalls() async throws {
+@Test func `transient member supports concurrent calls`() async throws {
     let member = TransientMockMember<Int, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.producing { 1 }])
 
@@ -249,7 +249,7 @@ import Testing
     #expect(member.invocationCount == 100)
 }
 
-@Test func noncopyableTransientMemberRecordsConcurrentCallsInSequenceOrder() async throws {
+@Test func `noncopyable transient member records concurrent calls in sequence order`() async throws {
     struct Token: ~Copyable { let value: Int }
     let member = TransientMockMember<Token, Void, Token>(name: "token")
     member.addStub(matching: { $0.value >= 0 }, outcomes: [.producing { Token(value: 7) }])
@@ -268,7 +268,7 @@ import Testing
     #expect(member.verification(count: 100).success)
 }
 
-@Test func transientMemberSupportsConcurrentConfiguration() async throws {
+@Test func `transient member supports concurrent configuration`() async throws {
     let member = TransientMockMember<Int, Void, Int>()
     await withTaskGroup(of: Void.self) { group in
         for value in 0 ..< 100 {
@@ -282,7 +282,7 @@ import Testing
     }
 }
 
-@Test func memberForwardsNonescapingClosureWithoutRecordingOrRetainingIt() {
+@Test func `member forwards nonescaping closure without recording or retaining it`() {
     protocol Service { func call(id: Int, completion: () -> Void) -> Int }
     final class ServiceMock: Service {
         let member = MockMember<Int, () -> Void, Int>(name: "call")

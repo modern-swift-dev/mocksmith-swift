@@ -10,7 +10,7 @@ protocol BuildPluginService {
     func echo<Value: Equatable>(_ value: Value) -> Value
 }
 
-@Test private func buildPluginMockSupportsStubbingAndVerification() {
+@Test private func `build plugin mock supports stubbing and verification`() {
     let mock = BuildPluginServiceMock(seed: 7)
 
     Given(mock).title.willReturn("ready")

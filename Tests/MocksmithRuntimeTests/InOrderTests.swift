@@ -17,7 +17,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     )
 }
 
-@Test func inOrderRetriesLaterOccurrencesOfFirstExpectation() throws {
+@Test func `in order retries later occurrences of first expectation`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     try first.invoke(1)
@@ -36,7 +36,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(second._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func inOrderReportsFurthestFailedAttempt() throws {
+@Test func `in order reports furthest failed attempt`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     let third = makeMember("third")
@@ -58,7 +58,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(second._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func inOrderReportsSameMemberWithNonMatchingArguments() throws {
+@Test func `in order reports same member with non matching arguments`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     try first.invoke(1)
@@ -73,7 +73,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(result.message == "Expected second after first, got second with non-matching arguments")
 }
 
-@Test func inOrderReportsMissingFollowingInvocation() throws {
+@Test func `in order reports missing following invocation`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     try first.invoke(1)
@@ -87,7 +87,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(result.message == "Expected second after first, but no invocation followed")
 }
 
-@Test func strictInOrderRejectsInterleavedInvocations() throws {
+@Test func `strict in order rejects interleaved invocations`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     try first.invoke(1)
@@ -101,7 +101,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(!order.verification().success)
 }
 
-@Test func relaxedInOrderSkipsInterleavedInvocations() throws {
+@Test func `relaxed in order skips interleaved invocations`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     let third = makeMember("third")
@@ -124,7 +124,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
     #expect(third._mocksmithUnverifiedInvocations.count == 1)
 }
 
-@Test func relaxedInOrderStillRequiresOrder() throws {
+@Test func `relaxed in order still requires order`() throws {
     let first = makeMember("first")
     let second = makeMember("second")
     try second.invoke(2)

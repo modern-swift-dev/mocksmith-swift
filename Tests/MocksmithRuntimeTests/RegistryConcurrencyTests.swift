@@ -24,7 +24,7 @@ private enum Owner {}
 
 private let threads = 32
 
-@Test func genericRegistryConcurrentFirstAccessSharesOneMember() {
+@Test func `generic registry concurrent first access shares one member`() {
     let registry = GenericMockRegistry()
     let members = Identities()
     let transients = Identities()
@@ -38,7 +38,7 @@ private let threads = 32
     #expect(transients.count == threads && transients.unique.count == 1)
 }
 
-@Test func staticRegistryConcurrentFirstAccessSharesOneMember() {
+@Test func `static registry concurrent first access shares one member`() {
     let registry = StaticMockRegistry()
     let members = Identities()
     let transients = Identities()
@@ -51,7 +51,7 @@ private let threads = 32
     #expect(transients.count == threads && transients.unique.count == 1)
 }
 
-@Test func registriesKeepConcurrentSpecializationsSeparate() {
+@Test func `registries keep concurrent specializations separate`() {
     let generic = GenericMockRegistry()
     let staticRegistry = StaticMockRegistry()
     let strings = Identities()

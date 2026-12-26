@@ -14,7 +14,7 @@ private enum CatalogFailure: Error, Equatable {
     func rank(for id: Int) -> Int
 }
 
-@Test private func returnAndThrowSequencesRepeatTheirLastOutcome() throws {
+@Test private func `return and throw sequences repeat their last outcome`() throws {
     let returning = SequencedCatalogServiceMock()
 
     // Variadic willReturn values are consumed in order. Once exhausted, the
@@ -44,7 +44,7 @@ private enum CatalogFailure: Error, Equatable {
     #expect(try mixed.failingItem(id: 1) == "fresh")
 }
 
-@Test private func performAddsSideEffectsAndSatisfiesVoidMembers() {
+@Test private func `perform adds side effects and satisfies void members`() {
     let catalog = SequencedCatalogServiceMock()
     var refreshed: [String] = []
 
@@ -59,7 +59,7 @@ private enum CatalogFailure: Error, Equatable {
     Verify(catalog, 2).refresh(.any)
 }
 
-@Test private func specificMatchersWinAndNewestRegistrationBreaksTies() {
+@Test private func `specific matchers win and newest registration breaks ties`() {
     let catalog = SequencedCatalogServiceMock()
 
     // Specific matchers beat `.any`, even when the broad registration is newer.
@@ -73,7 +73,7 @@ private enum CatalogFailure: Error, Equatable {
     #expect(catalog.rank(for: 7) == 71)
 }
 
-@Test private func untypedThrowingMembersReportSafeUnstubbedErrors() {
+@Test private func `untyped throwing members report safe unstubbed errors`() {
     let catalog = SequencedCatalogServiceMock()
 
     // Untyped `throws` can legally surface MockError, making strict behavior

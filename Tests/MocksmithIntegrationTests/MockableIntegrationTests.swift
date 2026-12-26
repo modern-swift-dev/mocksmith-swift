@@ -195,7 +195,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     }
 #endif
 
-@Test private func generatedPropertyStateControlsValuesSettersAndPrecedence() {
+@Test private func `generated property state controls values setters and precedence`() {
     let mock = WeatherServiceMock()
     let unit = MockState(mock).unit(initial: "metric")
 
@@ -217,7 +217,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(replacement.value == "replacement")
 }
 
-@Test private func generatedPropertyStateSupportsTypedAndAsyncThrowingGetters() async throws {
+@Test private func `generated property state supports typed and async throwing getters`() async throws {
     let thrower = TypedThrowerMock()
     let label = MockState(thrower).label(initial: .failure(.unavailable))
     #expect(throws: LoadFailure.unavailable) { try thrower.label }
@@ -238,7 +238,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     await #expect(throws: LoadFailure.unavailable) { try await accessors.current }
 }
 
-@Test private func generatedPropertyStateSupportsStaticProperties() {
+@Test private func `generated property state supports static properties`() {
     resetMock(StatefulStaticServiceMock.self)
     let shared = MockState(StatefulStaticServiceMock.self).value(initial: 10)
 
@@ -251,14 +251,14 @@ private struct Identifier: IdentifiedValue, Equatable {
     resetMock(StatefulStaticServiceMock.self)
 }
 
-@Test @MainActor private func generatedPropertyStatePreservesGlobalActorIsolation() {
+@Test @MainActor private func `generated property state preserves global actor isolation`() {
     let enabled = MockState(StatefulMainActorServiceMock.self).enabled(initial: false)
     #expect(!StatefulMainActorServiceMock.enabled)
     enabled.value = true
     #expect(StatefulMainActorServiceMock.enabled)
 }
 
-@Test private func generatedMockSupportsMethodsPropertiesAndTypedDSL() async throws {
+@Test private func `generated mock supports methods properties and typed DSL`() async throws {
     let mock = WeatherServiceMock()
     let cities = ArgumentCaptor<String>()
     var performedCities: [String] = []
@@ -295,7 +295,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(performedCities == ["Toronto", "Toronto", "Toronto"])
 }
 
-@Test private func generatedConfigurationInitializersRunAfterInitializerRecording() {
+@Test private func `generated configuration initializers run after initializer recording`() {
     let mock = WeatherServiceMock { configured in
         Given(configured).greeting().willReturn("configured")
     }
@@ -308,7 +308,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(required, 1).initializer(seed: .value(12))
 }
 
-@Test private func generatedCallsCanWaitWithoutVerifying() async throws {
+@Test private func `generated calls can wait without verifying`() async throws {
     let mock = WeatherServiceMock()
     Given(mock).temperature(for: .any).willReturn(20)
     let calls = Calls(mock).temperature(for: .value("Toronto"))
@@ -325,7 +325,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(mock)
 }
 
-@Test private func generatedAsyncMembersSupportDeferredFIFOOutcomes() async throws {
+@Test private func `generated async members support deferred FIFO outcomes`() async throws {
     let weather = WeatherServiceMock()
     let weatherBox = UncheckedSendableBox(weather)
     let temperatures = Given(weather).temperature(for: .any).willSuspend().control
@@ -368,7 +368,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(try await waitingSubscript.value == "value")
 }
 
-@Test private func generatedMockSupportsStaticMembersSubscriptsAndInitializers() {
+@Test private func `generated mock supports static members subscripts and initializers`() {
     let mock = AdvancedServiceMock(seed: 1)
 
     Given(AdvancedServiceMock.self).make(.value(2)).willReturn("two")
@@ -399,7 +399,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(AdvancedServiceMock.self)
 }
 
-@Test private func generatedMockSupportsAssociatedTypesOverloadsVariadicsAndInout() {
+@Test private func `generated mock supports associated types overloads variadics and inout`() {
     let mock = RepositoryMock<String>()
     var value = 5
 
@@ -423,7 +423,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(mock)
 }
 
-@Test private func generatedActorMockSupportsNonisolatedConfiguration() async {
+@Test private func `generated actor mock supports nonisolated configuration`() async {
     let mock = WorkerMock()
     Given(mock).work(.any).willReturn("done")
 
@@ -431,7 +431,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).work(.value(1))
 }
 
-@Test private func generatedMockSupportsTypedThrows() throws {
+@Test private func `generated mock supports typed throws`() throws {
     let returning = TypedThrowerMock()
     Given(returning).load(.value("count")).willReturn(3)
     Given(returning).refresh()
@@ -451,7 +451,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(throwing, 1).refresh()
 }
 
-@Test private func generatedThrowingBuildersChainMixedOutcomes() async throws {
+@Test private func `generated throwing builders chain mixed outcomes`() async throws {
     let values = TypedThrowerMock()
     Given(values).load(.any)
         .willReturn(1)
@@ -501,7 +501,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(try await accessors["key"] == "third")
 }
 
-@Test private func generatedAnswersUseInvocationArgumentsAndMixOutcomes() async throws {
+@Test private func `generated answers use invocation arguments and mix outcomes`() async throws {
     let weather = WeatherServiceMock()
     Given(weather).greeting()
         .willAnswer { "hello" }
@@ -596,7 +596,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     #expect(callbacks.resolve(4) { 5 } == 9)
 }
 
-@Test private func generatedInOrderDSLVerifiesStrictCrossMockSequence() {
+@Test private func `generated in order DSL verifies strict cross mock sequence`() {
     let weather = WeatherServiceMock()
     let ordered = OrderedServiceMock(seed: 7)
 
@@ -621,7 +621,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     resetMock(OrderedServiceMock.self)
 }
 
-@Test private func generatedMockIsolatesGenericSpecializationsAndSupportsRethrows() throws {
+@Test private func `generated mock isolates generic specializations and supports rethrows`() throws {
     let mock = GenericServiceMock()
     var callbackValue = 0
 
@@ -646,13 +646,13 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(mock)
 }
 
-@Test private func generatedMockSupportsUnusedConstrainedPrimaryAssociatedType() {
+@Test private func `generated mock supports unused constrained primary associated type`() {
     let mock = AssociatedOnlyMock<String>()
     let value: any AssociatedOnly<String> = mock
     _ = value
 }
 
-@Test private func generatedStaticGenericMethodsIsolateSpecializations() {
+@Test private func `generated static generic methods isolate specializations`() {
     Given(StaticGenericServiceMock.self).identity(.value("input")).willReturn("output")
     Given(StaticGenericServiceMock.self).identity(.value(1)).willReturn(2)
 
@@ -667,7 +667,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(StaticGenericServiceMock.self)
 }
 
-@Test @MainActor private func generatedGlobalActorMockKeepsConfigurationUsable() {
+@Test @MainActor private func `generated global actor mock keeps configuration usable`() {
     let mock = MainActorServiceMock()
     Given(mock).title().willReturn("ready")
     Given(MainActorServiceMock.self).enabled.willReturn(true)
@@ -678,7 +678,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(MainActorServiceMock.self, 1).enabled()
 }
 
-@Test private func generatedMockSupportsStandaloneSelfRequirements() {
+@Test private func `generated mock supports standalone self requirements`() {
     let mock = SelfServiceMock()
     Given(mock).clone().willReturn(mock)
     Given(mock).isSame(as: .sameInstance(mock)).willReturn(true)
@@ -692,7 +692,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(SelfServiceMock.self, 1).make()
 }
 
-@Test private func generatedMockSnapshotsCopyableOwnershipParameters() {
+@Test private func `generated mock snapshots copyable ownership parameters`() {
     let mock = OwnershipServiceMock()
     Given(mock).borrow(.value("borrowed")).willReturn(1)
     Given(mock).consume(.value("consumed")).willReturn(2)
@@ -706,21 +706,21 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).send(.value("sent"))
 }
 
-@Test private func generatedUntypedThrowingMemberReturnsFrameworkErrorWhenUnstubbed() async {
+@Test private func `generated untyped throwing member returns framework error when unstubbed`() async {
     let mock = WeatherServiceMock()
     await #expect(throws: MockError.self) {
         try await mock.temperature(for: "Toronto")
     }
 }
 
-@Test private func generatedMockPreservesProtocolWhereAndDropsValueMutationModifier() {
+@Test private func `generated mock preserves protocol where and drops value mutation modifier`() {
     let mock = ProtocolWhereServiceMock<String>()
     Given(mock).update().willReturn(1)
     #expect(mock.update() == 1)
     Verify(mock, 1).update()
 }
 
-@Test private func generatedTransientMemberDoesNotRetainAndVerifiesCountOnly() {
+@Test private func `generated transient member does not retain and verifies count only`() {
     let mock = NoncopyableServiceMock()
     var inspected = 0
     Given(mock).inspect(.matching { $0.raw == 3 }).willProduce { 9 }
@@ -769,7 +769,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(genericInitialized)
 }
 
-@Test private func generatedEffectfulPropertiesAndStaticGenericSubscripts() async throws {
+@Test private func `generated effectful properties and static generic subscripts`() async throws {
     let mock = EffectfulAccessorServiceMock()
     Given(mock).current.willReturn(8)
     Given(EffectfulAccessorServiceMock.self).subscriptGet(.value(2)).willReturn("two")
@@ -797,7 +797,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(throwing, 2).subscriptGet(.value("key"))
 }
 
-@Test private func generatedValuePackAndOpaqueParameterFactories() {
+@Test private func `generated value pack and opaque parameter factories`() {
     let mock = PackAndOpaqueServiceMock(0, "seed")
     Given(mock).describe(.value(1), .value("a")).willReturn(2)
     Given(mock).identifier(.value(Identifier(id: 7))).willReturn(7)
@@ -812,7 +812,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).subscriptGet(.value(1), .value("a"))
 }
 
-@Test private func generatedNonescapingCallbackActionsAreSynchronousAndRecordOtherArguments() {
+@Test private func `generated nonescaping callback actions are synchronous and record other arguments`() {
     let mock = CallbackServiceMock()
     var received = 0
     Perform(mock).load(.value(4)) { key, completion in completion(key + 1) }
@@ -844,7 +844,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).combine()
 }
 
-@Test private func generatedEscapingCallbackMockCompilesAndRecordsInvocations() {
+@Test private func `generated escaping callback mock compiles and records invocations`() {
     let mock = EscapingCallbackServiceMock()
     Given(mock).fetch(completion: .any)
 
@@ -853,7 +853,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).fetch(completion: .any)
 }
 
-@Test private func generatedDefaultPoliciesRelaxOnlyEligibleInstanceMembers() async {
+@Test private func `generated default policies relax only eligible instance members`() async {
     let voidMock = DefaultPolicyServiceMock(defaults: .void)
     voidMock.save(1)
     voidMock.value = 2
@@ -888,7 +888,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     }
 }
 
-@Test @MainActor private func generatedMainActorAsyncDefaultPoliciesCompileAndReturnDefaults() async {
+@Test @MainActor private func `generated main actor async default policies compile and return defaults`() async {
     let mock = DefaultPolicyServiceMock(defaults: .voidAndOptional)
 
     await mock.mainActorAsyncSave()
@@ -903,7 +903,7 @@ private struct Identifier: IdentifiedValue, Equatable {
 }
 
 #if canImport(ObjectiveC)
-    @Test private func generatedObjectiveCMockSubclassesNSObjectAndImplementsOptionalRequirements() {
+    @Test private func `generated Objective-C mock subclasses NSObject and implements optional requirements`() {
         let mock = ObjectiveCServiceMock()
         Given(mock).fetch(.value(1)).willReturn("one")
         Given(mock).title.willReturn("title")

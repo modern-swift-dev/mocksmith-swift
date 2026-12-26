@@ -11,7 +11,7 @@ private enum ControlledFailure: Error {
     func load() async throws(ControlledFailure) -> String
 }
 
-@Test private func controlsStateResultsAndCallAssertions() async throws {
+@Test private func `controls state results and call assertions`() async throws {
     let service = ControlledServiceMock()
     let token = MockState(service).token(initial: nil)
     Given(service).load()

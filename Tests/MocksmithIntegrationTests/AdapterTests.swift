@@ -100,7 +100,7 @@ final class AdapterTests: XCTestCase {
     #endif
 }
 
-@Test private func swiftTestingAdapterReportsMessageAndSourceLocation() {
+@Test private func `swift testing adapter reports message and source location`() {
     let location = SourceLocation(
         fileID: #fileID,
         filePath: #filePath,
@@ -116,7 +116,7 @@ final class AdapterTests: XCTestCase {
     }
 }
 
-@Test private func swiftTestingInOrderAdapterReportsBlockLocation() {
+@Test private func `swift testing in order adapter reports block location`() {
     let location = SourceLocation(fileID: #fileID, filePath: #filePath, line: 4243, column: 8)
 
     withKnownIssue {
@@ -127,7 +127,7 @@ final class AdapterTests: XCTestCase {
     }
 }
 
-@Test private func swiftTestingNoMoreInteractionsReportsMessageAndSourceLocation() {
+@Test private func `swift testing no more interactions reports message and source location`() {
     let location = SourceLocation(fileID: #fileID, filePath: #filePath, line: 4244, column: 9)
 
     withKnownIssue {
@@ -138,7 +138,7 @@ final class AdapterTests: XCTestCase {
     }
 }
 
-@Test private func swiftTestingStaticNoMoreInteractionsReportsMessageAndSourceLocation() {
+@Test private func `swift testing static no more interactions reports message and source location`() {
     let location = SourceLocation(fileID: #fileID, filePath: #filePath, line: 4245, column: 10)
 
     withKnownIssue {
@@ -254,7 +254,7 @@ private struct AdapterVerify {
     }
 }
 
-@Test private func swiftTestingAdapterDefaultsToCallerSourceLocation() {
+@Test private func `swift testing adapter defaults to caller source location`() {
     let line = #line + 2
     withKnownIssue {
         MocksmithTesting.Verify(FailingMock(), 1).check()
@@ -263,7 +263,7 @@ private struct AdapterVerify {
     }
 }
 
-@Test private func swiftTestingInOrderAdapterDefaultsToCallerSourceLocation() {
+@Test private func `swift testing in order adapter defaults to caller source location`() {
     let line = #line + 2
     withKnownIssue {
         MocksmithTesting.VerifyInOrder { _ in }

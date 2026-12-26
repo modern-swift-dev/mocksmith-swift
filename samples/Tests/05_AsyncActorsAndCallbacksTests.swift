@@ -28,7 +28,7 @@ private enum AsyncSampleFailure: Error, Equatable {
     func combine(_ first: (Int) -> Void, second: (String) -> Void)
 }
 
-@Test private func asyncAndTypedThrowingRequirementsKeepTheirEffects() async throws {
+@Test private func `async and typed throwing requirements keep their effects`() async throws {
     let returning = AsyncSampleServiceMock()
 
     // Configuration itself remains synchronous; effects belong to invocation.
@@ -50,7 +50,7 @@ private enum AsyncSampleFailure: Error, Equatable {
     #expect(error == .unavailable)
 }
 
-@Test private func actorMocksConfigureOutsideTheirActor() async {
+@Test private func `actor mocks configure outside their actor`() async {
     let worker = SampleWorkerMock()
 
     // Generated configuration and verification builders are nonisolated. Only
@@ -61,7 +61,7 @@ private enum AsyncSampleFailure: Error, Equatable {
     Verify(worker, 1).work(.value(1))
 }
 
-@Test @MainActor private func globalActorIsolationIsPreserved() {
+@Test @MainActor private func `global actor isolation is preserved`() {
     let view = MainActorViewServiceMock()
 
     Given(view).title().willReturn("Ready")
@@ -73,7 +73,7 @@ private enum AsyncSampleFailure: Error, Equatable {
     Verify(MainActorViewServiceMock.self, 1).enabled()
 }
 
-@Test private func nonescapingCallbacksAreForwardedSynchronously() {
+@Test private func `nonescaping callbacks are forwarded synchronously`() {
     let service = CallbackSampleServiceMock()
     var loaded = 0
     var transformed = 0

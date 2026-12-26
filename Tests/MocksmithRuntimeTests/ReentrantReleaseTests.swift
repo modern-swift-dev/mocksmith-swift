@@ -42,7 +42,7 @@ private func configureRelease(
     }
 }
 
-@Test(arguments: [MockScope.invocations, .stubs, .actions]) private func memberResetReleasesObjectsOutsideLock(scope: MockScope) {
+@Test(arguments: [MockScope.invocations, .stubs, .actions]) private func `member reset releases objects outside lock`(scope: MockScope) {
     let member = MockMember<ReleaseProbe, Void, Void>()
     let released = DispatchSemaphore(value: 0)
     configureRelease(member, scope: scope, probe: ReleaseProbe(checkAccess: {
@@ -69,7 +69,7 @@ private func configureTransientRelease(
     }
 }
 
-@Test(arguments: [MockScope.stubs, .actions]) private func transientResetReleasesObjectsOutsideLock(scope: MockScope) {
+@Test(arguments: [MockScope.stubs, .actions]) private func `transient reset releases objects outside lock`(scope: MockScope) {
     let member = TransientMockMember<Void, Void, Void>()
     let released = DispatchSemaphore(value: 0)
     configureTransientRelease(member, scope: scope, probe: ReleaseProbe(checkAccess: {
@@ -80,7 +80,7 @@ private func configureTransientRelease(
     #expect(released.wait(timeout: .now() + 2) == .success)
 }
 
-@Test private func captorResetReleasesObjectsOutsideLock() {
+@Test private func `captor reset releases objects outside lock`() {
     let captor = ArgumentCaptor<ReleaseProbe>()
     let released = DispatchSemaphore(value: 0)
     ArgumentCapture.record {
@@ -102,7 +102,7 @@ private func configureCoupledRelease(
     })
 }
 
-@Test private func coupledResetReleasesObjectsOutsideLock() {
+@Test private func `coupled reset releases objects outside lock`() {
     let member = MockMember<Void, Void, Void>()
     let released = DispatchSemaphore(value: 0)
     configureCoupledRelease(member, probe: ReleaseProbe(checkAccess: {
@@ -122,7 +122,7 @@ private func configureTransientCoupledRelease(
     })
 }
 
-@Test private func transientCoupledResetReleasesObjectsOutsideLock() {
+@Test private func `transient coupled reset releases objects outside lock`() {
     let member = TransientMockMember<Void, Void, Void>()
     let released = DispatchSemaphore(value: 0)
     configureTransientCoupledRelease(member, probe: ReleaseProbe(checkAccess: {
@@ -133,7 +133,7 @@ private func configureTransientCoupledRelease(
     #expect(released.wait(timeout: .now() + 2) == .success)
 }
 
-@Test private func propertyReplacementReleasesObjectsOutsideLock() {
+@Test private func `property replacement releases objects outside lock`() {
     let state = MockPropertyState<ReleaseProbe?, Never>(initial: nil)
     let released = DispatchSemaphore(value: 0)
     state.value = ReleaseProbe(checkAccess: {
@@ -146,7 +146,7 @@ private func configureTransientCoupledRelease(
 
 private enum RegistryOwner {}
 
-@Test private func registryRemovalReleasesObjectsOutsideLock() {
+@Test private func `registry removal releases objects outside lock`() {
     let registry = StaticMockRegistry()
     let released = DispatchSemaphore(value: 0)
     registry.member(owner: RegistryOwner.self, key: "release") {

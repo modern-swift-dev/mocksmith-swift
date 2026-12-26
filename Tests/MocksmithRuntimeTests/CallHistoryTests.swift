@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 import Testing
 
-@Test func callHistoryRetainsTypedArgumentsInInvocationOrder() throws {
+@Test func `call history retains typed arguments in invocation order`() throws {
     let member = MockMember<(key: String, value: Int), Void, Void>(name: "save")
     member.record((key: "first", value: 1))
     member.record((key: "second", value: 2))
@@ -15,7 +15,7 @@ import Testing
     #expect(history.arguments.map(\.value) == [2])
 }
 
-@Test func callHistoryOnlyArgumentReportsActualCount() {
+@Test func `call history only argument reports actual count`() {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
 
@@ -30,7 +30,7 @@ import Testing
     }
 }
 
-@Test func callHistoryExposesOptionalPositionalArguments() {
+@Test func `call history exposes optional positional arguments`() {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
 
@@ -48,7 +48,7 @@ import Testing
     #expect(history.argument(at: 2) == nil)
 }
 
-@Test func callHistoryWaitsForRecordedCalls() async throws {
+@Test func `call history waits for recorded calls`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { $0 > 0 }
     let waiting = Task {
@@ -62,7 +62,7 @@ import Testing
     #expect(history.arguments == [1, 2])
 }
 
-@Test func callHistoryWaitReturnsOnlyAfterTheActionRan() async throws {
+@Test func `call history wait returns only after the action ran`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     let actionRan = Atomic(false)
     member.addAction(matching: { _ in true }, outcomes: [.returning(())], action: { _ in
@@ -81,7 +81,7 @@ import Testing
     try await invoking.value
 }
 
-@Test func callHistoryReturnsImmediatelyForExistingAndZeroCounts() async throws {
+@Test func `call history returns immediately for existing and zero counts`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     member.record(1)
     let history = member.callHistory { _ in true }
@@ -90,7 +90,7 @@ import Testing
     try await history.waitForCount(0, timeout: .seconds(1))
 }
 
-@Test func callHistoryWakesMultipleWaiters() async throws {
+@Test func `call history wakes multiple waiters`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
     let first = Task { try await history.waitForCount(1, timeout: .seconds(1)) }
@@ -102,7 +102,7 @@ import Testing
     try await second.value
 }
 
-@Test func callHistoryResetWakesWaitersAndResnapshots() async throws {
+@Test func `call history reset wakes waiters and resnapshots`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     member.record(1)
     let history = member.callHistory { _ in true }
@@ -116,7 +116,7 @@ import Testing
     #expect(history.count == 2)
 }
 
-@Test func callHistoryMatcherCanReenterMember() {
+@Test func `call history matcher can reenter member`() {
     let member = MockMember<Int, Void, Void>(name: "save")
     member.record(1)
     let history = member.callHistory { value in
@@ -128,7 +128,7 @@ import Testing
     #expect(member.invocationCount(matching: { _ in true }) == 2)
 }
 
-@Test func callHistoryHandlesCancellationBeforeWaiting() async {
+@Test func `call history handles cancellation before waiting`() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
     let waiting = Task {
@@ -141,7 +141,7 @@ import Testing
     }
 }
 
-@Test func callHistoryDoesNotMissImmediateRecordsWhileRegistering() async throws {
+@Test func `call history does not miss immediate records while registering`() async throws {
     for _ in 0 ..< 100 {
         let member = MockMember<Int, Void, Void>(name: "save")
         let history = member.callHistory { _ in true }
@@ -153,7 +153,7 @@ import Testing
     }
 }
 
-@Test func callHistoryWaitTimeoutIncludesMatchingCount() async {
+@Test func `call history wait timeout includes matching count`() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     member.record(1)
     let history = member.callHistory { $0 > 0 }
@@ -163,7 +163,7 @@ import Testing
     }
 }
 
-@Test func callHistoryCancellationRemovesWaiter() async {
+@Test func `call history cancellation removes waiter`() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
     let waiting = Task {
@@ -180,7 +180,7 @@ import Testing
     #expect(history.count == 1)
 }
 
-@Test func callHistoryIsReadFromADetachedTaskWhileRecording() async throws {
+@Test func `call history is read from a detached task while recording`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { $0.isMultiple(of: 2) }
     let waiting = Task.detached {
@@ -193,7 +193,7 @@ import Testing
     #expect(Set(history.arguments) == Set(stride(from: 0, to: 100, by: 2)))
 }
 
-@Test func callHistoryDoesNotMarkInvocationsVerified() {
+@Test func `call history does not mark invocations verified`() {
     let member = MockMember<Int, Void, Void>(name: "save")
     member.record(1)
 
@@ -210,7 +210,7 @@ private func eventually(_ condition: () -> Bool) async {
     #expect(condition())
 }
 
-@Test func callHistoryWaitMatchesEachInvocationOnce() async throws {
+@Test func `call history wait matches each invocation once`() async throws {
     let member = MockMember<Int, Void, Void>(name: "save")
     let evaluations = EvaluationCounter()
     let history = member.callHistory { _ in evaluations.increment(); return true }
@@ -226,7 +226,7 @@ private func eventually(_ condition: () -> Bool) async {
     #expect(evaluations.value == recorded)
 }
 
-@Test func callHistoryWaitRestartsMatchingAfterReset() async {
+@Test func `call history wait restarts matching after reset`() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     let evaluations = EvaluationCounter()
     let history = member.callHistory { _ in evaluations.increment(); return true }
@@ -243,7 +243,7 @@ private func eventually(_ condition: () -> Bool) async {
     #expect(evaluations.value == 3)
 }
 
-@Test func callHistoryAccessorsMatchLazily() {
+@Test func `call history accessors match lazily`() {
     let member = MockMember<Int, Void, Void>(name: "save")
     let evaluations = EvaluationCounter()
     let history = member.callHistory { evaluations.increment(); return $0.isMultiple(of: 2) }
@@ -263,7 +263,7 @@ private func eventually(_ condition: () -> Bool) async {
     }
 }
 
-@Test func callHistoryErrorsDescribeTheFailedExpectation() {
+@Test func `call history errors describe the failed expectation`() {
     #expect(MockWaitError.timedOut(member: "save(_:)", expectedCount: 2, actualCount: 1).description
         == "Timed out waiting for 2 call(s) to save(_:); received 1.")
     #expect(CallHistoryError.expectedExactlyOne(member: "save(_:)", actualCount: 3).description

@@ -7,7 +7,7 @@ private func staticMember() -> MockMember<Void, Void, Int> {
     StaticMockRegistry.shared.member(owner: IsolatedOwner.self, key: "value") { MockMember(name: "value") }
 }
 
-@Test func isolatedScopesUseFreshNestedRegistries() async throws {
+@Test func `isolated scopes use fresh nested registries`() async throws {
     let global = StaticMockRegistry.shared
 
     try await withIsolatedStaticMocks {
@@ -33,7 +33,7 @@ private func staticMember() -> MockMember<Void, Void, Int> {
     #expect(global.orderedInvocations(owner: IsolatedOwner.self).isEmpty)
 }
 
-@Test func isolatedScopeCoversChildAndUnstructuredTasks() async {
+@Test func `isolated scope covers child and unstructured tasks`() async {
     await withIsolatedStaticMocks {
         let isolated = StaticMockRegistry.shared
         async let child = StaticMockRegistry.shared
@@ -43,7 +43,7 @@ private func staticMember() -> MockMember<Void, Void, Int> {
     }
 }
 
-@Test func detachedTasksFallBackToGlobalRegistry() async {
+@Test func `detached tasks fall back to global registry`() async {
     let global = StaticMockRegistry.shared
 
     await withIsolatedStaticMocks {

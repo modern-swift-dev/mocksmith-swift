@@ -3,7 +3,7 @@ import MocksmithGeneratorCore
 import Testing
 
 struct ArgumentsTests {
-    @Test func parsesModulesAndDefaultsTheCacheNextToTheOutput() throws {
+    @Test func `parses modules and defaults the cache next to the output`() throws {
         let arguments = try Arguments([
             "--output-directory", "/out", "--target-module", "App",
             "--module", "App", "/a.swift", "/b.swift", "--module", "Dependency", "/c.swift"
@@ -15,7 +15,7 @@ struct ArgumentsTests {
         #expect(arguments.modules.map(\.paths) == [["/a.swift", "/b.swift"], ["/c.swift"]])
     }
 
-    @Test func readsAResponseFile() throws {
+    @Test func `reads a response file`() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: file) }
         try Data("--output-directory\n/out\n--cache\n/cache.json\n--target-module\nApp\n--module\nApp\n/a.swift\n".utf8).write(to: file)
@@ -24,7 +24,7 @@ struct ArgumentsTests {
         #expect(arguments.modules.map(\.paths) == [["/a.swift"]])
     }
 
-    @Test func parsesOutputFileNamesChosenByThePlugin() throws {
+    @Test func `parses output file names chosen by the plugin`() throws {
         let arguments = try Arguments([
             "--output-directory", "/out", "--target-module", "App",
             "--output", "/a.swift", "a.1.generated.swift", "--output", "/b.swift", "b.2.generated.swift",
@@ -37,7 +37,7 @@ struct ArgumentsTests {
         }
     }
 
-    @Test func rejectsATargetWithoutSources() {
+    @Test func `rejects a target without sources`() {
         #expect(throws: GeneratorError.self) {
             try Arguments(["--output-directory", "/out", "--target-module", "App", "--module", "Other", "/a.swift"])
         }

@@ -24,7 +24,7 @@ typealias CombinedSampleRequirements = IndexedSampleParent & NamedSampleParent
 
 @Mockable protocol CombinedSampleParents: CombinedSampleRequirements {}
 
-@Test private func inheritedProtocolGetsTheNormalTypedDSL() {
+@Test private func `inherited protocol gets the normal typed DSL`() {
     let child = InheritedSampleChildMock(seed: 3)
 
     // After declaration, usage is identical to a direct @Mockable protocol.
@@ -45,7 +45,7 @@ typealias CombinedSampleRequirements = IndexedSampleParent & NamedSampleParent
     Verify(child, 1).initializer(seed: .value(3))
 }
 
-@Test private func compositionAliasesAndSubscriptsUseGeneratedChannels() {
+@Test private func `composition aliases and subscripts use generated channels`() {
     let combined = CombinedSampleParentsMock()
 
     Given(combined).subscriptGet(.value("key")).willReturn(1)
