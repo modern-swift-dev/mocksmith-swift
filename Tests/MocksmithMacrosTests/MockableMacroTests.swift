@@ -452,10 +452,12 @@
                 """
             )
 
-            XCTAssertTrue(source
-                .contains(
-                    "public final class ServiceMock: Service, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable, StaticMock, InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
-                ))
+            XCTAssertTrue(
+                source
+                    .contains(
+                        "public final class ServiceMock: Service, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable, StaticMock, InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
+                    )
+            )
             XCTAssertTrue(source.contains("public struct Calls"))
             XCTAssertTrue(source.contains("public struct StaticCalls"))
             XCTAssertTrue(source.contains("public init() { _mocksmithDefaultPolicy = .strict }"))
@@ -521,10 +523,12 @@
                 """
             )
 
-            XCTAssertTrue(source
-                .contains(
-                    "init?<Value>(value: Value, defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure: (ServiceMock) -> Void) async throws where Value: Sendable"
-                ))
+            XCTAssertTrue(
+                source
+                    .contains(
+                        "init?<Value>(value: Value, defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure: (ServiceMock) -> Void) async throws where Value: Sendable"
+                    )
+            )
             XCTAssertTrue(source.contains(".record(value)\n        _mocksmithConfigure(self)"))
             XCTAssertFalse(source.contains("init(configure: Int, defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure:"))
         }

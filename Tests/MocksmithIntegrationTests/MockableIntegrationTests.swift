@@ -853,7 +853,7 @@ private struct Identifier: IdentifiedValue, Equatable {
     Verify(mock, 1).fetch(completion: .any)
 }
 
-@Test private func generatedDefaultPoliciesRelaxOnlyEligibleInstanceMembers() async throws {
+@Test private func generatedDefaultPoliciesRelaxOnlyEligibleInstanceMembers() async {
     let voidMock = DefaultPolicyServiceMock(defaults: .void)
     voidMock.save(1)
     voidMock.value = 2

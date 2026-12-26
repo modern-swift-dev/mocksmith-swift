@@ -10,7 +10,7 @@ import Testing
     #expect(try member.invoke("other") == 1)
 }
 
-@Test func unstubbedFallbackDoesNotMaskConfiguredErrors() throws {
+@Test func unstubbedFallbackDoesNotMaskConfiguredErrors() {
     let member = MockMember<Void, Void, Int>()
     member.addStub(matching: { _ in true }, outcomes: [.throwing(MockError.unstubbed("configured"))])
 
@@ -57,7 +57,7 @@ import Testing
     #expect(try member.invoke(()) == 3)
 }
 
-@Test func appendingToAStubRemovedByResetIsIgnored() throws {
+@Test func appendingToAStubRemovedByResetIsIgnored() {
     let member = MockMember<Void, Void, Int>(name: "value")
     let registration = member.addStub(matching: { _ in true }, outcomes: [.returning(1)])
     let transient = TransientMockMember<Void, Void, Int>(name: "value")
@@ -289,7 +289,7 @@ import Testing
     #expect(throws: MockError.unstubbed("member")) { try member.invoke(3) }
 }
 
-@Test(arguments: [false, true]) func coupledVoidActionOutcomeNeverOverridesRegularStub(stubFirst: Bool) throws {
+@Test(arguments: [false, true]) func coupledVoidActionOutcomeNeverOverridesRegularStub(stubFirst: Bool) {
     let member = MockMember<Int, Void, Void>()
     var actions = 0
     let addStub = { _ = member.addStub(matching: { _ in true }, outcomes: [.throwing(MockError.unstubbed("configured"))]) }

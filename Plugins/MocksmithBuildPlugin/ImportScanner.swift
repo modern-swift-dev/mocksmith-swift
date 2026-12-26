@@ -158,14 +158,14 @@ struct ImportScanner {
             }
         }
 
-        /// Code inside an interpolation is part of a string, not a statement.
+        // Code inside an interpolation is part of a string, not a statement.
         func maskIfNested(_ range: Range<Int>) {
             if regions.count > 1 {
                 mask(range)
             }
         }
 
-        /// Comments, strings, and interpolation parentheses in code.
+        // Comments, strings, and interpolation parentheses in code.
         func scanCode() {
             if matches([47, 47], at: index) {
                 mask(index ..< index + 2)

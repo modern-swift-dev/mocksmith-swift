@@ -62,12 +62,16 @@ package struct MockGenerator {
                 result.append(.function(FunctionMember(declaration: function, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)))
             } else if let variable = item.decl.as(VariableDeclSyntax.self) {
                 result
-                    .append(contentsOf: PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
-                        .map(GeneratedMember.property))
+                    .append(
+                        contentsOf: PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
+                            .map(GeneratedMember.property)
+                    )
             } else if let subscriptDecl = item.decl.as(SubscriptDeclSyntax.self) {
                 result
-                    .append(contentsOf: SubscriptMember.make(subscriptDecl, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
-                        .map(GeneratedMember.subscriptMember))
+                    .append(
+                        contentsOf: SubscriptMember.make(subscriptDecl, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
+                            .map(GeneratedMember.subscriptMember)
+                    )
             }
         }
         return result

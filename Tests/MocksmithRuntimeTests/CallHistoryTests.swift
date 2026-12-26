@@ -163,7 +163,7 @@ import Testing
     }
 }
 
-@Test func callHistoryCancellationRemovesWaiter() async throws {
+@Test func callHistoryCancellationRemovesWaiter() async {
     let member = MockMember<Int, Void, Void>(name: "save")
     let history = member.callHistory { _ in true }
     let waiting = Task {
@@ -243,7 +243,7 @@ private func eventually(_ condition: () -> Bool) async {
     #expect(evaluations.value == 3)
 }
 
-@Test func callHistoryAccessorsMatchLazily() throws {
+@Test func callHistoryAccessorsMatchLazily() {
     let member = MockMember<Int, Void, Void>(name: "save")
     let evaluations = EvaluationCounter()
     let history = member.callHistory { evaluations.increment(); return $0.isMultiple(of: 2) }

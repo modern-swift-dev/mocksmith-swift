@@ -5,7 +5,7 @@
 /// unstructured `Task`s started inside it. Calls made from `Task.detached`, Dispatch queues, or other
 /// threads that don't inherit task-local values use the process-wide registry instead.
 public func withIsolatedStaticMocks<Result>(
-    isolation: isolated (any Actor)? = #isolation,
+    isolation: isolated any Actor? = #isolation,
     _ body: () async throws -> Result
 ) async rethrows -> Result {
     try await StaticMockRegistry.$isolated.withValue(StaticMockRegistry()) { try await body() }

@@ -195,14 +195,14 @@ private protocol VoidSpellingsMacro {
 @Mockable
 protocol ParameterSpecifiersPlugin {
     init(handler: @escaping () -> Void)
-    func run(isolation: isolated (any Actor)?) -> Int
+    func run(isolation: isolated any Actor?) -> Int
     subscript(handler: @escaping () -> Void) -> Int { get }
 }
 
 @Mockable(.macro)
 private protocol ParameterSpecifiersMacro {
     init(handler: @escaping () -> Void)
-    func run(isolation: isolated (any Actor)?) -> Int
+    func run(isolation: isolated any Actor?) -> Int
     subscript(handler: @escaping () -> Void) -> Int { get }
 }
 
