@@ -146,16 +146,22 @@ protocol SugaredSpellings {
     func constrained(_ key: some Hashable) -> Int
 }
 
+// Formatting would spell these like the requirements above.
+// swiftformat:disable void redundantVoidReturnType typeSugar opaqueGenericParameters simplifyGenericConstraints
+// swiftlint:disable redundant_void_return syntactic_sugar void_return
 protocol ExplicitSpellings {
     associatedtype Item
-    func done()
-    func optional(_ value: Int?) -> String?
-    func item(_ value: Self.Item) -> [Self.Item]
-    func table(_ value: [String: Swift.Int], then: @escaping (_ count: Int) -> Void)
-    func existential(_ value: any Sendable)
-    func generic(_ value: some Any) -> Int
-    func constrained(_ key: some Hashable) -> Int
+    func done() -> Void
+    func optional(_ value: Optional<Int>) -> Optional<String>
+    func item(_ value: Self.Item) -> Array<Self.Item>
+    func table(_ value: Dictionary<String, Swift.Int>, then: @escaping (_ count: Int) -> ())
+    func existential(_ value: Sendable)
+    func generic<Value>(_ value: Value) -> Int
+    func constrained<Key>(_ key: Key) -> Int where Key: Hashable
 }
+
+// swiftlint:enable redundant_void_return syntactic_sugar void_return
+// swiftformat:enable void redundantVoidReturnType typeSugar opaqueGenericParameters simplifyGenericConstraints
 
 @Mockable protocol SugaredThenExplicit: SugaredSpellings, ExplicitSpellings {}
 @Mockable protocol ExplicitThenSugared: ExplicitSpellings, SugaredSpellings {}
@@ -186,6 +192,81 @@ protocol ExplicitSpellings {
     #expect(second.optional(1) == "one")
     #expect(second.generic("text") == 3)
     Verify(second, 1).done()
+}
+
+typealias RestatedID = String
+typealias RestatedResult<Value> = Result<Value, any Error>
+typealias RestatedHandler = (RestatedID) -> Void
+typealias RestatedConstraint = Hashable & Sendable
+
+protocol AliasedSpellings {
+    associatedtype Item
+    typealias Items = [Item]
+    typealias Table<Key: Hashable> = [Key: Item]
+    var items: Items { get }
+    func identify(_ id: RestatedID) -> RestatedResult<Int>
+    func table(_ table: Table<RestatedID>) -> Items
+    func handle(_ handler: @escaping RestatedHandler)
+    func constrained(_ value: some RestatedConstraint)
+}
+
+protocol UnaliasedSpellings {
+    associatedtype Item
+    var items: [Item] { get }
+    func identify(_ id: String) -> Result<Int, any Error>
+    func table(_ table: [String: Item]) -> [Item]
+    func handle(_ handler: @escaping (String) -> Void)
+    func constrained(_ value: some Hashable & Sendable)
+}
+
+@Mockable protocol AliasedThenUnaliased: AliasedSpellings, UnaliasedSpellings {}
+@Mockable protocol UnaliasedThenAliased: UnaliasedSpellings, AliasedSpellings {}
+
+@Test private func `a type alias is the type it stands for`() throws {
+    let first = AliasedThenUnaliasedMock<Int>()
+    Given(first).items.willReturn([1])
+    Given(first).identify(.value("id")).willReturn(.success(2))
+    Given(first).table(.any).willReturn([3])
+    #expect(first.items == [1])
+    #expect(try first.identify("id").get() == 2)
+    #expect(first.table(["key": 1]) == [3])
+
+    let second = UnaliasedThenAliasedMock<Int>()
+    Given(second).items.willReturn([4])
+    Given(second).identify(.value("id")).willReturn(.success(5))
+    #expect(second.items == [4])
+    #expect(try second.identify("id").get() == 5)
+}
+
+// swiftformat:disable opaqueGenericParameters redundantTypedThrows
+protocol ErrorSpellings {
+    associatedtype Failure: Error
+    func generic<E: Error>(_ body: () throws(E) -> Int) -> Int
+    func associated(_ body: () throws(Failure) -> Int) -> Int
+    func untyped(_ body: () throws -> Int) -> Int
+    func never(_ body: () -> Int) -> Int
+    func send(_ value: sending some Equatable) -> Int
+}
+
+protocol OtherErrorSpellings {
+    associatedtype Failure: Error
+    func generic<F: Error>(_ body: () throws(F) -> Int) -> Int
+    func associated(_ body: () throws(Self.Failure) -> Int) -> Int
+    func untyped(_ body: () throws(any Error) -> Int) -> Int
+    func never(_ body: () throws(Never) -> Int) -> Int
+    func send<Value: Equatable>(_ value: sending Value) -> Int
+}
+
+// swiftformat:enable opaqueGenericParameters redundantTypedThrows
+
+@Mockable protocol ErrorSpellingsChild: ErrorSpellings, OtherErrorSpellings {}
+
+@Test private func `equal errors of closures make one requirement`() {
+    let mock = ErrorSpellingsChildMock<RestatedError>()
+    Given(mock).untyped().willReturn(1)
+    Given(mock).send(Parameter<Int>.any).willReturn(2)
+    #expect(mock.untyped { 0 } == 1)
+    #expect(mock.send(3) == 2)
 }
 
 // MARK: - Initializers

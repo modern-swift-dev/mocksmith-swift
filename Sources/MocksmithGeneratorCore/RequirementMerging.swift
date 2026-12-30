@@ -1,111 +1,10 @@
 import MocksmithGeneration
 import SwiftSyntax
 
-/// Spells types the same way whenever Swift considers them the same, so that
-/// restated requirements are recognized.
-struct CanonicalTypes {
-    /// Canonical names of the generic parameters in scope, by declared name.
-    var genericNames: [String: String] = [:]
-    /// What names refer to, by the name as written, for names that do not mean
-    /// the same everywhere.
-    var declarations: [String: String] = [:]
-
-    func text(_ type: TypeSyntax) -> String {
-        switch type.as(TypeSyntaxEnum.self) {
-            case let .identifierType(identifier):
-                let name = plainName(identifier.name.text)
-                if let genericName = genericNames[name] {
-                    return genericName
-                }
-                return named(declarations[name] ?? name, identifier.genericArgumentClause)
-            case let .memberType(member):
-                if let base = member.baseType.as(IdentifierTypeSyntax.self), ["Self", "Swift"].contains(base.name.text) {
-                    let name = plainName(member.name.text)
-                    return named(base.name.text == "Self" ? declarations[name] ?? name : name, member.genericArgumentClause)
-                }
-                if let base = member.baseType.as(IdentifierTypeSyntax.self), base.genericArgumentClause == nil,
-                   let declaration = declarations["\(plainName(base.name.text)).\(plainName(member.name.text))"] {
-                    return named(declaration, member.genericArgumentClause)
-                }
-                return "\(text(member.baseType)).\(named(plainName(member.name.text), member.genericArgumentClause))"
-            case let .optionalType(optional):
-                return text(optional.wrappedType) + "?"
-            case let .implicitlyUnwrappedOptionalType(optional):
-                return text(optional.wrappedType) + "?"
-            case let .arrayType(array):
-                return "[\(text(array.element))]"
-            case let .dictionaryType(dictionary):
-                return "[\(text(dictionary.key)):\(text(dictionary.value))]"
-            case let .tupleType(tuple):
-                if tuple.elements.count == 1, let element = tuple.elements.first, element.ellipsis == nil {
-                    return text(element.type)
-                }
-                return "(\(elements(tuple.elements, labeled: true)))"
-            case let .functionType(function):
-                let effects = tokens(function.effectSpecifiers)
-                return "((\(elements(function.parameters, labeled: false)))\(effects)->\(text(function.returnClause.type)))"
-            case let .attributedType(attributed):
-                let attributes = attributed.attributes.map { tokens($0) }.sorted().joined()
-                return "\(tokens(attributed.specifiers)) \(attributes) \(text(attributed.baseType))"
-            case let .someOrAnyType(constrained):
-                let constraint = text(constrained.constraint)
-                return constrained.someOrAnySpecifier.tokenKind == .keyword(.any) ? constraint : "some \(constraint)"
-            case let .compositionType(composition):
-                return "(\(composition.elements.map { text($0.type) }.sorted().joined(separator: "&")))"
-            case let .metatypeType(metatype):
-                return "\(text(metatype.baseType)).\(metatype.metatypeSpecifier.text)"
-            case let .packExpansionType(expansion):
-                return "repeat \(text(expansion.repetitionPattern))"
-            case let .packElementType(element):
-                return "each \(text(element.pack))"
-            default:
-                return tokens(type)
-        }
-    }
-
-    private func named(_ name: String, _ clause: GenericArgumentClauseSyntax?) -> String {
-        let arguments = clause?.arguments.map { argument in
-            argument.argument.as(TypeSyntax.self).map(text) ?? tokens(argument.argument)
-        } ?? []
-        switch (name, arguments.count) {
-            case ("Void", 0): return "()"
-            case ("Optional", 1): return "\(arguments[0])?"
-            case ("Array", 1): return "[\(arguments[0])]"
-            case ("Dictionary", 2): return "[\(arguments[0]):\(arguments[1])]"
-            case (_, 0): return name
-            default: return "\(name)<\(arguments.joined(separator: ","))>"
-        }
-    }
-
-    private func elements(_ elements: TupleTypeElementListSyntax, labeled: Bool) -> String {
-        elements.map { element in
-            let label = labeled ? element.firstName.map { "\(plainName($0.text)):" } ?? "" : ""
-            return "\(label)\(text(element.type))\(element.ellipsis?.text ?? "")"
-        }.joined(separator: ",")
-    }
-
-    private func tokens(_ node: some SyntaxProtocol?) -> String {
-        node?.tokens(viewMode: .sourceAccurate).map(\.text).joined(separator: " ") ?? ""
-    }
-
-    /// The conformances that `constraint` requires of `subject`.
-    fileprivate func conformances(of subject: String, to constraint: TypeSyntax) -> [String] {
-        let constraints = constraint.as(CompositionTypeSyntax.self)?.elements.map(\.type) ?? [constraint]
-        return constraints.map { "\(subject):\(text($0))" }
-    }
-
-    fileprivate func requirement(_ requirement: GenericRequirementSyntax.Requirement) -> [String] {
-        switch requirement {
-            case let .conformanceRequirement(conformance):
-                return conformances(of: text(conformance.leftType), to: conformance.rightType)
-            case let .sameTypeRequirement(sameType):
-                let left = sameType.leftType.as(TypeSyntax.self).map(text) ?? tokens(sameType.leftType)
-                let right = sameType.rightType.as(TypeSyntax.self).map(text) ?? tokens(sameType.rightType)
-                return [[left, right].sorted().joined(separator: "==")]
-            case let .layoutRequirement(layout):
-                return [tokens(layout)]
-        }
-    }
+/// A requirement as one protocol declares it, with what its names mean there.
+struct ScopedRequirement {
+    var member: MemberBlockItemSyntax
+    let types: CanonicalTypes
 }
 
 /// Identifies the requirement a declaration states. Effects and failability are
@@ -122,32 +21,29 @@ func memberKey(_ declaration: DeclSyntax, types: CanonicalTypes) -> String {
         return "property:\(staticPrefix(value.modifiers))\(plainName(name))"
     }
     if let value = declaration.as(FunctionDeclSyntax.self) {
-        let signature = signatureKey(
+        let signature = types.signatureKey(
             generics: value.genericParameterClause,
             parameters: value.signature.parameterClause.parameters,
             result: value.signature.returnClause?.type,
-            requirements: value.genericWhereClause,
-            types: types
+            requirements: value.genericWhereClause
         ) { $0.firstName }
         return "function:\(staticPrefix(value.modifiers))\(plainName(value.name.text))\(signature)"
     }
     if let value = declaration.as(SubscriptDeclSyntax.self) {
-        let signature = signatureKey(
+        let signature = types.signatureKey(
             generics: value.genericParameterClause,
             parameters: value.parameterClause.parameters,
             result: value.returnClause.type,
-            requirements: value.genericWhereClause,
-            types: types
+            requirements: value.genericWhereClause
         ) { $0.secondName == nil ? .wildcardToken() : $0.firstName }
         return "subscript:\(staticPrefix(value.modifiers))\(signature)"
     }
     if let value = declaration.as(InitializerDeclSyntax.self) {
-        let signature = signatureKey(
+        let signature = types.signatureKey(
             generics: value.genericParameterClause,
             parameters: value.signature.parameterClause.parameters,
             result: nil,
-            requirements: value.genericWhereClause,
-            types: types
+            requirements: value.genericWhereClause
         ) { $0.firstName }
         return "initializer:\(signature)"
     }
@@ -156,44 +52,6 @@ func memberKey(_ declaration: DeclSyntax, types: CanonicalTypes) -> String {
 
 private func staticPrefix(_ modifiers: DeclModifierListSyntax) -> String {
     modifiers.contains { ["static", "class"].contains($0.name.text) } ? "static:" : ""
-}
-
-/// Generic parameters are named by position, and an opaque parameter is the
-/// generic parameter it stands for.
-private func signatureKey(
-    generics: GenericParameterClauseSyntax?,
-    parameters: FunctionParameterListSyntax,
-    result: TypeSyntax?,
-    requirements: GenericWhereClauseSyntax?,
-    types: CanonicalTypes,
-    label: (FunctionParameterSyntax) -> TokenSyntax
-) -> String {
-    var types = types
-    let genericParameters = Array(generics?.parameters ?? [])
-    for (position, parameter) in genericParameters.enumerated() {
-        types.genericNames[plainName(parameter.name.text)] = "$\(position)"
-    }
-    var specifiers = genericParameters.map { $0.specifier?.text ?? "" }
-    var constraints = Set<String>()
-    for (position, parameter) in genericParameters.enumerated() {
-        if let inherited = parameter.inheritedType {
-            constraints.formUnion(types.conformances(of: "$\(position)", to: inherited))
-        }
-    }
-    for requirement in requirements?.requirements ?? [] {
-        constraints.formUnion(types.requirement(requirement.requirement))
-    }
-    let parameterKeys = parameters.map { parameter in
-        var type = types.text(parameter.type)
-        if let opaque = parameter.type.as(SomeOrAnyTypeSyntax.self), opaque.someOrAnySpecifier.tokenKind == .keyword(.some) {
-            type = "$\(specifiers.count)"
-            specifiers.append("")
-            constraints.formUnion(types.conformances(of: type, to: opaque.constraint))
-        }
-        return "\(plainName(label(parameter).text)):\(type)\(parameter.ellipsis?.text ?? "")"
-    }
-    return "<\(specifiers.joined(separator: ","))>(\(parameterKeys.joined(separator: ",")))"
-        + "->\(result.map(types.text) ?? "()") where \(constraints.sorted().joined(separator: ","))"
 }
 
 /// Whether a protocol may declare this requirement next to a synchronous one
@@ -205,36 +63,31 @@ func isAsyncFunction(_ declaration: DeclSyntax) -> Bool {
 /// Combines the declarations that several protocols make of one requirement, so
 /// that its witness satisfies all of them: the constraints, setters, and
 /// `@MockNoncopyable` marker of any, and only the effects that all of them have.
-func mergeRequirements(
-    _ inherited: MemberBlockItemSyntax,
-    _ redeclared: MemberBlockItemSyntax
-) -> MemberBlockItemSyntax {
+func mergeRequirements(_ inherited: ScopedRequirement, _ redeclared: ScopedRequirement) -> ScopedRequirement {
+    let previous = inherited.member.decl
+    let current = redeclared.member.decl
+    let error = weakestError(inherited, redeclared)
     var result = redeclared
-    if let previous = inherited.decl.as(AssociatedTypeDeclSyntax.self),
-       let current = redeclared.decl.as(AssociatedTypeDeclSyntax.self) {
-        result.decl = DeclSyntax(mergeAssociatedTypes(previous, current))
-    } else if let previous = inherited.decl.as(VariableDeclSyntax.self),
-              var current = redeclared.decl.as(VariableDeclSyntax.self),
-              let previousBinding = previous.bindings.first,
-              var currentBinding = current.bindings.first {
-        currentBinding.accessorBlock = mergeAccessors(previousBinding.accessorBlock, currentBinding.accessorBlock)
-        current.bindings = PatternBindingListSyntax([currentBinding])
-        result.decl = DeclSyntax(keepingNoncopyableMarker(of: previous, on: current))
-    } else if let previous = inherited.decl.as(SubscriptDeclSyntax.self),
-              var current = redeclared.decl.as(SubscriptDeclSyntax.self) {
-        current.accessorBlock = mergeAccessors(previous.accessorBlock, current.accessorBlock)
-        result.decl = DeclSyntax(keepingNoncopyableMarker(of: previous, on: current))
-    } else if let previous = inherited.decl.as(FunctionDeclSyntax.self),
-              var current = redeclared.decl.as(FunctionDeclSyntax.self) {
-        current.signature.effectSpecifiers = weakestEffects(previous.signature.effectSpecifiers, current.signature.effectSpecifiers)
-        result.decl = DeclSyntax(keepingNoncopyableMarker(of: previous, on: current))
-    } else if let previous = inherited.decl.as(InitializerDeclSyntax.self),
-              var current = redeclared.decl.as(InitializerDeclSyntax.self) {
-        if previous.optionalMark == nil {
-            current.optionalMark = nil
-        }
-        current.signature.effectSpecifiers = weakestEffects(previous.signature.effectSpecifiers, current.signature.effectSpecifiers)
-        result.decl = DeclSyntax(keepingNoncopyableMarker(of: previous, on: current))
+    if let previous = previous.as(AssociatedTypeDeclSyntax.self), let current = current.as(AssociatedTypeDeclSyntax.self) {
+        result.member.decl = DeclSyntax(mergeAssociatedTypes(previous, current))
+    } else if let previous = previous.as(VariableDeclSyntax.self), let current = current.as(VariableDeclSyntax.self),
+              var merged = result.member.decl.as(VariableDeclSyntax.self), var binding = merged.bindings.first {
+        binding.accessorBlock = mergeAccessors(previous.bindings.first?.accessorBlock, current.bindings.first?.accessorBlock, error)
+        merged.bindings = PatternBindingListSyntax([binding])
+        result.member.decl = DeclSyntax(withMergedAttributes(previous, current, on: merged))
+    } else if let previous = previous.as(SubscriptDeclSyntax.self), let current = current.as(SubscriptDeclSyntax.self),
+              var merged = result.member.decl.as(SubscriptDeclSyntax.self) {
+        merged.accessorBlock = mergeAccessors(previous.accessorBlock, current.accessorBlock, error)
+        result.member.decl = DeclSyntax(withMergedAttributes(previous, current, on: merged))
+    } else if let previous = previous.as(FunctionDeclSyntax.self), let current = current.as(FunctionDeclSyntax.self),
+              var merged = result.member.decl.as(FunctionDeclSyntax.self) {
+        merged.signature.effectSpecifiers = weakestEffects(previous.signature.effectSpecifiers, current.signature.effectSpecifiers, error)
+        result.member.decl = DeclSyntax(withMergedAttributes(previous, current, on: merged))
+    } else if let previous = previous.as(InitializerDeclSyntax.self), let current = current.as(InitializerDeclSyntax.self),
+              var merged = result.member.decl.as(InitializerDeclSyntax.self) {
+        merged.optionalMark = previous.optionalMark == nil ? nil : current.optionalMark
+        merged.signature.effectSpecifiers = weakestEffects(previous.signature.effectSpecifiers, current.signature.effectSpecifiers, error)
+        result.member.decl = DeclSyntax(withMergedAttributes(previous, current, on: merged))
     }
     return result
 }
@@ -272,22 +125,24 @@ private func mergeAssociatedTypes(
     return current
 }
 
-private func keepingNoncopyableMarker<Declaration: WithAttributesSyntax>(
-    of previous: Declaration,
-    on current: Declaration
+/// Gives a merged declaration the attributes of the redeclaration, and the
+/// `@MockNoncopyable` marker of either.
+private func withMergedAttributes<Declaration: WithAttributesSyntax>(
+    _ previous: Declaration,
+    _ current: Declaration,
+    on merged: Declaration
 ) -> Declaration {
-    guard hasAttribute(named: "MockNoncopyable", in: previous.attributes),
-          !hasAttribute(named: "MockNoncopyable", in: current.attributes) else {
-        return current
+    var merged = merged
+    merged.attributes = current.attributes
+    if hasAttribute(named: "MockNoncopyable", in: previous.attributes), !hasAttribute(named: "MockNoncopyable", in: current.attributes) {
+        let marker = AttributeSyntax(attributeName: IdentifierTypeSyntax(name: .identifier("MockNoncopyable")), trailingTrivia: .space)
+        merged.attributes.insert(.attribute(marker), at: merged.attributes.startIndex)
     }
-    let marker = AttributeSyntax(attributeName: IdentifierTypeSyntax(name: .identifier("MockNoncopyable")), trailingTrivia: .space)
-    var current = current
-    current.attributes.insert(.attribute(marker), at: current.attributes.startIndex)
-    return current
+    return merged
 }
 
 /// A settable declaration has no getter effects, so its accessors satisfy both.
-private func mergeAccessors(_ previous: AccessorBlockSyntax?, _ current: AccessorBlockSyntax?) -> AccessorBlockSyntax? {
+private func mergeAccessors(_ previous: AccessorBlockSyntax?, _ current: AccessorBlockSyntax?, _ error: WeakestError) -> AccessorBlockSyntax? {
     guard let previous, var merged = current, !hasSetter(merged) else {
         return current
     }
@@ -298,41 +153,66 @@ private func mergeAccessors(_ previous: AccessorBlockSyntax?, _ current: Accesso
           case var .accessors(accessors) = merged.accessors, let index = accessors.indices.first else {
         return merged
     }
-    accessors[index].effectSpecifiers = weakestEffects(previousGetter.effectSpecifiers, accessors[index].effectSpecifiers)
+    accessors[index].effectSpecifiers = weakestEffects(previousGetter.effectSpecifiers, accessors[index].effectSpecifiers, error)
     merged.accessors = .accessors(accessors)
     return merged
 }
 
-private func weakestEffects<Effects: EffectSpecifiersSyntax>(_ previous: Effects?, _ current: Effects?) -> Effects? {
+private func weakestEffects<Effects: EffectSpecifiersSyntax>(_ previous: Effects?, _ current: Effects?, _ error: WeakestError) -> Effects? {
     guard let previous, var merged = current else {
         return nil
     }
     if previous.asyncSpecifier == nil {
         merged.asyncSpecifier = nil
     }
-    merged.throwsClause = weakestThrows(previous.throwsClause, merged.throwsClause)
+    switch error {
+        case .inherited:
+            merged.throwsClause = previous.throwsClause?.with(\.trailingTrivia, merged.throwsClause?.trailingTrivia ?? .space)
+        case .redeclared:
+            break
+        case .none:
+            merged.throwsClause = nil
+    }
     return merged.asyncSpecifier == nil && merged.throwsClause == nil ? nil : merged
 }
 
-/// The clause under which a witness may throw only what both clauses allow.
-private func weakestThrows(_ previous: ThrowsClauseSyntax?, _ current: ThrowsClauseSyntax?) -> ThrowsClauseSyntax? {
-    guard var previous, let current else {
-        return nil
+/// The declaration whose `throws` clause allows only what both clauses allow.
+private enum WeakestError {
+    case inherited
+    case redeclared
+    case none
+}
+
+private func weakestError(_ inherited: ScopedRequirement, _ redeclared: ScopedRequirement) -> WeakestError {
+    guard let previous = throwsClause(of: inherited.member.decl), let current = throwsClause(of: redeclared.member.decl) else {
+        return .none
     }
     func isRethrows(_ clause: ThrowsClauseSyntax) -> Bool {
         clause.throwsSpecifier.tokenKind == .keyword(.rethrows)
     }
-    func allowsAnyError(_ clause: ThrowsClauseSyntax) -> Bool {
-        !isRethrows(clause) && clause.type.map { CanonicalTypes().text($0) == "Error" } ?? true
+    let previousError = CanonicalTypes().error(previous)
+    let currentError = CanonicalTypes().error(current)
+    if !isRethrows(previous), previousError == .anyError {
+        return .redeclared
     }
-    if allowsAnyError(previous) {
-        return current
+    if !isRethrows(current), currentError == .anyError {
+        return .inherited
     }
-    if allowsAnyError(current) {
-        previous.trailingTrivia = current.trailingTrivia
-        return previous
+    return isRethrows(previous) == isRethrows(current) && previousError == currentError ? .redeclared : .none
+}
+
+/// The `throws` clause of a function, an initializer, or a getter.
+private func throwsClause(of declaration: DeclSyntax) -> ThrowsClauseSyntax? {
+    if let function = declaration.as(FunctionDeclSyntax.self) {
+        return function.signature.effectSpecifiers?.throwsClause
     }
-    let isSameError = isRethrows(previous) == isRethrows(current)
-        && previous.type.map(CanonicalTypes().text) == current.type.map(CanonicalTypes().text)
-    return isSameError ? current : nil
+    if let initializer = declaration.as(InitializerDeclSyntax.self) {
+        return initializer.signature.effectSpecifiers?.throwsClause
+    }
+    let accessorBlock = declaration.as(VariableDeclSyntax.self)?.bindings.first?.accessorBlock
+        ?? declaration.as(SubscriptDeclSyntax.self)?.accessorBlock
+    guard case let .accessors(accessors) = accessorBlock?.accessors else {
+        return nil
+    }
+    return accessors.first?.effectSpecifiers?.throwsClause
 }

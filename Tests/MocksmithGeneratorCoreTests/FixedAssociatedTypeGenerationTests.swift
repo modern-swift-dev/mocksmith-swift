@@ -74,4 +74,47 @@ struct FixedAssociatedTypeGenerationTests {
         """
         #expect(try fixture.generate().contains("typealias ID = Int"))
     }
+
+    @Test func `an alias keeps the meaning it has where it was declared`() throws {
+        let fixture = GeneratorFixture([
+            "App/Child.swift": """
+            import Core
+            struct User {}
+            typealias Users = [User]
+            protocol Local {
+                associatedtype Entity
+                var entity: Entity { get }
+                func save(_ users: Users)
+                func save(_ users: [Core.User])
+            }
+            @Mockable protocol Child: Parent, Local { var entity: Int { get } }
+            """,
+            "Core/Parent.swift": """
+            public struct User {}
+            public struct Entity {}
+            public typealias Users = [User]
+            public typealias Entities = [Entity]
+            public protocol Parent { func save(_ users: Users); func save(_ entities: Entities) }
+            """
+        ])
+
+        let generated = try fixture.generate()
+        #expect(generated.contains("typealias Entity = Int\n"))
+        #expect(generated.contains("    func save(_ users: Users) {"))
+        #expect(generated.contains("    func save(_ users: [Core.User]) {"))
+        #expect(generated.contains("    func save(_ entities: Entities) {"))
+        #expect(!generated.contains("Core.Users"))
+    }
+
+    @Test(arguments: ["Measure", "[Measure]"])
+    func `a property whose alias cannot be read is left to the compiler`(type: String) throws {
+        let fixture = GeneratorFixture(["App/Child.swift": """
+        import Binary
+        struct Pair<First, Second> {}
+        protocol Parent { associatedtype ID; var pair: Pair<ID, Double> { get } }
+        @Mockable protocol Child: Parent { var pair: Pair<ID, \(type)> { get } }
+        """])
+
+        #expect(try fixture.generate().contains("    var pair: Pair<IDType, \(type)>"))
+    }
 }

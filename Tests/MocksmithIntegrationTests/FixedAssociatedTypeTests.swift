@@ -225,6 +225,101 @@ protocol NarrowedParent {
     Verify(mock, 1).save(.value("entity"), id: .value("id"))
 }
 
+struct FixedPage<Entity, Failure: Error> {
+    let entity: Entity
+}
+
+protocol NestedNarrowedParent {
+    associatedtype Key: Hashable
+    associatedtype Entity
+    associatedtype Failure: Error
+    func table() -> [Key: [Entity]]
+    func page() -> FixedPage<Entity, Failure>
+}
+
+@Mockable protocol NestedNarrowedChild: NestedNarrowedParent {
+    func table() -> [String: [Int]]
+    func page() -> FixedPage<Int, Never>
+}
+
+@Test private func `a redeclaration narrows associated types inside other types`() {
+    let mock = NestedNarrowedChildMock()
+    Given(mock).table().willReturn(["one": [1]])
+    Given(mock).page().willReturn(FixedPage(entity: 2))
+    #expect(mock.table() == ["one": [1]])
+    #expect(mock.page().entity == 2)
+}
+
+typealias FixedList<Element> = [Element]
+
+protocol AliasedParent {
+    associatedtype Entity
+    typealias Items = [Entity]
+    typealias Page = FixedPage<Entity, Never>
+    var items: [Entity] { get }
+    var list: [Entity] { get }
+    var page: FixedPage<Entity, Never> { get }
+    var load: @Sendable (Entity) throws -> Void { get }
+}
+
+@Mockable protocol AliasedChild: AliasedParent {
+    var items: Items { get set }
+    var list: FixedList<Entity> { get }
+    var page: Page { get }
+    // swiftformat:disable:next redundantTypedThrows
+    var load: @Sendable (Entity) throws(any Error) -> Void { get }
+}
+
+@Test private func `a property restated through an alias does not narrow the associated type`() {
+    let mock = AliasedChildMock<Int>()
+    Given(mock).items.willReturn([1])
+    Given(mock).items(set: .any)
+    Given(mock).list.willReturn([2])
+    Given(mock).page.willReturn(FixedPage(entity: 3))
+    mock.items = mock.items
+    Verify(mock, 1).items(set: .value([1]))
+    #expect(mock.list == [2])
+    #expect(mock.page.entity == 3)
+}
+
+protocol OverloadedConverter {
+    associatedtype Input
+    associatedtype Output
+    func value() -> Input
+    func values() -> Input
+}
+
+@Mockable protocol OverloadedBidirectional: OverloadedConverter {
+    func value() -> Output
+    func values() -> [Output]
+}
+
+@Mockable protocol OverloadedConcrete: OverloadedConverter {
+    func value() -> String
+    func value() -> Int
+    func values<Value>(_ value: Value) -> Value
+}
+
+@Test private func `results that do not decide an associated type are overloads`() {
+    let bidirectional = OverloadedBidirectionalMock<Int, String>()
+    Given(bidirectional).value(returning: Int.self).willReturn(1)
+    Given(bidirectional).value(returning: String.self).willReturn("one")
+    Given(bidirectional).values(returning: Int.self).willReturn(2)
+    Given(bidirectional).values(returning: [String].self).willReturn(["two"])
+    #expect(bidirectional.value() as Int == 1)
+    #expect(bidirectional.value() as String == "one")
+    #expect(bidirectional.values() as Int == 2)
+    #expect(bidirectional.values() as [String] == ["two"])
+
+    let concrete = OverloadedConcreteMock<Bool, Bool>()
+    Given(concrete).value(returning: Bool.self).willReturn(true)
+    Given(concrete).value(returning: String.self).willReturn("one")
+    Given(concrete).value(returning: Int.self).willReturn(1)
+    #expect(concrete.value() as Bool)
+    #expect(concrete.value() as String == "one")
+    #expect(concrete.value() as Int == 1)
+}
+
 // MARK: - Names that need backticks
 
 protocol `Escaped Repository` {

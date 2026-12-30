@@ -14,7 +14,7 @@ struct TypeNames {
     private(set) var qualified = Set<Qualified>()
 
     init(in declaration: ProtocolDeclSyntax) {
-        let collector = TypeNameCollector(viewMode: .sourceAccurate)
+        let collector = TypeNameCollector(genericNames: [])
         collector.walk(declaration.attributes)
         if let requirements = declaration.genericWhereClause {
             collector.walk(requirements)
@@ -22,6 +22,13 @@ struct TypeNames {
         collector.walk(declaration.memberBlock)
         unqualified = collector.names.unqualified
         qualified = collector.names.qualified
+    }
+
+    /// The names that the type an alias stands for mentions.
+    init(in alias: TypeAliasDeclSyntax) {
+        let collector = TypeNameCollector(genericNames: genericParameterNames(alias))
+        collector.walk(alias.initializer.value)
+        self = collector.names
     }
 
     fileprivate init() {}
@@ -38,9 +45,7 @@ struct TypeNames {
 /// The generic parameters that a requirement declares.
 private func genericParameterNames(_ declaration: some SyntaxProtocol) -> Set<String> {
     let parameters = declaration.asProtocol(WithGenericParametersSyntax.self)?.genericParameterClause?.parameters
-        ?? declaration.as(SubscriptDeclSyntax.self)?.genericParameterClause?.parameters
-        ?? []
-    return Set(parameters.map { plainName($0.name.text) })
+    return Set((parameters ?? []).map { plainName($0.name.text) })
 }
 
 /// Whether an identifier names an attribute of the compiler, such as `@escaping`.
@@ -51,7 +56,12 @@ private func isCompilerAttribute(_ node: IdentifierTypeSyntax) -> Bool {
 
 private final class TypeNameCollector: SyntaxVisitor {
     var names = TypeNames()
-    private var genericNames = Set<String>()
+    private var genericNames: Set<String>
+
+    init(genericNames: Set<String>) {
+        self.genericNames = genericNames
+        super.init(viewMode: .sourceAccurate)
+    }
 
     override func visit(_ node: MemberBlockItemSyntax) -> SyntaxVisitorContinueKind {
         genericNames = genericParameterNames(node.decl)

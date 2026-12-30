@@ -174,7 +174,16 @@ struct InheritanceClosure {
 /// A type that a protocol declares for its requirements.
 enum MemberType {
     case associatedType(DeclarationID)
-    case alias
+    /// An alias that a protocol declares, in the file `unit`.
+    case alias(TypeAliasDeclSyntax, unit: Int, owner: ProtocolRecord)
+}
+
+private func associatedTypeNames(in members: [String: MemberType]) -> Set<String> {
+    var names = Set<String>()
+    for case let (name, .associatedType) in members {
+        names.insert(name)
+    }
+    return names
 }
 
 /// How names are looked up in a generated file, which has the imports of every
@@ -228,6 +237,8 @@ final class Scanner {
     private var resolving = Set<ResolvedDeclaration>()
     private var memberKeys: [SyntaxIdentifier: String] = [:]
     private var canonicalTypes: [SyntaxIdentifier: CanonicalTypes] = [:]
+    private var aliasDefinitions: [SyntaxIdentifier: AliasDefinition] = [:]
+    private var resolvingAliases = Set<SyntaxIdentifier>()
     /// Keeps rewritten declarations alive, because syntax identifiers are only
     /// unique among existing nodes.
     private var qualifiedDeclarations: [ProtocolDeclSyntax] = []
@@ -534,7 +545,11 @@ final class Scanner {
                 if let associatedType = member.decl.as(AssociatedTypeDeclSyntax.self) {
                     types[plainName(associatedType.name.text)] = .associatedType(record.id)
                 } else if let alias = member.decl.as(TypeAliasDeclSyntax.self) {
-                    types[plainName(alias.name.text)] = types[plainName(alias.name.text)] ?? .alias
+                    let name = plainName(alias.name.text)
+                    if case .associatedType = types[name] {
+                        continue
+                    }
+                    types[name] = .alias(alias, unit: record.unit, owner: record)
                 }
             }
         }
@@ -640,28 +655,64 @@ final class Scanner {
         if let types = canonicalTypes[declaration.id] {
             return types
         }
-        let names = TypeNames(in: declaration)
-        let memberTypes = try memberTypes(of: record)
+        let types = try canonicalTypes(for: TypeNames(in: declaration), from: record.unit, members: memberTypes(of: record))
+        canonicalTypes[declaration.id] = types
+        return types
+    }
+
+    private func canonicalTypes(for names: TypeNames, from unit: Int, members: [String: MemberType]) throws -> CanonicalTypes {
         var types = CanonicalTypes()
-        for name in names.unqualified where memberTypes[name] == nil {
-            let declared = try lookUp(name, from: record.unit)
-            types.declarations[name] = declared.count == 1 ? declared.first?.id.description : nil
+        func resolve(_ path: String, _ declared: [DeclaredType], unresolved: String?) throws {
+            guard declared.count == 1, let declaration = declared.first else {
+                types.declarations[path] = declared.isEmpty ? unresolved : nil
+                return
+            }
+            types.declarations[path] = declaration.id.description
+            if declaration.kind == .alias, let alias = aliases[declaration.id]?.first(where: { $0.unit == declaration.unit }) {
+                types.aliases[path] = try definition(of: alias.declaration, unit: alias.unit, owner: nil)
+            }
         }
-        let importedModules = Set(units[record.unit].importedModules.map(\.module))
+        let ownNames = names.qualified.filter { $0.base == "Self" }.map(\.name)
+        for name in names.unqualified.union(ownNames) {
+            switch members[name] {
+                case .associatedType: continue
+                case let .alias(alias, unit, owner): types.aliases[name] = try definition(of: alias, unit: unit, owner: owner)
+                case nil: try resolve(name, lookUp(name, from: unit), unresolved: nil)
+            }
+        }
+        let importedModules = Set(units[unit].importedModules.map(\.module))
         for qualified in names.qualified {
             let isReadable = availableSourceModules.contains(qualified.base)
-            guard isReadable || importedModules.contains(qualified.base), memberTypes[qualified.base] == nil,
-                  try lookUp(qualified.base, from: record.unit).isEmpty else {
+            guard isReadable || importedModules.contains(qualified.base), members[qualified.base] == nil,
+                  try lookUp(qualified.base, from: unit).isEmpty else {
                 continue
             }
             var visited = Set<String>()
             let declared = try lookUp(qualified.name, in: qualified.base, from: .module, visited: &visited)
             // An unqualified name that no readable source declares is left as it is.
-            types.declarations["\(qualified.base).\(qualified.name)"] = declared.count == 1 ? declared.first?.id.description
-                : isReadable ? nil : qualified.name
+            try resolve("\(qualified.base).\(qualified.name)", declared, unresolved: isReadable ? nil : qualified.name)
         }
-        canonicalTypes[declaration.id] = types
         return types
+    }
+
+    /// Returns nil for an alias that depends on itself, which the compiler reports.
+    private func definition(of alias: TypeAliasDeclSyntax, unit: Int, owner: ProtocolRecord?) throws -> AliasDefinition? {
+        if let definition = aliasDefinitions[alias.id] {
+            return definition
+        }
+        guard resolvingAliases.insert(alias.id).inserted else {
+            return nil
+        }
+        defer { resolvingAliases.remove(alias.id) }
+        let members = try owner.map(memberTypes) ?? [:]
+        let definition = try AliasDefinition(
+            parameters: alias.genericParameterClause?.parameters.map { plainName($0.name.text) } ?? [],
+            value: alias.initializer.value,
+            types: canonicalTypes(for: TypeNames(in: alias), from: unit, members: members),
+            associatedTypes: associatedTypeNames(in: members)
+        )
+        aliasDefinitions[alias.id] = definition
+        return definition
     }
 
     /// Reports what would otherwise be blamed on the protocol that inherits `record`.
@@ -709,16 +760,12 @@ final class Scanner {
                 ancestors: Set(inheritanceClosure(of: record).protocols.map(\.id))
             )
         }
-        var associatedTypes = Set<String>()
-        for case let (name, .associatedType) in try memberTypes(of: root) where records.count > 1 {
-            associatedTypes.insert(name)
-        }
-        var bindings = AssociatedTypeBindings(names: associatedTypes)
+        var bindings = try AssociatedTypeBindings(names: records.count > 1 ? associatedTypeNames(in: memberTypes(of: root)) : [])
         if let conflict = bindings.bind(protocols) {
             throw sourceError(
                 at: root,
                 "cannot mock '\(root.id.name)': property '\(conflict.inherited.name)' is declared as "
-                    + "'\(conflict.inherited.type.type.trimmedDescription)' and as '\(conflict.redeclared.type.type.trimmedDescription)'; "
+                    + "'\(conflict.inherited.text)' and as '\(conflict.redeclared.text)'; "
                     + "fix the associated type with a requirement such as 'where \(escapedIdentifier(conflict.associatedType)) == …'"
             )
         }
@@ -730,7 +777,7 @@ final class Scanner {
         let (protocols, bindings) = try contributions(to: root, in: scope)
 
         var memberOrder: [String] = []
-        var membersByKey: [String: MemberBlockItemSyntax] = [:]
+        var membersByKey: [String: ScopedRequirement] = [:]
         var attributes: [AttributeSyntax] = []
         var seenAttributes = Set<String>()
         var whereRequirements: [String] = []
@@ -764,12 +811,13 @@ final class Scanner {
                 if requiresNonisolatedWitness(member.decl, inIsolatedProtocol: isIsolated) {
                     nonisolatedKeys.insert(key)
                 }
+                let requirement = ScopedRequirement(member: member, types: boundTypes ?? contributing.types)
                 if let inherited = membersByKey[key] {
                     mergedKeys.insert(key)
-                    membersByKey[key] = mergeRequirements(inherited, member)
+                    membersByKey[key] = mergeRequirements(inherited, requirement)
                 } else {
                     memberOrder.append(key)
-                    membersByKey[key] = member
+                    membersByKey[key] = requirement
                 }
             }
             for element in declaration.attributes {
@@ -794,7 +842,7 @@ final class Scanner {
 
         let isActor = closure.markers.contains("Actor")
         let members = memberOrder.compactMap { key -> String? in
-            guard let member = membersByKey[key] else {
+            guard let member = membersByKey[key]?.member else {
                 return nil
             }
             // A witness takes the isolation of the mock or of the declaration it

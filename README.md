@@ -473,7 +473,7 @@ protocol Child: Parent {
 }
 ```
 
-`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. `protocol Child where Self: Parent` works like `protocol Child: Parent`. A requirement stated by several of these protocols gets one member, which is synchronous, nonthrowing, or nonfailable if any declaration is. A child can fix an inherited associated type with a requirement such as `where Entity == User`, a type alias, or by redeclaring a requirement with the concrete type; the mock then has no generic parameter for it. Composition aliases work through an annotated protocol:
+`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. `protocol Child where Self: Parent` works like `protocol Child: Parent`. A requirement stated by several of these protocols gets one member, which is synchronous, nonthrowing, or nonfailable if any declaration is. A child can fix an inherited associated type with a requirement such as `where Entity == User`, a type alias, or by redeclaring a requirement with a concrete type; the mock then has no generic parameter for it. Methods with different results stay overloads if they could restate the inherited one in several ways. If such a method's result can't meet the constraints of the associated type, use a `where` clause to say what the type is. Composition aliases work through an annotated protocol:
 
 ```swift
 typealias Combined = ParentA & ParentB
@@ -493,7 +493,7 @@ protocol LocalService: ExternalServices.Service {}
 
 A parent file's `#if` around an `import` is evaluated with the child target's compilation flags. If only the parent's target defines the flag, the mock can't see the module, so import it in the child's file.
 
-Inherited mocks must be unconditional, top-level `internal`, `package`, or `public` protocols, and their requirement types must be visible from generated source. Parent protocols from another package must be `public`. Types keep the meaning they have where the requirement is declared: when another type of the same name is visible in the generated source, the mock names the type with its module. If the plugin can't tell which module declares it, because that module has no readable source, it reports an error; write the module name in the requirement then. Use `@Mockable(.macro)` for `private`, `fileprivate`, nested, or conditional direct protocols.
+Inherited mocks must be unconditional, top-level `internal`, `package`, or `public` protocols, and their requirement types must be visible from generated source. Parent protocols from another package must be `public`. Types keep the meaning they have where the requirement is declared: when another type of the same name is visible in the generated source, the mock names the type with its module. If the plugin can't tell which module declares it, because that module has no readable source, it reports an error; write the module name in the requirement then. The plugin also sees through type aliases when it compares requirements, except for aliases that are nested in a type or come from a module without readable source; spell those the same way in every declaration. Use `@Mockable(.macro)` for `private`, `fileprivate`, nested, or conditional direct protocols.
 
 ## Objective-C protocols
 
