@@ -49,9 +49,10 @@ struct AssociatedTypeResolution {
     }
 }
 
-/// The mock's generic parameter that stands for an associated type.
+/// The mock's generic parameter that stands for an associated type. The prefix keeps it
+/// from hiding a type or another generic parameter.
 private func genericParameterName(_ associatedType: String) -> String {
-    escapedIdentifier(associatedType + "Type")
+    escapedIdentifier("_Mock_" + associatedType)
 }
 
 /// The second declaration of an associated type, which Swift rejects.

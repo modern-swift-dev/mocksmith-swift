@@ -522,4 +522,15 @@ let service: any Service = mock
 service.perform()
 ```
 
+Your types can have the names of Mocksmith's and Swift's own types, such as `Count`, `Result`, or `Error`; only a type of your own named `Void` or `Never` is taken for Swift's when a requirement uses it. A mock declares types named `Given`, `Verify`, `Calls`, `MockState`, `OrderExpect`, and `Perform`, and with static members also `StaticGiven`, `StaticVerify`, and so on. Associated types can't have these names, and a requirement that uses another type with such a name is diagnosed. Write that type with its module or enclosing type, or use a type alias:
+
+```swift
+@Mockable
+protocol PhoneService {
+    func history() -> [PhoneApp.Calls]
+}
+```
+
+The mock's generic parameter for an associated type `Item` is named `_Mock_Item`; don't use the prefix `_Mock_` in names of your own.
+
 Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph or, in an Xcode project, declared in [the project's own targets](#xcode-projects). Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported, and so are superclass constraints and other generic requirements on `Self`, such as `Element == Self`. A constrained parent such as `protocol Child: P<Int>` is unsupported too; write `protocol Child: P where Item == Int` instead. Members on the noncopyable channel have three more limits: generic or `some` members with several arguments, and members that combine a `borrowing` parameter with other parameters, need a single named wrapper parameter (or no `borrowing`, if that parameter is copyable), and parameter packs aren't supported. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.

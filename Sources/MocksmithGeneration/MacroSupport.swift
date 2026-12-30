@@ -78,6 +78,45 @@ private final class SelfReferenceFinder: SyntaxVisitor {
     }
 }
 
+/// The first of `names` that a node mentions as a type of the mock's scope: on its own
+/// or as a member of `Self`, without a module.
+func unqualifiedType(named names: Set<String>, in node: some SyntaxProtocol) -> String? {
+    let finder = UnqualifiedTypeFinder(names: names)
+    finder.walk(node)
+    return finder.found
+}
+
+private final class UnqualifiedTypeFinder: SyntaxVisitor {
+    private let names: Set<String>
+    private(set) var found: String?
+
+    init(names: Set<String>) {
+        self.names = names
+        super.init(viewMode: .sourceAccurate)
+    }
+
+    override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
+        if node.moduleSelector == nil {
+            check(node.name)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: MemberTypeSyntax) -> SyntaxVisitorContinueKind {
+        if node.baseType.as(IdentifierTypeSyntax.self)?.name.tokenKind == .keyword(.Self) {
+            check(node.name)
+        }
+        return .visitChildren
+    }
+
+    private func check(_ token: TokenSyntax) {
+        let name = plainName(token.text)
+        if found == nil, names.contains(name) {
+            found = name
+        }
+    }
+}
+
 /// Detects a `set` requirement by token, so a getter effect such as
 /// `throws(OffsetError)` cannot be mistaken for a setter.
 package func hasSetter(_ block: AccessorBlockSyntax?) -> Bool {
@@ -189,12 +228,21 @@ func orderCapture(usesRegistry: Bool) -> String {
     usesRegistry ? "" : "[_mocksmithMock] "
 }
 
-/// The explicit error type of a `throws(E)` clause, or nil for untyped throws.
+/// The explicit error type of a `throws(E)` clause, or nil for untyped throws. `Error` alone
+/// may name a type of the user, so it is handled as an explicit type.
 private func typedErrorName(_ type: String?) -> String? {
     guard let type else {
         return nil
     }
-    return ["Error", "any Error", "any Swift.Error"].contains(type) ? nil : type
+    return ["any Error", "any Swift.Error"].contains(type) ? nil : type
+}
+
+/// The clause that rethrows an error of the type a witness declares. Swift warns about a cast
+/// to its own `Error`, which always succeeds, unless the value is of type `Any`.
+func typedErrorCatch(_ typedError: String) -> String {
+    typedError == "Error"
+        ? "catch where error as Any is Error { throw error as Any as! Error }"
+        : "catch let error as \(typedError) { throw error }"
 }
 
 package func stableIdentifier(_ text: String) -> String {
@@ -207,7 +255,7 @@ package func stableIdentifier(_ text: String) -> String {
 }
 
 func objectIdentifierList(_ types: [String]) -> String {
-    let values = types.map { "ObjectIdentifier(\($0).self)" }
+    let values = types.map { "Swift::ObjectIdentifier(\($0).self)" }
     return "[\(values.joined(separator: ", "))]"
 }
 
@@ -250,7 +298,12 @@ func recordedType(_ type: TypeSyntax) -> TypeSyntax {
     return TypeSyntax(OptionalTypeSyntax(wrappedType: unwrapped.wrappedType))
 }
 
-func isVoidType(_ type: TypeSyntax) -> Bool {
+/// Whether a type is spelled as Swift's `Void`, which an associated type can hide.
+func isVoidType(_ type: TypeSyntax, replacements: [String: String]) -> Bool {
+    replacements["Void"] == nil && isVoidType(type)
+}
+
+private func isVoidType(_ type: TypeSyntax) -> Bool {
     if let attributed = type.as(AttributedTypeSyntax.self) {
         return isVoidType(attributed.baseType)
     }
@@ -383,7 +436,7 @@ func canonicalizeGenerics(_ names: [String], in source: String) -> String {
 
 /// Count-only helpers take no matchers, but keep argument labels to tell overloads apart.
 func countOnlyLabels(_ parameters: [ParameterInfo]) -> [String] {
-    parameters.filter { $0.external != "_" }.map { "\($0.external) _: Void = ()" }
+    parameters.filter { $0.external != "_" }.map { "\($0.external) _: Swift::Void = ()" }
 }
 
 func rewriteType(_ syntax: some SyntaxProtocol, replacements: [String: String], mockType: String) -> String {
@@ -405,7 +458,8 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
 
     override func visit(_ node: IdentifierTypeSyntax) -> TypeSyntax {
         var node = node
-        if let replacement = replacements[plainName(node.name.text)] ?? (node.name.text == "Self" ? mockType : nil) {
+        // A name with a module selector is never an associated type.
+        if node.moduleSelector == nil, let replacement = replacements[plainName(node.name.text)] ?? (node.name.text == "Self" ? mockType : nil) {
             node.name = .identifier(replacement, leadingTrivia: node.name.leadingTrivia, trailingTrivia: node.name.trailingTrivia)
         }
         return super.visit(node)

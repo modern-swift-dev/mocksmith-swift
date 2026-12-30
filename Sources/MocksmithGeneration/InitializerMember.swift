@@ -86,17 +86,17 @@ struct InitializerMember {
 
         isTransient = isTransientRequirement(declaration)
         if isTransient {
-            argumentsType = "Void"
+            argumentsType = "Swift::Void"
         } else if parameters.count == 1, parameters[0].isPack {
             argumentsType = "(\(parameters[0].type))"
         } else {
             argumentsType = switch parameters.count {
-                case 0: "Void"
+                case 0: "Swift::Void"
                 case 1: parameters[0].type
                 default: "(" + parameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
             }
         }
-        channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Void, Void>"
+        channelType = "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Swift::Void, Swift::Void>"
 
         isGeneric = declaration.genericParameterClause != nil || !opaqueParameters.isEmpty
         availability = availabilityAttributes(declaration.attributes)
@@ -149,9 +149,9 @@ struct InitializerMember {
         guard !packGenericNames.isEmpty else {
             return ""
         }
-        var value = "var _mocksmithTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
+        var value = "var _mocksmithTypeIDs: [Swift::ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
         for name in packGenericNames {
-            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType)) }\n            "
+            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(Swift::ObjectIdentifier(_mocksmithType)) }\n            "
         }
         return value
     }
@@ -221,8 +221,8 @@ struct InitializerMember {
         if throwing.isEmpty || effects.isThrowing && throwing.allSatisfy({ effects.typedError == nil || $0.typedError == effects.typedError }) {
             return record
         }
-        let rethrowing = effects.typedError.map { "catch let error as \($0) { throw error }\n        " } ?? ""
-        return "do { \(record) }\n        \(rethrowing)catch { preconditionFailure(\"\(displayName) cannot throw an autoclosure's error: \\(error)\") }"
+        let rethrowing = effects.typedError.map { "\(typedErrorCatch($0))\n        " } ?? ""
+        return "do { \(record) }\n        \(rethrowing)catch { Swift::preconditionFailure(\"\(displayName) cannot throw an autoclosure's error: \\(error)\") }"
     }
 
     var witness: String {
@@ -244,7 +244,7 @@ struct InitializerMember {
         }
         var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         parameterClause.insert(
-            contentsOf: parameterClause == "()" ? "defaults _mocksmithDefaults: MockDefaultPolicy" : ", defaults _mocksmithDefaults: MockDefaultPolicy",
+            contentsOf: parameterClause == "()" ? "defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy" : ", defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy",
             at: parameterClause.index(before: parameterClause.endIndex)
         )
         let effects = declaration.signature.effectSpecifiers.map { " " + rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
@@ -267,7 +267,7 @@ struct InitializerMember {
             return ""
         }
         var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
-        let appended = "defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure: (\(mockType)) -> Void"
+        let appended = "defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy = .strict, configure _mocksmithConfigure: (\(mockType)) -> Swift::Void"
         parameterClause.insert(
             contentsOf: parameterClause == "()" ? appended : ", " + appended,
             at: parameterClause.index(before: parameterClause.endIndex)
@@ -309,7 +309,7 @@ struct InitializerMember {
         }
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
         return availabilityPrefix + """
-                \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations)) -> CallHistory<\(argumentsType)>\(whereClause) {
+                \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations)) -> Mocksmith::CallHistory<\(argumentsType)>\(whereClause) {
                     \(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))
                 }
         """

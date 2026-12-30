@@ -129,6 +129,12 @@ let package = Package(
             swiftSettings: [.enableUpcomingFeature("InternalImportsByDefault"), .treatAllWarnings(as: .error)],
             plugins: ["MocksmithBuildPlugin"]
         ),
+        // Declares types named like those of Mocksmith and Swift, which would disturb other tests.
+        .testTarget(
+            name: "MocksmithNameClashTests",
+            dependencies: ["Mocksmith", "MocksmithTesting"],
+            plugins: ["MocksmithBuildPlugin"]
+        ),
         .testTarget(
             name: "MocksmithSamples",
             dependencies: ["Mocksmith", "MocksmithTesting", "MocksmithXCTest"],

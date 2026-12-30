@@ -34,9 +34,9 @@ enum GeneratedMember {
         let ephemeral = if case let .function(value) = self {
             value.ephemeralArgumentsType
         } else {
-            "Void"
+            "Swift::Void"
         }
-        return "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeral), \(outputType)>"
+        return "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeral), \(outputType)>"
     }
 
     var channelConstructor: String {

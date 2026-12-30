@@ -37,6 +37,16 @@ import Testing
     @objc(isEqualToNumber:) func isEqual(_ number: Int) -> Bool
 }
 
+/// Types that hide the ones an Objective-C mock needs.
+enum ObjectiveCNameScope {
+    enum Foundation {}
+    final class NSObject {}
+
+    @Mockable(.macro) @objc protocol Service: NSObjectProtocol {
+        func title(_ index: Int) -> String
+    }
+}
+
 @MainActor protocol ObjectiveCParent: NSObjectProtocol {
     init(seed: Int)
     var description: String { get }
@@ -101,6 +111,13 @@ struct ObjectiveCObjectTests {
         Given(macro).subscriptGet(.any).willReturn("one")
         let macroService: any MacroObjectiveCObjectService = macro
         #expect(macroService[1] == "one")
+    }
+
+    @Test func `types named like Foundation and NSObject do not disturb a mock`() {
+        let mock = ObjectiveCNameScope.ServiceMock()
+        Given(mock).title(.value(1)).willReturn("one")
+        #expect(mock.title(1) == "one")
+        #expect(mock.isKind(of: NSObject.self))
     }
 
     @Test @MainActor func `inherited Objective-C requirements are stubbed`() {

@@ -37,8 +37,8 @@
                 expandedSource: """
                 protocol Empty {}
 
-                final class EmptyMock: Empty, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable {
-                    nonisolated private let _mocksmithDefaultPolicy: MockDefaultPolicy
+                final class EmptyMock: Empty, Mocksmith::Mock, Mocksmith::InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable {
+                    nonisolated private let _mocksmithDefaultPolicy: Mocksmith::MockDefaultPolicy
 
                     fileprivate nonisolated var _mocksmithOrderedInvocations: [_MocksmithInvocation] { [] }
 
@@ -46,9 +46,9 @@
 
                     init() { _mocksmithDefaultPolicy = .strict }
 
-                    init(defaults: MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }
+                    init(defaults: Mocksmith::MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }
 
-                    init(defaults: MockDefaultPolicy = .strict, configure: (EmptyMock) -> Void) {
+                    init(defaults: Mocksmith::MockDefaultPolicy = .strict, configure: (EmptyMock) -> Swift::Void) {
                         _mocksmithDefaultPolicy = defaults
                         configure(self)
                     }
@@ -59,8 +59,8 @@
 
                     nonisolated struct Verify {
                         fileprivate let _mocksmithMock: EmptyMock
-                        fileprivate let _mocksmithCount: Count
-                        fileprivate let _mocksmithReport: (VerificationResult) -> Void
+                        fileprivate let _mocksmithCount: Mocksmith::Count
+                        fileprivate let _mocksmithReport: (Mocksmith::VerificationResult) -> Swift::Void
                     }
 
                     nonisolated struct Calls {
@@ -73,7 +73,7 @@
 
                     nonisolated struct OrderExpect {
                         fileprivate let _mocksmithMock: EmptyMock
-                        fileprivate let _mocksmithOrder: InOrder
+                        fileprivate let _mocksmithOrder: Mocksmith::InOrder
                     }
 
                     nonisolated struct Perform {
@@ -84,14 +84,14 @@
                     nonisolated func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }
                     nonisolated func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }
                     nonisolated func perform() -> Perform { Perform(_mocksmithMock: self) }
-                    nonisolated func orderExpectations(in order: InOrder) -> OrderExpect {
+                    nonisolated func orderExpectations(in order: Mocksmith::InOrder) -> OrderExpect {
                         OrderExpect(_mocksmithMock: self, _mocksmithOrder: order)
                     }
                     nonisolated func verification(
-                        count: Count,
-                        report: @escaping (VerificationResult) -> Void
+                        count: Mocksmith::Count,
+                        report: @escaping (Mocksmith::VerificationResult) -> Swift::Void
                     ) -> Verify { Verify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report) }
-                    nonisolated func resetMock(_ scopes: MockScope...) {
+                    nonisolated func resetMock(_ scopes: Mocksmith::MockScope...) {
                     }
                 }
                 """,
@@ -265,7 +265,7 @@
                 ).first
             ).description
 
-            XCTAssertTrue(generated.contains("public final class ServiceMock: Service, Mock"))
+            XCTAssertTrue(generated.contains("public final class ServiceMock: Service, Mocksmith::Mock"))
             XCTAssertTrue(generated.contains("public func inherited(_ value: Int) -> String"))
             XCTAssertTrue(generated.contains("public func own() -> Int"))
         }
@@ -278,9 +278,9 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("MockMember<Value, Void, Value>"))
-            XCTAssertTrue(source.contains("_MocksmithReturnStub<Value, Void, Value, (Value) -> Value>"))
-            XCTAssertTrue(source.contains("typeIDs: [ObjectIdentifier(Value.self)]"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<Value, Swift::Void, Value>"))
+            XCTAssertTrue(source.contains("_MocksmithReturnStub<Value, Swift::Void, Value, (Value) -> Value>"))
+            XCTAssertTrue(source.contains("typeIDs: [Swift::ObjectIdentifier(Value.self)]"))
             XCTAssertTrue(source.contains(".answering { arguments, ephemeral in answer(arguments) }"))
         }
 
@@ -305,7 +305,7 @@
             XCTAssertTrue(source.contains("(String) async throws -> Int"))
             XCTAssertTrue(source.contains("() -> String"))
             XCTAssertTrue(source.contains("() async -> String"))
-            XCTAssertTrue(source.contains("() throws -> Void"))
+            XCTAssertTrue(source.contains("() throws -> Swift::Void"))
             XCTAssertTrue(source.contains("() throws -> String"))
             XCTAssertTrue(source.contains("(Int, () -> Int) -> Int"))
             XCTAssertTrue(source.contains("(String) async throws -> Int"))
@@ -313,10 +313,10 @@
             XCTAssertTrue(source.contains("await answer(arguments)"))
             XCTAssertTrue(source.contains("answer(arguments, ephemeral)"))
             XCTAssertTrue(source.contains("answer()"))
-            XCTAssertTrue(source.contains("_MocksmithThrowingVoidStub<Void, Void, ServiceError, () throws -> Void>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<String, Void, Int, ServiceError, nonisolated(nonsending) (String) async throws -> Int>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Void, Void, String, nonisolated(nonsending) () async -> String>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<Void, Void, Void, ServiceError, nonisolated(nonsending) () async throws -> Void>"))
+            XCTAssertTrue(source.contains("_MocksmithThrowingVoidStub<Swift::Void, Swift::Void, ServiceError, () throws -> Swift::Void>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<String, Swift::Void, Int, ServiceError, nonisolated(nonsending) (String) async throws -> Int>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Swift::Void, Swift::Void, String, nonisolated(nonsending) () async -> String>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<Swift::Void, Swift::Void, Swift::Void, ServiceError, nonisolated(nonsending) () async throws -> Swift::Void>"))
             XCTAssertTrue(source.contains("member: \"subscript(_:).get\""))
         }
 
@@ -330,9 +330,9 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Value, Void, Value, nonisolated(nonsending) (Value) async -> Value>"))
-            XCTAssertTrue(source.contains("StaticMockRegistry.shared.member"))
-            XCTAssertTrue(source.contains("_MocksmithProduceStub<Token, Void, Int"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Value, Swift::Void, Value, nonisolated(nonsending) (Value) async -> Value>"))
+            XCTAssertTrue(source.contains("Mocksmith::StaticMockRegistry.shared.member"))
+            XCTAssertTrue(source.contains("_MocksmithProduceStub<Token, Swift::Void, Int"))
             XCTAssertFalse(source.contains("_MocksmithAsyncReturnStub<Token"))
         }
 
@@ -350,15 +350,15 @@
                 MockableMacro.expansion(of: attribute, providingPeersOf: protocolDecl, in: context).first
             ).description
 
-            XCTAssertTrue(source.contains("MockMember<Void, () throws -> Value, Value>"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<Swift::Void, () throws -> Value, Value>"))
             XCTAssertFalse(source.contains("EphemeralActionDispatcher"))
-            XCTAssertTrue(source.contains("withoutActuallyEscaping(body)"))
+            XCTAssertTrue(source.contains("Swift::withoutActuallyEscaping(body)"))
             XCTAssertTrue(source.contains("func run<Value>(_ body: () throws -> Value) rethrows -> Value"))
-            XCTAssertTrue(source.contains("func run<Value>(returning _: Value.Type = Value.self) -> _MocksmithReturnStub<Void, () throws -> Value, Value, Never>"))
-            XCTAssertTrue(source.contains("func run<Value>(_ action: @escaping (() throws -> Value) -> Void)"))
+            XCTAssertTrue(source.contains("func run<Value>(returning _: Value.Type = Value.self) -> _MocksmithReturnStub<Swift::Void, () throws -> Value, Value, Swift::Never>"))
+            XCTAssertTrue(source.contains("func run<Value>(_ action: @escaping (() throws -> Value) -> Swift::Void)"))
             XCTAssertTrue(source.contains("Invalid or unstubbed rethrows member"))
             XCTAssertFalse(source.contains("willThrow"))
-            XCTAssertFalse(source.contains("Parameter<() throws -> Value>"))
+            XCTAssertFalse(source.contains("Mocksmith::Parameter<() throws -> Value>"))
         }
 
         func testMemberAvailabilityUsesRegistryAndPropagatesToFactories() throws {
@@ -372,7 +372,7 @@
             )
             XCTAssertTrue(source.contains("@available(macOS 99, *)\n        func future"))
             XCTAssertTrue(source.contains("_genericMockRegistry.member(key: \"_mock_future_0\", typeIDs: [])"))
-            XCTAssertTrue(source.contains("_MocksmithReturnStub<Void, Void, Int, () -> Int>"))
+            XCTAssertTrue(source.contains("_MocksmithReturnStub<Swift::Void, Swift::Void, Int, () -> Int>"))
         }
 
         func testValuePackAndOpaqueParameterGeneration() throws {
@@ -385,12 +385,12 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("repeat Parameter<each Value>"))
-            XCTAssertTrue(source.contains("_mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType))"))
+            XCTAssertTrue(source.contains("repeat Mocksmith::Parameter<each Value>"))
+            XCTAssertTrue(source.contains("_mocksmithTypeIDs.append(Swift::ObjectIdentifier(_mocksmithType))"))
             XCTAssertTrue(source.contains("func opaque<_MockOpaque0: Equatable>"))
             XCTAssertTrue(source.contains("subscript<_MockOpaque0: Hashable>(_ key: _MockOpaque0)"))
-            XCTAssertTrue(source.contains("MockMember<_MockOpaque0, Void, String>"))
-            XCTAssertTrue(source.contains("_MocksmithReturnStub<(repeat each Value), Void, Int, Never>"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<_MockOpaque0, Swift::Void, String>"))
+            XCTAssertTrue(source.contains("_MocksmithReturnStub<(repeat each Value), Swift::Void, Int, Swift::Never>"))
         }
 
         func testTransientMarkerUsesProducerAndCountOnlyVerification() throws {
@@ -402,8 +402,8 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("TransientMockMember<Void, Void, Token>"))
-            XCTAssertTrue(source.contains("func make() -> _MocksmithProduceStub<Void, Void, Token, () -> Token>"))
+            XCTAssertTrue(source.contains("Mocksmith::TransientMockMember<Swift::Void, Swift::Void, Token>"))
+            XCTAssertTrue(source.contains("func make() -> _MocksmithProduceStub<Swift::Void, Swift::Void, Token, () -> Token>"))
             XCTAssertTrue(source.contains("verification(count: _mocksmithCount)"))
         }
 
@@ -418,11 +418,11 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("RepositoryMock<ElementType: Equatable, KeyType>"))
-            XCTAssertTrue(source.contains("where KeyType: Hashable"))
-            XCTAssertTrue(source.contains("typealias Element = ElementType"))
-            XCTAssertTrue(source.contains("typealias Key = KeyType"))
-            XCTAssertTrue(source.contains("MockMember<Void, Void, ElementType>"))
+            XCTAssertTrue(source.contains("RepositoryMock<_Mock_Element: Equatable, _Mock_Key>"))
+            XCTAssertTrue(source.contains("where _Mock_Key: Hashable"))
+            XCTAssertTrue(source.contains("typealias Element = _Mock_Element"))
+            XCTAssertTrue(source.contains("typealias Key = _Mock_Key"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<Swift::Void, Swift::Void, _Mock_Element>"))
         }
 
         func testStaticGenericMethodUsesTypedStaticRegistry() throws {
@@ -435,7 +435,7 @@
             )
 
             XCTAssertTrue(source.contains("StaticMock"))
-            XCTAssertTrue(source.contains("StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"_mock_make_0\", typeIDs: [ObjectIdentifier(Value.self)])"))
+            XCTAssertTrue(source.contains("Mocksmith::StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"_mock_make_0\", typeIDs: [Swift::ObjectIdentifier(Value.self)])"))
             XCTAssertTrue(source.contains("static func make<Value: Equatable>"))
             XCTAssertTrue(source.contains("where Value: Sendable"))
             XCTAssertFalse(source.contains("_genericMockRegistry"))
@@ -455,16 +455,16 @@
             XCTAssertTrue(
                 source
                     .contains(
-                        "public final class ServiceMock: Service, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable, StaticMock, InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
+                        "public final class ServiceMock: Service, Mocksmith::Mock, Mocksmith::InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable, Mocksmith::StaticMock, Mocksmith::InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
                     )
             )
             XCTAssertTrue(source.contains("public nonisolated struct Calls"))
             XCTAssertTrue(source.contains("public nonisolated struct StaticCalls"))
             XCTAssertTrue(source.contains("public init() { _mocksmithDefaultPolicy = .strict }"))
-            XCTAssertTrue(source.contains("public init(defaults: MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }"))
+            XCTAssertTrue(source.contains("public init(defaults: Mocksmith::MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }"))
             XCTAssertTrue(source.contains("public nonisolated var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("public nonisolated static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
-            XCTAssertTrue(source.contains("StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)"))
+            XCTAssertTrue(source.contains("Mocksmith::StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)"))
             XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
             XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
             XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_subscript_get_"))
@@ -485,9 +485,9 @@
                 """
             )
 
-            XCTAssertFalse(source.contains("init(seed: Int, defaults _mocksmithDefaults: MockDefaultPolicy)"))
-            XCTAssertFalse(source.contains("init<U>(value: U, defaults _mocksmithDefaults: MockDefaultPolicy)"))
-            XCTAssertTrue(source.contains("init(_ defaults: Int, defaults _mocksmithDefaults: MockDefaultPolicy)"))
+            XCTAssertFalse(source.contains("init(seed: Int, defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy)"))
+            XCTAssertFalse(source.contains("init<U>(value: U, defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy)"))
+            XCTAssertTrue(source.contains("init(_ defaults: Int, defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy)"))
             XCTAssertTrue(source.contains("var done: Swift.Void"))
             XCTAssertTrue(source.contains(".invoke((), unstubbed:"))
             XCTAssertGreaterThanOrEqual(source.components(separatedBy: "._mocksmithDefaultResult(self._mocksmithDefaultPolicy)").count - 1, 2)
@@ -525,11 +525,11 @@
             XCTAssertTrue(
                 source
                     .contains(
-                        "init?<Value>(value: Value, defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure: (ServiceMock) -> Void) async throws where Value: Sendable"
+                        "init?<Value>(value: Value, defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy = .strict, configure _mocksmithConfigure: (ServiceMock) -> Swift::Void) async throws where Value: Sendable"
                     )
             )
             XCTAssertTrue(source.contains(".record(value)\n        _mocksmithConfigure(self)"))
-            XCTAssertFalse(source.contains("init(configure: Int, defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure:"))
+            XCTAssertFalse(source.contains("init(configure: Int, defaults _mocksmithDefaults: Mocksmith::MockDefaultPolicy = .strict, configure _mocksmithConfigure:"))
         }
 
         func testGeneratedMocksExposeTypedCallSelectors() throws {
@@ -549,13 +549,13 @@
             XCTAssertTrue(source.contains("_MocksmithStaticCallInspectable"))
             XCTAssertTrue(source.contains("func _mocksmithCalls() -> Calls"))
             XCTAssertTrue(source.contains("static func _mocksmithStaticCalls() -> StaticCalls"))
-            XCTAssertTrue(source.contains("func initializer(seed matching0: Parameter<Int>) -> CallHistory<Int>"))
-            XCTAssertTrue(source.contains("func value() -> CallHistory<Void>"))
-            XCTAssertTrue(source.contains("func value(set matching: Parameter<Int>) -> CallHistory<Int>"))
-            XCTAssertTrue(source.contains("func subscriptGet(_ matching0: Parameter<String>) -> CallHistory<String>"))
-            XCTAssertTrue(source.contains("func subscriptSet(_ matching0: Parameter<String>, value: Parameter<Int>) -> CallHistory<(key: String, newValue: Int)>"))
-            XCTAssertTrue(source.contains("func load<Value>(_ matching0: Parameter<Value>) -> CallHistory<Value>"))
-            XCTAssertFalse(source.contains("func transient(_ matching0: Parameter<Token>) -> CallHistory"))
+            XCTAssertTrue(source.contains("func initializer(seed matching0: Mocksmith::Parameter<Int>) -> Mocksmith::CallHistory<Int>"))
+            XCTAssertTrue(source.contains("func value() -> Mocksmith::CallHistory<Swift::Void>"))
+            XCTAssertTrue(source.contains("func value(set matching: Mocksmith::Parameter<Int>) -> Mocksmith::CallHistory<Int>"))
+            XCTAssertTrue(source.contains("func subscriptGet(_ matching0: Mocksmith::Parameter<String>) -> Mocksmith::CallHistory<String>"))
+            XCTAssertTrue(source.contains("func subscriptSet(_ matching0: Mocksmith::Parameter<String>, value: Mocksmith::Parameter<Int>) -> Mocksmith::CallHistory<(key: String, newValue: Int)>"))
+            XCTAssertTrue(source.contains("func load<Value>(_ matching0: Mocksmith::Parameter<Value>) -> Mocksmith::CallHistory<Value>"))
+            XCTAssertFalse(source.contains("func transient(_ matching0: Mocksmith::Parameter<Token>) -> Mocksmith::CallHistory"))
         }
 
         func testGlobalActorAndAvailabilityArePreservedWithNonisolatedConfiguration() throws {
@@ -586,7 +586,7 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("MockMember<CopyingMock, Void, CopyingMock>"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<CopyingMock, Swift::Void, CopyingMock>"))
             XCTAssertTrue(source.contains("func copy(_ other: CopyingMock) -> CopyingMock"))
             XCTAssertTrue(source.contains("static func make() -> CopyingMock"))
         }
@@ -600,8 +600,8 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("MockMember<Void, Void, ValueType>"))
-            XCTAssertTrue(source.contains("func load() -> ValueType"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<Swift::Void, Swift::Void, _Mock_Value>"))
+            XCTAssertTrue(source.contains("func load() -> _Mock_Value"))
         }
 
         func testInitializersRecordSnapshotsAndExposeVerifyFactories() throws {
@@ -615,15 +615,15 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("MockMember<(seed: Int, labels: [String]), Void, Void>(name: \"init(seed:labels:)\")"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<(seed: Int, labels: [String]), Swift::Void, Swift::Void>(name: \"init(seed:labels:)\")"))
             XCTAssertTrue(source.contains("required init(seed: Int, labels: String...)"))
             XCTAssertTrue(source.contains("_mock_initializer_0.record((seed: seed, labels: labels))"))
             XCTAssertTrue(source.contains("required init?(name: String)"))
             XCTAssertTrue(source.contains("_mock_initializer_1.record(name)"))
             XCTAssertTrue(source.contains("required init() async throws(ServiceError)"))
             XCTAssertTrue(source.contains("_mock_initializer_2.record(())"))
-            XCTAssertTrue(source.contains("func initializer(seed matching0: Parameter<Int>, labels matching1: Parameter<[String]>)"))
-            XCTAssertTrue(source.contains("func initializer(name matching0: Parameter<String>)"))
+            XCTAssertTrue(source.contains("func initializer(seed matching0: Mocksmith::Parameter<Int>, labels matching1: Mocksmith::Parameter<[String]>)"))
+            XCTAssertTrue(source.contains("func initializer(name matching0: Mocksmith::Parameter<String>)"))
             XCTAssertTrue(source.contains("func initializer()"))
             XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_initializer_0._mocksmithMarkVerified(sequence: sequence) }"))
         }
@@ -636,8 +636,8 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("_genericMockRegistry.member(key: \"_mock_initializer_0\", typeIDs: [ObjectIdentifier(Value.self)])"))
-            XCTAssertTrue(source.contains("func initializer<Value>(_ matching0: Parameter<Value>)"))
+            XCTAssertTrue(source.contains("_genericMockRegistry.member(key: \"_mock_initializer_0\", typeIDs: [Swift::ObjectIdentifier(Value.self)])"))
+            XCTAssertTrue(source.contains("func initializer<Value>(_ matching0: Mocksmith::Parameter<Value>)"))
         }
 
         func testOpaqueNoncopyableInitializerUsesSpecializationRegistry() throws {
@@ -649,7 +649,7 @@
                 """
             )
             XCTAssertTrue(source.contains("init<_MockOpaque0: ~Copyable>(_ value: consuming _MockOpaque0)"))
-            XCTAssertTrue(source.contains("typeIDs: [ObjectIdentifier(_MockOpaque0.self)]"))
+            XCTAssertTrue(source.contains("typeIDs: [Swift::ObjectIdentifier(_MockOpaque0.self)]"))
             XCTAssertTrue(source.contains("func initializer<_MockOpaque0: ~Copyable>(valueType _: _MockOpaque0.Type)"))
         }
 
@@ -661,10 +661,10 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("MockMember<Int, (Int) -> Void, Void>"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<Int, (Int) -> Void, Swift::Void>"))
             XCTAssertFalse(source.contains("EphemeralActionDispatcher"))
-            XCTAssertTrue(source.contains("withoutActuallyEscaping(completion)"))
-            XCTAssertTrue(source.contains("func load(_ matching0: Parameter<Int>, _ action: @escaping (Int, (Int) -> Void) -> Void)"))
+            XCTAssertTrue(source.contains("Swift::withoutActuallyEscaping(completion)"))
+            XCTAssertTrue(source.contains("func load(_ matching0: Mocksmith::Parameter<Int>, _ action: @escaping (Int, (Int) -> Void) -> Swift::Void)"))
         }
 
         func testEscapingClosureParameterIsRemovedFromInternalTypes() throws {
@@ -676,8 +676,8 @@
                 """
             )
             XCTAssertTrue(source.contains("func fetch(completion: @escaping @MainActor @Sendable (Result<[String], Error>) -> Void)"))
-            XCTAssertTrue(source.contains("MockMember<@MainActor @Sendable (Result<[String], Error>) -> Void, Void, Void>"))
-            XCTAssertFalse(source.contains("MockMember<@escaping"))
+            XCTAssertTrue(source.contains("Mocksmith::MockMember<@MainActor @Sendable (Result<[String], Error>) -> Void, Swift::Void, Swift::Void>"))
+            XCTAssertFalse(source.contains("Mocksmith::MockMember<@escaping"))
         }
 
         func testPreservesAccessorEffects() throws {
@@ -709,7 +709,7 @@
             XCTAssertFalse(source.contains("_mock_subscript_set_"))
             XCTAssertFalse(source.contains("func value(set matching:"))
             XCTAssertTrue(source.contains("_mock_settings_set_"))
-            XCTAssertTrue(source.contains("func settings(set matching: Parameter<Int>)"))
+            XCTAssertTrue(source.contains("func settings(set matching: Mocksmith::Parameter<Int>)"))
         }
 
         func testDiagnosesSwiftInvalidNoncopyableAssociatedType() {
@@ -968,7 +968,7 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("final class ServiceMock: Foundation.NSObject, Service, Mock"))
+            XCTAssertTrue(source.contains("final class ServiceMock: Foundation::NSObject, Service, Mocksmith::Mock"))
             XCTAssertTrue(source.contains("required override init()"))
         }
 
@@ -982,7 +982,7 @@
             )
             let setter = try XCTUnwrap(source.range(of: "        set {").map { String(source[$0.lowerBound...]) })
             let setterBody = try XCTUnwrap(setter.components(separatedBy: "\n        }").first)
-            XCTAssertTrue(setterBody.contains("preconditionFailure(\"Unstubbed nonthrowing member subscript(_:).set: "))
+            XCTAssertTrue(setterBody.contains("Swift::preconditionFailure(\"Unstubbed nonthrowing member subscript(_:).set: "))
             XCTAssertTrue(setterBody.contains("._mocksmithDefaultResult(self._mocksmithDefaultPolicy)"))
             XCTAssertFalse(setterBody.contains("subscript(_:).get"))
         }
@@ -996,7 +996,7 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("@available(macOS 99, *)\n        nonisolated func initializer(value matching0: Parameter<Int>)"))
+            XCTAssertTrue(source.contains("@available(macOS 99, *)\n        nonisolated func initializer(value matching0: Mocksmith::Parameter<Int>)"))
         }
 
         func testGenericReturnOnlySubscriptFactoriesHaveMetatypeToken() throws {
@@ -1009,10 +1009,12 @@
             )
             XCTAssertTrue(
                 source
-                    .contains("func subscriptGet<Value>(returning _: Value.Type = Value.self, _ matching0: Parameter<String>) -> _MocksmithReturnStub<String, Void, Value, (String) -> Value>")
+                    .contains(
+                        "func subscriptGet<Value>(returning _: Value.Type = Value.self, _ matching0: Mocksmith::Parameter<String>) -> _MocksmithReturnStub<String, Swift::Void, Value, (String) -> Value>"
+                    )
             )
-            XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Parameter<String>)"))
-            XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Parameter<String>, _ action: @escaping (String) -> Void)"))
+            XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Mocksmith::Parameter<String>)"))
+            XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Mocksmith::Parameter<String>, _ action: @escaping (String) -> Swift::Void)"))
         }
 
         private func peerSource(_ source: DeclSyntax, file: StaticString = #filePath, line: UInt = #line) throws -> String {

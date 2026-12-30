@@ -118,6 +118,31 @@
             #expect(try pluginMessage(for: value.requirement) == value.message)
         }
 
+        static let hiddenTypes = [
+            Case(requirement: "func f(_ value: Calls)", message: hiddenTypeMessage("Calls")),
+            Case(requirement: "func f() throws(Perform)", message: hiddenTypeMessage("Perform")),
+            Case(requirement: "func f<T: Verify>(_ value: T)", message: hiddenTypeMessage("Verify")),
+            Case(requirement: "func f<T>(_ value: T) where T: Sequence<Given>", message: hiddenTypeMessage("Given")),
+            Case(requirement: "var value: [`MockState`?] { get }", message: hiddenTypeMessage("MockState")),
+            Case(requirement: "subscript(_ value: OrderExpect.ID) -> Int { get }", message: hiddenTypeMessage("OrderExpect")),
+            Case(requirement: "init(_ value: Self.Calls)", message: hiddenTypeMessage("Calls")),
+            Case(requirement: "static func f(_ value: StaticCalls)", message: hiddenTypeMessage("StaticCalls")),
+            Case(
+                requirement: "associatedtype Given",
+                message: "associated type 'Given' conflicts with a type that the mock declares; rename the associated type"
+            )
+        ]
+
+        private static func hiddenTypeMessage(_ name: String) -> String {
+            "the mock declares a type named '\(name)', which hides the one that this requirement uses; "
+                + "write it with its module or enclosing type, or use a type alias"
+        }
+
+        @Test(arguments: hiddenTypes) func `diagnoses types that the mock's own types hide`(_ value: Case) throws {
+            #expect(try macroMessages(for: value.requirement) == [value.message])
+            #expect(try pluginMessage(for: value.requirement) == value.message)
+        }
+
         static let objectiveCRequirements = [
             "func responds(to selector: Selector!) -> Bool",
             "var superclass: AnyClass? { get }",

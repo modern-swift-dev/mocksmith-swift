@@ -115,6 +115,6 @@ struct FixedAssociatedTypeGenerationTests {
         @Mockable protocol Child: Parent { var pair: Pair<ID, \(type)> { get } }
         """])
 
-        #expect(try fixture.generate().contains("    var pair: Pair<IDType, \(type)>"))
+        #expect(try fixture.generate().contains("    var pair: Pair<_Mock_ID, \(type)>"))
     }
 }

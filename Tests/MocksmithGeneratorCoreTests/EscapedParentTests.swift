@@ -35,7 +35,7 @@ struct EscapedParentTests {
             "App": "import Library\nimport Mocksmith\n@Mockable protocol Child: Parent {\n    associatedtype `Item`\n    func `load`(`for`: Int)\n}\n",
             "Library": "public protocol Parent {\n    associatedtype Item\n    func load(for: Int)\n}\n"
         ])
-        #expect(generated.contains("class ChildMock<ItemType>: "))
+        #expect(generated.contains("class ChildMock<_Mock_Item>: "))
         #expect(generated.components(separatedBy: "typealias ").count == 2)
         #expect(!generated.contains("func load("))
     }

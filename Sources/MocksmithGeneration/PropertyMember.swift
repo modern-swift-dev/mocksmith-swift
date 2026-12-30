@@ -62,7 +62,7 @@ struct PropertyMember {
         let availability = availabilityAttributes(declaration.attributes)
         let witnessAttributes = witnessAttributePrefix(declaration.attributes, indentation: "    ")
         let isTransient = isTransientRequirement(declaration)
-        let isVoidResult = isVoidType(annotation.type)
+        let isVoidResult = isVoidType(annotation.type, replacements: replacements)
         var result = [Self(
             name: pattern.identifier.text,
             type: type,
@@ -135,11 +135,11 @@ struct PropertyMember {
     }
 
     var argumentsType: String {
-        kind == .get ? "Void" : type
+        kind == .get ? "Swift::Void" : type
     }
 
     var outputType: String {
-        kind == .get ? type : "Void"
+        kind == .get ? type : "Swift::Void"
     }
 
     var defaultFallback: String {
@@ -158,7 +158,7 @@ struct PropertyMember {
     }
 
     var channelType: String {
-        "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Void, \(outputType)>"
+        "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Swift::Void, \(outputType)>"
     }
 
     var channelConstructor: String {
@@ -170,7 +170,7 @@ struct PropertyMember {
             return ""
         }
         if isStatic {
-            return "let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+            return "let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
         }
         return "let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
     }
@@ -180,7 +180,7 @@ struct PropertyMember {
             return ""
         }
         if isStatic {
-            return "let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
+            return "let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
         }
         return "let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", types: []) { \(channelConstructor) }\n            "
     }
@@ -199,20 +199,20 @@ struct PropertyMember {
         }
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(kind == .get ? "()" : "newValue")\(defaultFallback))"
         let getterBody = if let typedError {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName("get")): \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            \(typedErrorCatch(typedError))\n            catch { Swift::preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName("get")): \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(displayName("get")): \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { Swift::preconditionFailure(\"Unstubbed nonthrowing member \(displayName("get")): \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterChannel = usesRegistry ? "_mocksmithMember" : "\(channelPrefix)_set_\(index)"
         let setterResolution: String
         if usesRegistry {
-            let setterType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(type), Void, Void>"
+            let setterType = "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(type), Swift::Void, Swift::Void>"
             if isStatic {
                 setterResolution =
-                    "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n            "
+                    "let _mocksmithMember: \(setterType) = Mocksmith::StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n            "
             } else {
                 setterResolution = "let _mocksmithMember: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n            "
             }
@@ -221,7 +221,7 @@ struct PropertyMember {
         }
         let setterFallback = isStatic ? "" : defaultResultArgument(channel: setterChannel)
         let setter = isReadWrite ?
-            "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(displayName("set")): \\(error)\") }\n        }" :
+            "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { Swift::preconditionFailure(\"Unstubbed nonthrowing member \(displayName("set")): \\(error)\") }\n        }" :
             ""
         let prefix = availability.isEmpty ? "" : availability + "\n"
         return prefix + witnessAttributes + "    \(access)\(overridesSuperclass ? "override " : "")\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
@@ -231,9 +231,9 @@ struct PropertyMember {
         switch kind {
             case .get:
                 if isAsync, !isTransient {
-                    let failure = isThrowing ? (typedError ?? "any Error") : "Never"
+                    let failure = isThrowing ? (typedError ?? "any Swift::Error") : "Swift::Never"
                     let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
-                    let genericTypes = ["Void", "Void", type] + (isThrowing ? [failure] : []) + [answerType]
+                    let genericTypes = ["Swift::Void", "Swift::Void", type] + (isThrowing ? [failure] : []) + [answerType]
                     let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
                     let success = isVoidResult
                         ? "\(registryResolution)\(channelReference).addStub(matching: { _ in true }, specificity: 0, outcomes: [.returnValue(())])\n                        "
@@ -255,13 +255,13 @@ struct PropertyMember {
                     let successOutcome = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                     let success = "\(registryResolution)\(channelReference).addStub(matching: { _ in true }, specificity: 0, outcomes: \(successOutcome))"
                     guard isThrowing else {
-                        return declaration("var \(name): Void", body: success)
+                        return declaration("var \(name): Swift::Void", body: success)
                     }
-                    let errorType = typedError ?? "any Error"
+                    let errorType = typedError ?? "any Swift::Error"
                     let prefix = isTransient
                         ? "_MocksmithThrowingProduceVoidStub"
                         : "_MocksmithThrowingVoidStub"
-                    let handle = "\(prefix)<Void, Void, \(errorType), \(answerType)>"
+                    let handle = "\(prefix)<Swift::Void, Swift::Void, \(errorType), \(answerType)>"
                     return declaration(
                         "var \(name): \(handle)",
                         body: """
@@ -280,7 +280,7 @@ struct PropertyMember {
                 } else {
                     isThrowing ? "_MocksmithThrowingReturnStub" : "_MocksmithReturnStub"
                 }
-                let genericTypes = ["Void", "Void", type] + (isThrowing ? [typedError ?? "any Error"] : []) + [answerType]
+                let genericTypes = ["Swift::Void", "Swift::Void", type] + (isThrowing ? [typedError ?? "any Swift::Error"] : []) + [answerType]
                 let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
                 return declaration(
                     "var \(name): \(handle)",
@@ -296,7 +296,7 @@ struct PropertyMember {
             case .set:
                 let outcomes = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                 return declaration(
-                    "func \(name)(set matching: Parameter<\(type)>)",
+                    "func \(name)(set matching: Mocksmith::Parameter<\(type)>)",
                     body: "\(registryResolution)\(channelReference).addStub(matching: { matching.matches($0) }, specificity: matching.specificity, outcomes: \(outcomes))"
                 )
         }
@@ -311,8 +311,8 @@ struct PropertyMember {
                 return declaration("func \(name)()", body: "\(registryResolution)_mocksmithReport(\(verification))")
             case .set:
                 let signature = isTransient
-                    ? "func \(name)(set: Void = ())"
-                    : "func \(name)(set matching: Parameter<\(type)>)"
+                    ? "func \(name)(set: Swift::Void = ())"
+                    : "func \(name)(set matching: Mocksmith::Parameter<\(type)>)"
                 let verification = isTransient
                     ? "\(channelReference).verification(count: _mocksmithCount)"
                     : "\(channelReference).verification(matching: { matching.matches($0) }, count: _mocksmithCount)"
@@ -327,12 +327,12 @@ struct PropertyMember {
         switch kind {
             case .get:
                 return declaration(
-                    "func \(name)() -> CallHistory<Void>",
+                    "func \(name)() -> Mocksmith::CallHistory<Swift::Void>",
                     body: "\(registryResolution)return \(channelReference).callHistory(matching: { _ in true })"
                 )
             case .set:
                 return declaration(
-                    "func \(name)(set matching: Parameter<\(type)>) -> CallHistory<\(type)>",
+                    "func \(name)(set matching: Mocksmith::Parameter<\(type)>) -> Mocksmith::CallHistory<\(type)>",
                     body: "\(registryResolution)return \(channelReference).callHistory(matching: { matching.matches($0) })"
                 )
         }
@@ -343,9 +343,9 @@ struct PropertyMember {
             return ""
         }
 
-        let failure = isThrowing ? (typedError ?? "any Error") : "Never"
-        let initialType = isThrowing ? "Result<\(type), \(failure)>" : type
-        let controllerType = "MockPropertyState<\(type), \(failure)>"
+        let failure = isThrowing ? (typedError ?? "any Swift::Error") : "Swift::Never"
+        let initialType = isThrowing ? "Swift::Result<\(type), \(failure)>" : type
+        let controllerType = "Mocksmith::MockPropertyState<\(type), \(failure)>"
         let valueExpression = isThrowing ? "try state.get()" : "state.value"
         let outcome = isAsync
             ? ".asyncAnswer { _ in \(valueExpression) }"
@@ -365,12 +365,12 @@ struct PropertyMember {
         let setterRegistration: String
         if isReadWrite {
             let setterName = "\(channelPrefix)_set_\(index)"
-            let setterType = "MockMember<\(type), Void, Void>"
+            let setterType = "Mocksmith::MockMember<\(type), Swift::Void, Swift::Void>"
             let resolution: String
             let reference: String
             if usesRegistry {
                 if isStatic {
-                    resolution = "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n                "
+                    resolution = "let _mocksmithMember: \(setterType) = Mocksmith::StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n                "
                 } else {
                     resolution = "let _mocksmithMember: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(displayName("set"))\") }\n                "
                 }
@@ -413,14 +413,14 @@ struct PropertyMember {
                     : "\(channelReference).matchesInvocation(sequence: sequence, matching: { _ in true })"
             case .set:
                 signature = isTransient
-                    ? "func \(name)(set: Void = ())"
-                    : "func \(name)(set matching: Parameter<\(type)>)"
+                    ? "func \(name)(set: Swift::Void = ())"
+                    : "func \(name)(set matching: Mocksmith::Parameter<\(type)>)"
                 matches = isTransient
                     ? "\(channelReference).matchesInvocation(sequence: sequence)"
                     : "\(channelReference).matchesInvocation(sequence: sequence, matching: { matching.matches($0) })"
         }
         let source = isStatic
-            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in Mocksmith::StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
         return declaration(
             signature,
@@ -439,14 +439,14 @@ struct PropertyMember {
         switch kind {
             case .get:
                 return declaration(
-                    "func \(name)(_ action: @escaping () -> Void)",
+                    "func \(name)(_ action: @escaping () -> Swift::Void)",
                     body: "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: { _ in true }, specificity: 0) { _, _ in action() }"
                 )
             case .set:
-                let actionType = isTransient ? "(borrowing \(type)) -> Void" : "_MocksmithSetterAction<\(type)>"
+                let actionType = isTransient ? "(borrowing \(type)) -> Swift::Void" : "_MocksmithSetterAction<\(type)>"
                 let outcomes = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                 return declaration(
-                    "func \(name)(set matching: Parameter<\(type)>, _ action: @escaping \(actionType))",
+                    "func \(name)(set matching: Mocksmith::Parameter<\(type)>, _ action: @escaping \(actionType))",
                     body: "\(registryResolution)\(channelReference).addAction(matching: { matching.matches($0) }, specificity: matching.specificity, outcomes: \(outcomes), action: action)"
                 )
         }

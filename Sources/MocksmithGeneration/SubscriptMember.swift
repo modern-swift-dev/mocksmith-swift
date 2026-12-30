@@ -91,7 +91,7 @@ struct SubscriptMember {
         }
 
         valueType = rewriteType(recordedType(declaration.returnClause.type), replacements: replacements, mockType: mockType)
-        isVoidResult = isVoidType(declaration.returnClause.type)
+        isVoidResult = isVoidType(declaration.returnClause.type, replacements: replacements)
         let getter: AccessorDeclSyntax? = {
             guard let block = declaration.accessorBlock, case let .accessors(list) = block.accessors else {
                 return nil
@@ -133,8 +133,8 @@ struct SubscriptMember {
         // A subscript parameter has an argument label only when it is written before its name.
         displayName = memberDisplayName("subscript", labels: declaredParameters.map { $0.secondName == nil ? "_" : $0.firstName.text }) + ".\(kindName)"
         argumentsFieldCount = parameters.count + (kind == .set ? 1 : 0)
-        outputType = kind == .get ? valueType : "Void"
-        matcherDeclarations = (parameters.map(\.declaration) + (kind == .set ? ["value: Parameter<\(valueType)>"] : [])).joined(separator: ", ")
+        outputType = kind == .get ? valueType : "Swift::Void"
+        matcherDeclarations = (parameters.map(\.declaration) + (kind == .set ? ["value: Mocksmith::Parameter<\(valueType)>"] : [])).joined(separator: ", ")
 
         if isTransient, argumentsFieldCount > 1 {
             argumentsType = "_MockArguments_\(stableIdentifier(displayName + signatureIdentifierSource))"
@@ -143,12 +143,12 @@ struct SubscriptMember {
         } else {
             let fields = parameters.map { "\(argumentLabel($0.local)): \($0.type)" } + (kind == .set ? ["newValue: \(valueType)"] : [])
             argumentsType = switch fields.count {
-                case 0: "Void"
+                case 0: "Swift::Void"
                 case 1: parameters.first?.type ?? valueType
                 default: "(" + fields.joined(separator: ", ") + ")"
             }
         }
-        channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Void, \(outputType)>"
+        channelType = "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Swift::Void, \(outputType)>"
     }
 
     /// The setter counterpart of a getter member, sharing its declaration.
@@ -179,9 +179,9 @@ struct SubscriptMember {
         guard !packGenericNames.isEmpty else {
             return ""
         }
-        var value = "var _mocksmithTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
+        var value = "var _mocksmithTypeIDs: [Swift::ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
         for name in packGenericNames {
-            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType)) }\n            "
+            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(Swift::ObjectIdentifier(_mocksmithType)) }\n            "
         }
         return value
     }
@@ -215,7 +215,7 @@ struct SubscriptMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
         return "\(registrySetup)let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
@@ -225,7 +225,7 @@ struct SubscriptMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
         return "\(registrySetup)let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
@@ -294,7 +294,7 @@ struct SubscriptMember {
 
     var answerType: String {
         guard !parameters.contains(where: \.isPack) else {
-            return "Never"
+            return "Swift::Never"
         }
         let ownership = isTransient ? "borrowing " : ""
         let effects = (isAsync ? " async" : "") + (isThrowing ? " throws" : "")
@@ -324,17 +324,17 @@ struct SubscriptMember {
         let whereClause = declaration.genericWhereClause.map { rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(invocationArguments)\(defaultFallback))"
         let getterBody = if let typedError {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName): \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            \(typedErrorCatch(typedError))\n            catch { Swift::preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName): \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(displayName): \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { Swift::preconditionFailure(\"Unstubbed nonthrowing member \(displayName): \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterMember = self.setterMember
         let setterArgs = setterMember.invocationArguments
         let setter = isReadWrite ?
-            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(setterMember.displayName): \\(error)\") }\n        }" :
+            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { Swift::preconditionFailure(\"Unstubbed nonthrowing member \(setterMember.displayName): \\(error)\") }\n        }" :
             ""
         let parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         let modifiers = declaration.modifiers.map { $0.name.text == "class" ? "static" : $0.trimmedDescription }
@@ -349,9 +349,9 @@ struct SubscriptMember {
         switch kind {
             case .get:
                 if isAsync, !isTransient {
-                    let failure = isThrowing ? (typedError ?? "any Error") : "Never"
+                    let failure = isThrowing ? (typedError ?? "any Swift::Error") : "Swift::Never"
                     let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
-                    let genericTypes = [argumentsType, "Void", valueType] + (isThrowing ? [failure] : []) + [answerType]
+                    let genericTypes = [argumentsType, "Swift::Void", valueType] + (isThrowing ? [failure] : []) + [answerType]
                     let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
                     let success = isVoidResult
                         ? "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: [.returnValue(())])\n                        "
@@ -379,11 +379,11 @@ struct SubscriptMember {
                             body: success
                         )
                     }
-                    let errorType = typedError ?? "any Error"
+                    let errorType = typedError ?? "any Swift::Error"
                     let prefix = isTransient
                         ? "_MocksmithThrowingProduceVoidStub"
                         : "_MocksmithThrowingVoidStub"
-                    let handle = "\(prefix)<\(argumentsType), Void, \(errorType), Never>"
+                    let handle = "\(prefix)<\(argumentsType), Swift::Void, \(errorType), Swift::Never>"
                     return declaration(
                         "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames, handle: handleNames))) -> \(handle)\(whereClause)",
                         body: """
@@ -403,7 +403,7 @@ struct SubscriptMember {
                 } else {
                     isThrowing ? "_MocksmithThrowingReturnStub" : "_MocksmithReturnStub"
                 }
-                let genericTypes = [argumentsType, "Void", valueType] + (isThrowing ? [typedError ?? "any Error"] : []) + [answerType]
+                let genericTypes = [argumentsType, "Swift::Void", valueType] + (isThrowing ? [typedError ?? "any Swift::Error"] : []) + [answerType]
                 let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
                 return declaration(
                     "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames, handle: handleNames))) -> \(handle)\(whereClause)",
@@ -446,7 +446,7 @@ struct SubscriptMember {
         }
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         return declaration(
-            "\(signature)(\(factoryArguments(matcherDeclarations, inferred: recordedNames))) -> CallHistory<\(argumentsType)>\(whereClause)",
+            "\(signature)(\(factoryArguments(matcherDeclarations, inferred: recordedNames))) -> Mocksmith::CallHistory<\(argumentsType)>\(whereClause)",
             body: "\(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))"
         )
     }
@@ -455,7 +455,7 @@ struct SubscriptMember {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         let arguments = isTransient ? countOnlyLabels(parameters).joined(separator: ", ") : matcherDeclarations
         let source = isStatic
-            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in Mocksmith::StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
         let matches = isTransient
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
@@ -482,7 +482,7 @@ struct SubscriptMember {
         } else {
             let ownership = isTransient ? "borrowing " : ""
             let actionTypes = parameters.map { ownership + $0.deliveredType } + (kind == .set ? [ownership + valueType] : [])
-            actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
+            actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Swift::Void"
         }
         let actionArgs = kind == .get && parameters.count == 1 && parameters[0].isPack
             ? ["repeat each arguments"]

@@ -45,6 +45,14 @@
             )
         }
 
+        func testReportsAssociatedTypeFixedToHiddenType() {
+            assertDiagnostic(
+                "the mock declares a type named 'Calls', which hides the one that this requirement uses; "
+                    + "write it with its module or enclosing type, or use a type alias",
+                line: 3, column: 31, for: "protocol Service {\n    associatedtype Item where Item == [Calls]\n}"
+            )
+        }
+
         func testReportsProtocolInsideFunction() {
             assertMacroExpansion(
                 """

@@ -169,4 +169,22 @@ struct UnsupportedProtocolTests {
         #expect(try !GeneratorFixture(["App/Service.swift": "@Mockable((.macro)) protocol Service {}"]).generate().contains("ServiceMock"))
         #expect(try GeneratorFixture(["App/Service.swift": "@Mockable((.buildPlugin)) protocol Service {}"]).generate().contains("ServiceMock"))
     }
+
+    // MARK: - Types that the mock hides
+
+    private static let hiddenTypeMessage = "the mock declares a type named 'Calls', which hides the one that this requirement uses; "
+        + "write it with its module or enclosing type, or use a type alias"
+
+    @Test func `an associated type fixed to a hidden type is reported at the requirement`() throws {
+        #expect(try failure("struct Calls {}\n@Mockable protocol Child where Item == Calls { associatedtype Item }") == Failure(
+            location: "App/Child.swift:2:32", message: Self.hiddenTypeMessage
+        ))
+    }
+
+    @Test func `an inherited requirement that uses a hidden type is reported with its protocol`() throws {
+        let parent = "public struct Calls {}\npublic protocol Parent { func load(_ calls: Calls) }"
+        #expect(try failure("import Core\n@Mockable protocol Child: Parent {}", parent: parent) == Failure(
+            location: "App/Child.swift:2:1", message: Self.hiddenTypeMessage + "; 'Child' inherits this from 'Parent'"
+        ))
+    }
 }

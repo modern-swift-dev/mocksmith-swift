@@ -108,7 +108,7 @@ struct FunctionMember {
         matcherDeclarations = parameters.map(\.declaration).joined(separator: ", ")
 
         ephemeralArgumentsType = switch ephemeralParameters.count {
-            case 0: "Void"
+            case 0: "Swift::Void"
             case 1: ephemeralParameters[0].type
             default: "(" + ephemeralParameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
         }
@@ -130,15 +130,15 @@ struct FunctionMember {
             argumentsType = "(\(parameters[0].type))"
         } else {
             argumentsType = switch parameters.count {
-                case 0: "Void"
+                case 0: "Swift::Void"
                 case 1: parameters[0].type
                 default: "(" + parameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
             }
         }
 
         let returnType = signature.returnClause?.type
-        outputType = returnType.map { rewriteType(recordedType($0), replacements: replacements, mockType: mockType) } ?? "Void"
-        returnsVoid = returnType.map { isVoidType($0) } ?? true
+        outputType = returnType.map { rewriteType(recordedType($0), replacements: replacements, mockType: mockType) } ?? "Swift::Void"
+        returnsVoid = returnType.map { isVoidType($0, replacements: replacements) } ?? true
 
         isStatic = declaration.modifiers.contains { ["static", "class"].contains($0.name.text) }
         isGeneric = declaration.genericParameterClause != nil || !opaqueParameters.isEmpty
@@ -157,7 +157,7 @@ struct FunctionMember {
         genericTypes = generics.types
         packGenericNames = generics.packNames
 
-        channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeralArgumentsType), \(outputType)>"
+        channelType = "Mocksmith::\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeralArgumentsType), \(outputType)>"
     }
 
     /// Requirements that share a key would declare helpers that differ at most in
@@ -204,9 +204,9 @@ struct FunctionMember {
         guard !packGenericNames.isEmpty else {
             return ""
         }
-        var value = "var _mocksmithTypeIDs: [ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
+        var value = "var _mocksmithTypeIDs: [Swift::ObjectIdentifier] = \(objectIdentifierList(genericTypes))\n            "
         for name in packGenericNames {
-            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(ObjectIdentifier(_mocksmithType)) }\n            "
+            value += "for _mocksmithType in repeat (each \(name)).self { _mocksmithTypeIDs.append(Swift::ObjectIdentifier(_mocksmithType)) }\n            "
         }
         return value
     }
@@ -220,7 +220,7 @@ struct FunctionMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup)let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
+            return "\(registrySetup)let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
         }
         return "\(registrySetup)let _mocksmithMember: \(channelType) = _mocksmithMock._genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n            "
     }
@@ -230,7 +230,7 @@ struct FunctionMember {
             return ""
         }
         if isStatic {
-            return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
+            return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = Mocksmith::StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
         }
         return "\(registrySetup.replacingOccurrences(of: "            ", with: "        "))let _mocksmithMember: \(channelType) = _genericMockRegistry.member(key: \"\(channelName)\", typeIDs: \(registryTypes)) { \(channelConstructor) }\n        "
     }
@@ -281,10 +281,10 @@ struct FunctionMember {
     var actionType: String {
         let ownership = isTransient ? "borrowing " : ""
         return switch parameters.count {
-            case 0: "() -> Void"
-            case 1 where parameters[0].isPack: "(\(parameters[0].type)) -> Void"
-            case 1: "(\(ownership)\(parameters[0].deliveredType)) -> Void"
-            default: "(" + parameters.map { ownership + $0.deliveredType }.joined(separator: ", ") + ") -> Void"
+            case 0: "() -> Swift::Void"
+            case 1 where parameters[0].isPack: "(\(parameters[0].type)) -> Swift::Void"
+            case 1: "(\(ownership)\(parameters[0].deliveredType)) -> Swift::Void"
+            default: "(" + parameters.map { ownership + $0.deliveredType }.joined(separator: ", ") + ") -> Swift::Void"
         }
     }
 
@@ -306,7 +306,7 @@ struct FunctionMember {
 
     var answerType: String {
         guard supportsAnswer else {
-            return "Never"
+            return "Swift::Never"
         }
         let ownership = isTransient ? "borrowing " : ""
         let types = parameters.map { ownership + $0.deliveredType } + (isAsync ? [] : ephemeralParameters.map(\.type))
@@ -367,7 +367,7 @@ struct FunctionMember {
         let recordedArguments = evaluatesArgumentsFirst ? "_mocksmithArguments" : argumentsExpression
         var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(recordedArguments)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(defaultFallback))"
         for (offset, parameter) in ephemeralParameters.enumerated().reversed() {
-            invocation = "try \(awaitPrefix)withoutActuallyEscaping(\(parameter.local)) { _ephemeral\(offset) in \(invocation) }"
+            invocation = "try \(awaitPrefix)Swift::withoutActuallyEscaping(\(parameter.local)) { _ephemeral\(offset) in \(invocation) }"
         }
         invocation = "return \(invocation)"
         let inoutParameters = isTransient && parameters.count > 1 ? parameters.filter(\.isInout) : []
@@ -383,8 +383,8 @@ struct FunctionMember {
                 \(signature) {
                     \(witnessRegistryResolution)\
                     do { \(invocation) }
-                    catch let error as \(typedError) { throw error }
-                    catch { preconditionFailure("Invalid or unstubbed typed-throws member \(displayName): \\(error)") }
+                    \(typedErrorCatch(typedError))
+                    catch { Swift::preconditionFailure("Invalid or unstubbed typed-throws member \(displayName): \\(error)") }
                 }
             """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
         }
@@ -393,7 +393,7 @@ struct FunctionMember {
                 \(signature) {
                     \(witnessRegistryResolution)\(evaluation)\
                     do { \(invocation) }
-                    catch { preconditionFailure("Invalid or unstubbed rethrows member \(displayName): \\(error)") }
+                    catch { Swift::preconditionFailure("Invalid or unstubbed rethrows member \(displayName): \\(error)") }
                 }
             """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
         }
@@ -403,14 +403,14 @@ struct FunctionMember {
         return availabilityPrefix(indentation: "    ") + attributes + """
             \(signature) {
                 \(witnessRegistryResolution)do { \(invocation) }
-                catch { preconditionFailure("Unstubbed nonthrowing member \(displayName): \\(error)") }
+                catch { Swift::preconditionFailure("Unstubbed nonthrowing member \(displayName): \\(error)") }
             }
         """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
     }
 
     var givenFactory: String {
         if isAsync, !isTransient, !isRethrows {
-            let failure = isThrowing ? (typedError ?? "any Error") : "Never"
+            let failure = isThrowing ? (typedError ?? "any Swift::Error") : "Swift::Never"
             let typeName = isThrowing ? "_MocksmithAsyncThrowingReturnStub" : "_MocksmithAsyncReturnStub"
             let genericTypes = [argumentsType, ephemeralArgumentsType, outputType] + (isThrowing ? [failure] : []) + [answerType]
             let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
@@ -440,7 +440,7 @@ struct FunctionMember {
                     body: success
                 )
             }
-            let errorType = typedError ?? "any Error"
+            let errorType = typedError ?? "any Swift::Error"
             let prefix = isTransient
                 ? "_MocksmithThrowingProduceVoidStub"
                 : "_MocksmithThrowingVoidStub"
@@ -469,7 +469,7 @@ struct FunctionMember {
             argumentsType,
             ephemeralArgumentsType,
             outputType,
-            throwing ? (typedError ?? "any Error") : nil,
+            throwing ? (typedError ?? "any Swift::Error") : nil,
             answerType
         ].compactMap(\.self).joined(separator: ", ")
         let handle = "\(typeName)<\(generics)>"
@@ -506,7 +506,7 @@ struct FunctionMember {
             return ""
         }
         return method(
-            fluentSignature(arguments: matcherDeclarations, returning: "CallHistory<\(argumentsType)>", inferred: recordedNames),
+            fluentSignature(arguments: matcherDeclarations, returning: "Mocksmith::CallHistory<\(argumentsType)>", inferred: recordedNames),
             body: "\(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))"
         )
     }
@@ -516,7 +516,7 @@ struct FunctionMember {
             ? countOnlyLabels(parameters).joined(separator: ", ")
             : matcherDeclarations
         let source = isStatic
-            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in Mocksmith::StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
         let matches = isTransient
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
@@ -549,7 +549,7 @@ struct FunctionMember {
             }
             body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, ephemeral in \(recordableCall) }"
             let actionTypes = parameters.map(\.deliveredType) + ephemeralParameters.map(\.type)
-            let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
+            let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Swift::Void"
             return method(fluentSignature(arguments: "\(leading)_ action: @escaping \(actionType)", inferred: recordedNames.union(ephemeralNames)), body: body)
         }
         body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, _ in \(actionCall) }"

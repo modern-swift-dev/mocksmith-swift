@@ -75,7 +75,7 @@ struct ParameterInfo {
     }
 
     var declaration: String {
-        "\(external == "_" ? "_" : external) \(matcher): \(isPack ? "repeat Parameter<\(packElement)>" : "Parameter<\(type)>")"
+        "\(external == "_" ? "_" : external) \(matcher): \(isPack ? "repeat Mocksmith::Parameter<\(packElement)>" : "Mocksmith::Parameter<\(type)>")"
     }
 
     var actionDeclaration: String {

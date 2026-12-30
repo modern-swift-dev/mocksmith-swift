@@ -163,8 +163,8 @@ struct InheritedTypeScopeTests {
         """])
 
         let generated = try fixture.generate()
-        #expect(generated.contains("func provide() -> ValueType"))
-        #expect(generated.contains("func refine(_ value: ValueType)"))
+        #expect(generated.contains("func provide() -> _Mock_Value"))
+        #expect(generated.contains("func refine(_ value: _Mock_Value)"))
         #expect(generated.contains("func use(_ value: App.Value)"))
     }
 
