@@ -21,12 +21,13 @@ MODULES = {
     "MocksmithDefaultIsolationTests": "Tests/MocksmithDefaultIsolationTests",
     "MocksmithIntegrationTests": "Tests/MocksmithIntegrationTests",
     "MocksmithInternalImportsTests": "Tests/MocksmithInternalImportsTests",
+    "MocksmithNameClashTests": "Tests/MocksmithNameClashTests",
     "MocksmithObjectiveCTests": "Tests/MocksmithObjectiveCTests",
     "MocksmithSamples": "samples/Tests",
 }
 EXTERNAL_MODULES = "Tests/Fixtures/external-protocols/Sources"
 TARGETS = ["MocksmithInheritanceFixture", "MocksmithDefaultIsolationTests", "MocksmithIntegrationTests",
-           "MocksmithInternalImportsTests", "MocksmithObjectiveCTests", "MocksmithSamples"]
+           "MocksmithInternalImportsTests", "MocksmithNameClashTests", "MocksmithObjectiveCTests", "MocksmithSamples"]
 
 
 def generate(generator, root, directory):
