@@ -230,7 +230,8 @@ struct FunctionMember {
         guard isTransient, parameters.count > 1 else {
             return nil
         }
-        return "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }.joined(separator: "\n") + "\n    }"
+        return availabilityPrefix(indentation: "    ") + "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }
+            .joined(separator: "\n") + "\n    }"
     }
 
     var matcherClosure: String {
@@ -350,12 +351,20 @@ struct FunctionMember {
         for (offset, parameter) in ephemeralParameters.enumerated().reversed() {
             invocation = "try \(awaitPrefix)withoutActuallyEscaping(\(parameter.local)) { _ephemeral\(offset) in \(invocation) }"
         }
+        invocation = "return \(invocation)"
+        let inoutParameters = isTransient && parameters.count > 1 ? parameters.filter(\.isInout) : []
+        if !inoutParameters.isEmpty {
+            // Forming the arguments consumes noncopyable inout values, so move them back after the call.
+            let restore = inoutParameters.map { "\($0.local) = _mocksmithArguments.\($0.local)" }.joined(separator: "; ")
+            invocation = "let _mocksmithArguments = \(argumentsExpression); do { let _mocksmithResult: \(outputType) = "
+                + "try \(awaitPrefix)\(channel).\(invokeName)(_mocksmithArguments\(defaultFallback)); \(restore); return _mocksmithResult } catch { \(restore); throw error }"
+        }
         let attributes = witnessAttributePrefix(declaration.attributes, indentation: "    ")
         if let typedError {
             return availabilityPrefix(indentation: "    ") + attributes + """
                 \(signature) {
                     \(witnessRegistryResolution)\
-                    do { return \(invocation) }
+                    do { \(invocation) }
                     catch let error as \(typedError) { throw error }
                     catch { preconditionFailure("Invalid or unstubbed typed-throws member \(displayName): \\(error)") }
                 }
@@ -365,17 +374,17 @@ struct FunctionMember {
             return availabilityPrefix(indentation: "    ") + attributes + """
                 \(signature) {
                     \(witnessRegistryResolution)\
-                    do { return \(invocation) }
+                    do { \(invocation) }
                     catch { preconditionFailure("Invalid or unstubbed rethrows member \(displayName): \\(error)") }
                 }
             """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
         }
         if isThrowing {
-            return availabilityPrefix(indentation: "    ") + attributes + "    \(signature) {\n        \(witnessRegistryResolution)return \(invocation)\n    }"
+            return availabilityPrefix(indentation: "    ") + attributes + "    \(signature) {\n        \(witnessRegistryResolution)\(invocation)\n    }"
         }
         return availabilityPrefix(indentation: "    ") + attributes + """
             \(signature) {
-                \(witnessRegistryResolution)do { return \(invocation) }
+                \(witnessRegistryResolution)do { \(invocation) }
                 catch { preconditionFailure("Unstubbed nonthrowing member \(displayName): \\(error)") }
             }
         """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")

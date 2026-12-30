@@ -153,28 +153,7 @@ package struct MockGenerator {
                 continue
             }
             if let function = item.decl.as(FunctionDeclSyntax.self) {
-                let transient = isTransientRequirement(function)
-                if transient, function.signature.parameterClause.parameters.contains(where: {
-                    isNonescapingClosure($0.type)
-                }) {
-                    diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: function, in: context)
-                    valid = false
-                } else if transient, function.signature.parameterClause.parameters.count > 1,
-                          function.signature.parameterClause.parameters.contains(where: { $0.type.trimmedDescription.hasPrefix("borrowing ") }) {
-                    diagnose("Swift cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter", at: function, in: context)
-                    valid = false
-                } else if transient, function.signature.parameterClause.parameters.count > 1, function.genericParameterClause != nil {
-                    diagnose("generic multiargument noncopyable requirements are not supported yet; use a named wrapper parameter", at: function, in: context)
-                    valid = false
-                } else if function.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true,
-                          !(function.signature.parameterClause.parameters.count == 1 && function.signature.parameterClause.parameters.first?.type.trimmedDescription
-                              .hasPrefix("repeat each ") == true) {
-                    diagnose("parameter packs currently require one pack parameter", at: function, in: context)
-                    valid = false
-                } else if function.signature.returnClause?.type.trimmedDescription.contains("some ") == true {
-                    diagnose("opaque result types are not valid protocol requirements", at: function, in: context)
-                    valid = false
-                }
+                valid = validate(function, in: context) && valid
                 continue
             }
             if let initializer = item.decl.as(InitializerDeclSyntax.self) {
@@ -222,6 +201,17 @@ package struct MockGenerator {
         return unresolved.isEmpty
     }
 
+    private static let transientPackMessage =
+        "parameter packs are not supported on noncopyable requirements; remove @MockNoncopyable if every type is copyable"
+
+    private func hasPack(_ clause: GenericParameterClauseSyntax?) -> Bool {
+        clause?.parameters.contains { $0.specifier?.tokenKind == .keyword(.each) } == true
+    }
+
+    private func hasOpaqueParameter(_ clause: FunctionParameterClauseSyntax) -> Bool {
+        clause.parameters.contains { opaqueParameterType($0.type, position: 0) != nil }
+    }
+
     private func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {
         if let function = declaration.as(FunctionDeclSyntax.self) {
             return Array(function.signature.parameterClause.parameters)
@@ -235,9 +225,49 @@ package struct MockGenerator {
         return []
     }
 
+    private func validate(_ function: FunctionDeclSyntax, in context: some MacroExpansionContext) -> Bool {
+        let transient = isTransientRequirement(function)
+        if transient, function.signature.parameterClause.parameters.contains(where: {
+            isNonescapingClosure($0.type)
+        }) {
+            diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: function, in: context)
+            return false
+        }
+        if transient, hasPack(function.genericParameterClause) {
+            diagnose(Self.transientPackMessage, at: function, in: context)
+            return false
+        }
+        if transient, function.signature.parameterClause.parameters.count > 1,
+           function.signature.parameterClause.parameters.contains(where: { hasSpecifier(.borrowing, in: $0.type) }) {
+            diagnose(
+                "a noncopyable requirement cannot combine a borrowing parameter with other parameters; "
+                    + "remove 'borrowing' if the parameter is copyable, or use a single wrapper parameter",
+                at: function,
+                in: context
+            )
+            return false
+        }
+        if transient, function.signature.parameterClause.parameters.count > 1,
+           function.genericParameterClause != nil || hasOpaqueParameter(function.signature.parameterClause) {
+            diagnose("generic multiargument noncopyable requirements are not supported yet; use a named wrapper parameter", at: function, in: context)
+            return false
+        }
+        if function.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true,
+           !(function.signature.parameterClause.parameters.count == 1 && function.signature.parameterClause.parameters.first?.type.trimmedDescription
+               .hasPrefix("repeat each ") == true) {
+            diagnose("parameter packs currently require one pack parameter", at: function, in: context)
+            return false
+        }
+        if function.signature.returnClause?.type.trimmedDescription.contains("some ") == true {
+            diagnose("opaque result types are not valid protocol requirements", at: function, in: context)
+            return false
+        }
+        return true
+    }
+
     private func validate(_ subscriptDecl: SubscriptDeclSyntax, in context: some MacroExpansionContext) -> Bool {
         let settable = hasSetter(subscriptDecl.accessorBlock)
-        let hasValuePack = subscriptDecl.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true
+        let hasValuePack = hasPack(subscriptDecl.genericParameterClause)
         let transient = isTransientRequirement(subscriptDecl)
         let hasNonescapingClosure = subscriptDecl.parameterClause.parameters.contains(where: { isNonescapingClosure($0.type) })
         if transient, hasNonescapingClosure {
@@ -248,12 +278,17 @@ package struct MockGenerator {
             diagnose("nonescaping subscript closures cannot be recorded", at: subscriptDecl, in: context)
             return false
         }
+        if transient, hasValuePack {
+            diagnose(Self.transientPackMessage, at: subscriptDecl, in: context)
+            return false
+        }
         if settable, hasValuePack {
             diagnose("settable parameter-pack subscripts are not supported yet", at: subscriptDecl, in: context)
             return false
         }
         let transientFieldCount = subscriptDecl.parameterClause.parameters.count + (settable ? 1 : 0)
-        if transient, subscriptDecl.genericParameterClause != nil, transientFieldCount > 1 {
+        let isGeneric = subscriptDecl.genericParameterClause != nil || hasOpaqueParameter(subscriptDecl.parameterClause)
+        if transient, isGeneric, transientFieldCount > 1 {
             diagnose("generic multiargument noncopyable subscripts cannot form a transient argument aggregate", at: subscriptDecl, in: context)
             return false
         }

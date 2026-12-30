@@ -226,7 +226,8 @@ struct SubscriptMember {
             return nil
         }
         let fields = parameters.map { ($0.local, $0.type) } + (kind == .set ? [("newValue", valueType)] : [])
-        return "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + fields.map { "        let \($0.0): \($0.1)" }.joined(separator: "\n") + "\n    }"
+        let prefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "    " + $0 }.joined(separator: "\n") + "\n"
+        return prefix + "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + fields.map { "        let \($0.0): \($0.1)" }.joined(separator: "\n") + "\n    }"
     }
 
     var specificity: String {
@@ -494,7 +495,8 @@ struct SubscriptMember {
             }
             return "\(label) _: \(name).Type"
         } ?? []
-        return (tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+        let opaqueTokens = opaqueParameters.map(\.name).filter { !(arguments + inferredFrom).contains($0) }.map { "\($0)Type _: \($0).Type" }
+        return (tokens + opaqueTokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
     }
 
     private func declaration(_ signature: String, body: String, attribute: String? = nil) -> String {

@@ -243,6 +243,12 @@ func isAutoclosureType(_ type: TypeSyntax) -> Bool {
     type.as(AttributedTypeSyntax.self).map { hasAttribute(named: "autoclosure", in: $0.attributes) } ?? false
 }
 
+func hasSpecifier(_ specifier: Keyword, in type: TypeSyntax) -> Bool {
+    type.as(AttributedTypeSyntax.self)?.specifiers.contains {
+        $0.as(SimpleTypeSpecifierSyntax.self)?.specifier.tokenKind == .keyword(specifier)
+    } ?? false
+}
+
 /// Only a directly spelled function parameter is implicitly nonescaping.
 /// Optional functions and functions inside containers are ordinary stored values,
 /// and an `@autoclosure` is recorded as the value it produces.

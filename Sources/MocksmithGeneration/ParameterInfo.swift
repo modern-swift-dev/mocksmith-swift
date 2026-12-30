@@ -17,6 +17,7 @@ struct ParameterInfo {
     /// A `borrowing` binding is not implicitly copyable, so packing it into the
     /// recorded arguments aggregate needs an explicit copy.
     let isBorrowing: Bool
+    let isInout: Bool
 
     /// Normalizes a declared function, initializer, or subscript parameter into
     /// the value its mock records and matches.
@@ -39,9 +40,8 @@ struct ParameterInfo {
         matcher = "matching\(position)"
         self.position = position
         isAutoclosure = isAutoclosureType(parameter.type)
-        isBorrowing = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains {
-            $0.as(SimpleTypeSpecifierSyntax.self)?.specifier.tokenKind == .keyword(.borrowing)
-        } ?? false
+        isBorrowing = hasSpecifier(.borrowing, in: parameter.type)
+        isInout = hasSpecifier(.inout, in: parameter.type)
     }
 
     /// The expression a witness records for this parameter.

@@ -91,6 +91,7 @@ let package = Package(
             dependencies: [
                 "MocksmithMacros",
                 "MocksmithGeneration",
+                "MocksmithGeneratorCore",
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
             ]
         ),

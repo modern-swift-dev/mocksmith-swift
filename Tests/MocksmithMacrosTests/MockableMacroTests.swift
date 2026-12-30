@@ -748,7 +748,8 @@
                 """,
                 diagnostics: [
                     DiagnosticSpec(
-                        message: "Swift cannot form a transient aggregate containing a borrowed noncopyable parameter; use a single wrapper parameter",
+                        message: "a noncopyable requirement cannot combine a borrowing parameter with other parameters; "
+                            + "remove 'borrowing' if the parameter is copyable, or use a single wrapper parameter",
                         line: 3,
                         column: 5
                     )
