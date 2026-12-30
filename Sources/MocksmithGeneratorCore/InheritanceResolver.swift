@@ -188,7 +188,6 @@ final class Scanner {
     private var resolving = Set<ResolvedDeclaration>()
     private var memberKeys: [SyntaxIdentifier: String] = [:]
     private var memberTexts: [SyntaxIdentifier: String] = [:]
-    private var importTexts: [Int: [String]] = [:]
 
     /// Parses only the target module's candidates; other sources are read
     /// from `arguments` when inherited-protocol resolution needs them.
@@ -335,7 +334,7 @@ final class Scanner {
             }
 
         var preparedMocks: [String: [PreparedMock]] = [:]
-        var importLines: [String: Set<String>] = [:]
+        var contributingUnits: [String: Set<Int>] = [:]
         for root in roots {
             try loadDeclarations(named: root.id.name, in: root.id.module)
             if protocols[root.id]?.count != 1 {
@@ -346,15 +345,15 @@ final class Scanner {
             let path = units[root.unit].path
             try preparedMocks[path, default: []].append(prepareMock(root: root, access: access, flattened: flattened))
 
-            let contributingUnits = Set(flattened.records.map(\.unit) + flattened.aliases.map(\.unit))
-            for unitIndex in contributingUnits {
-                importLines[path, default: ["import Mocksmith"]].formUnion(importTexts(of: unitIndex))
-            }
+            contributingUnits[path, default: []].formUnion(flattened.records.map(\.unit) + flattened.aliases.map(\.unit))
         }
 
         var files: [String: GeneratedFile] = [:]
         for (path, mocks) in preparedMocks {
-            let input = FileGenerationInput(mocks: mocks.map(\.input), imports: (importLines[path] ?? []).sorted())
+            let input = FileGenerationInput(
+                mocks: mocks.map(\.input),
+                imports: imports(of: contributingUnits[path] ?? [], isPublic: mocks.contains { !$0.input.access.isEmpty })
+            )
             // Locations may move without changing the input, so keep the fresh warnings.
             let warnings = mocks.flatMap(\.warnings)
             if let identity, let cached, cached.generator == identity, cached.targetModule == targetModule,
@@ -379,16 +378,16 @@ final class Scanner {
         )
     }
 
-    /// The import statements a mock needs for declarations from this unit.
-    private func importTexts(of unitIndex: Int) -> [String] {
-        if let texts = importTexts[unitIndex] {
-            return texts
+    /// The import statements mocks need for declarations from these units.
+    private func imports(of contributingUnits: Set<Int>, isPublic: Bool) -> [String] {
+        var imports = GeneratedImports(isPublic: isPublic)
+        for unit in contributingUnits.map({ units[$0] }) {
+            if unit.module != targetModule {
+                imports.insert(parentModule: unit.module)
+            }
+            imports.insert(importStatements(in: unit.imports, excluding: targetModule), fromTarget: unit.module == targetModule)
         }
-        let unit = units[unitIndex]
-        var texts = unit.module == targetModule ? [] : ["import \(unit.module)"]
-        texts += importStatements(in: unit.imports, excluding: targetModule).map(\.trimmedDescription)
-        importTexts[unitIndex] = texts
-        return texts
+        return imports.statements
     }
 
     private func flatten(_ root: ProtocolRecord) throws -> FlattenedProtocol {
@@ -411,7 +410,9 @@ final class Scanner {
                 membersByKey[key] = membersByKey[key].map { mergeRequirements($0, member) } ?? member
             }
             for element in record.declaration.attributes {
-                guard let attribute = element.as(AttributeSyntax.self), isRelevant(attribute) else {
+                // Only the root's own SPI group applies to its mock.
+                guard let attribute = element.as(AttributeSyntax.self),
+                      isRelevant(attribute) || (record.id == root.id && simpleName(attribute.attributeName.trimmedDescription) == "_spi") else {
                     continue
                 }
                 let text = attribute.trimmedDescription

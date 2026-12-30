@@ -22,7 +22,11 @@ package struct MockGenerator {
     private let conformanceType: String
     private let isObjectiveC: Bool
     private let configurationIsolation: String
+    private let typeAccess: String
+    /// The access of the mock's members.
     private let access: String
+    /// The access of members that only the generated code uses.
+    private let hiddenAccess: String
     /// Set for a `nonisolated` protocol, whose mock must not take the module's default isolation.
     private let isNonisolated: Bool
 
@@ -31,7 +35,8 @@ package struct MockGenerator {
         isActor: Bool,
         mockType: String? = nil,
         conformanceType: String? = nil,
-        access: String? = nil
+        access: String? = nil,
+        lexicalContext: [Syntax] = []
     ) {
         self.protocolDecl = protocolDecl
         self.isActor = isActor
@@ -46,21 +51,25 @@ package struct MockGenerator {
         // attribute is named, so generated storage and DSL entry points always opt
         // out of isolation; the runtime protocols they witness are nonisolated.
         configurationIsolation = "nonisolated "
-        self.access = access ?? Self.declaredAccess(of: protocolDecl)
+        let enclosingExtension = lexicalContext.first?.as(ExtensionDeclSyntax.self)
+        typeAccess = access ?? Self.declaredAccess(of: protocolDecl.modifiers) ?? ""
+        self.access = switch typeAccess {
+            // A private protocol may use private types of its scope, which only members
+            // without an explicit access level can mention.
+            case "internal ",
+                 "private ": ""
+            // An extension gives its access to the types declared in it, but not to their members.
+            case "": enclosingExtension.flatMap { Self.declaredAccess(of: $0.modifiers) }.flatMap { ["public ", "package "].contains($0) ? $0 : nil } ?? ""
+            default: typeAccess
+        }
+        hiddenAccess = typeAccess == "private " ? "" : "fileprivate "
         isNonisolated = !isActor && protocolDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
     }
 
-    private static func declaredAccess(of protocolDecl: ProtocolDeclSyntax) -> String {
-        for modifier in protocolDecl.modifiers {
-            let value = modifier.name.text
-            if value == "private" || value == "fileprivate" {
-                return "fileprivate "
-            }
-            if value == "public" || value == "package" {
-                return value + " "
-            }
-        }
-        return ""
+    private static func declaredAccess(of modifiers: DeclModifierListSyntax) -> String? {
+        modifiers.map(\.name.text)
+            .first { ["public", "package", "internal", "fileprivate", "private"].contains($0) }
+            .map { $0 + " " }
     }
 
     private var members: [GeneratedMember] {
@@ -382,7 +391,7 @@ package struct MockGenerator {
                 return nil
             }
             let name = attribute.attributeName.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
-            return name == "available" || (name.hasSuffix("Actor") && name != "Mockable") ? attribute.trimmedDescription : nil
+            return name == "available" || name == "_spi" || (name.hasSuffix("Actor") && name != "Mockable") ? attribute.trimmedDescription : nil
         }.joined(separator: "\n")
         let attributePrefix = availability.isEmpty ? "" : availability + "\n"
         let kind = isActor ? "actor" : "class"
@@ -438,7 +447,7 @@ package struct MockGenerator {
             + initializers.filter { !$0.usesRegistry }.map { "\($0.channelName).orderedInvocations" }
             + (needsGenericRegistry ? ["_genericMockRegistry.orderedInvocations"] : [])
         let orderedExpression = invocationExpression(orderedChannels)
-        let orderedInvocations = "    fileprivate \(isolation)var _mocksmithOrderedInvocations: [_MocksmithInvocation] { \(orderedExpression) }\n\n"
+        let orderedInvocations = "    \(hiddenAccess)\(isolation)var _mocksmithOrderedInvocations: [_MocksmithInvocation] { \(orderedExpression) }\n\n"
         let unverifiedChannels = instance.filter { !$0.usesRegistry }.map { "\($0.channelName)._mocksmithUnverifiedInvocations" }
             + initializers.filter { !$0.usesRegistry }.map { "\($0.channelName)._mocksmithUnverifiedInvocations" }
             + (needsGenericRegistry ? ["_genericMockRegistry.unverifiedInvocations"] : [])
@@ -457,40 +466,40 @@ package struct MockGenerator {
 
 
             \(access)\(isolation)struct StaticGiven {
-                fileprivate let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
 
         \(staticGivenFactories)
             }
 
             \(access)\(isolation)struct StaticVerify {
-                fileprivate let _mocksmithMock: \(mockType).Type
-                fileprivate let _mocksmithCount: Count
-                fileprivate let _mocksmithReport: (VerificationResult) -> Void
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithCount: Count
+                \(hiddenAccess)let _mocksmithReport: (VerificationResult) -> Void
 
         \(staticVerifyFactories)
             }
 
             \(access)\(isolation)struct StaticCalls {
-                fileprivate let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
 
         \(staticCallsFactories)
             }
 
             \(access)\(isolation)struct StaticMockState {
-                fileprivate let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
 
         \(staticStateFactories)
             }
 
             \(access)\(isolation)struct StaticOrderExpect {
-                fileprivate let _mocksmithMock: \(mockType).Type
-                fileprivate let _mocksmithOrder: InOrder
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithOrder: InOrder
 
         \(staticOrderFactories)
             }
 
             \(access)\(isolation)struct StaticPerform {
-                fileprivate let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
 
         \(staticPerformFactories)
             }
@@ -517,7 +526,7 @@ package struct MockGenerator {
         """
 
         let superclass = isObjectiveC ? "Foundation.NSObject, " : ""
-        return attributePrefix + access + (isNonisolated ? "nonisolated " : "") + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
+        return attributePrefix + typeAccess + (isNonisolated ? "nonisolated " : "") + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
             + typealiasSection
             + defaultPolicy
             + genericRegistry
@@ -526,25 +535,25 @@ package struct MockGenerator {
             + channelSection
             + defaultInitializer
             + "    \(access)\(isolation)struct Given {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\(givenSection)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(givenSection)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)struct Verify {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\n"
-            + "        fileprivate let _mocksmithCount: Count\n"
-            + "        fileprivate let _mocksmithReport: (VerificationResult) -> Void\(verifySection)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\n"
+            + "        \(hiddenAccess)let _mocksmithCount: Count\n"
+            + "        \(hiddenAccess)let _mocksmithReport: (VerificationResult) -> Void\(verifySection)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)struct Calls {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)struct MockState {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)struct OrderExpect {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\n"
-            + "        fileprivate let _mocksmithOrder: InOrder\(orderSection)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\n"
+            + "        \(hiddenAccess)let _mocksmithOrder: InOrder\(orderSection)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)struct Perform {\n"
-            + "        fileprivate let _mocksmithMock: \(mockType)\(performSection)\n"
+            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(performSection)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)func given() -> Given { Given(_mocksmithMock: self) }\n"
             + "    \(access)\(isolation)func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }\n"

@@ -57,7 +57,7 @@ public struct MockableMacro: PeerMacro {
             return []
         }
 
-        let generator = MockGenerator(protocolDecl: protocolDecl, isActor: inherited.contains("Actor"))
+        let generator = MockGenerator(protocolDecl: protocolDecl, isActor: inherited.contains("Actor"), lexicalContext: context.lexicalContext)
         guard generator.validate(in: context) else {
             return []
         }

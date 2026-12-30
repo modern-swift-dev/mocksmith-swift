@@ -46,6 +46,8 @@ private protocol WeatherService {
 }
 ```
 
+A mock has its protocol's access level, including one that comes from an enclosing `public` or `package` extension. In a target that enables `InternalImportsByDefault`, the plugin adds the public imports that public mocks need; a file with a public `.macro` protocol must itself use `public import Mocksmith`.
+
 Direct protocols using `.macro` do not require the plugin. Protocols with custom inheritance still require it.
 
 Incremental builds cache import discovery during plugin setup and compare snapshots of the declaration sources that resolution read before invoking the Swift parser. Both caches check source contents, including additions and removals, and invalidate when the build tool changes. Unchanged mocks retain their output timestamp. The caches live in the plugin work directory; removing build artifacts triggers a fresh scan. Implementation edits in files that also contain declarations may still require parsing, even when the generated mocks stay the same.

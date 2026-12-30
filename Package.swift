@@ -119,6 +119,16 @@ let package = Package(
             plugins: ["MocksmithBuildPlugin"]
         ),
         .testTarget(
+            name: "MocksmithInternalImportsTests",
+            dependencies: [
+                "Mocksmith",
+                "MocksmithTesting",
+                .product(name: "ExternalProtocols", package: "external-protocols")
+            ],
+            swiftSettings: [.enableUpcomingFeature("InternalImportsByDefault"), .treatAllWarnings(as: .error)],
+            plugins: ["MocksmithBuildPlugin"]
+        ),
+        .testTarget(
             name: "MocksmithSamples",
             dependencies: ["Mocksmith", "MocksmithTesting", "MocksmithXCTest"],
             path: "samples/Tests",
