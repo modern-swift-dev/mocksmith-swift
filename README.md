@@ -528,7 +528,7 @@ let service: any Service = mock
 service.perform()
 ```
 
-Your types can have the names of Mocksmith's and Swift's own types, such as `Count`, `Result`, or `Error`; only a type of your own named `Void` or `Never` is taken for Swift's when a requirement uses it. A mock declares types named `Given`, `Verify`, `Calls`, `MockState`, `OrderExpect`, and `Perform`, and with static members also `StaticGiven`, `StaticVerify`, and so on. Associated types can't have these names, and a requirement that uses another type with such a name is diagnosed. Write that type with its module or enclosing type, or use a type alias:
+Your types can have the names of Mocksmith's and Swift's own types, such as `Count`, `Result`, or `Error`; only a type of your own named `Void` or `Never` is taken for Swift's when a requirement uses it. A mock declares types named `Given`, `Verify`, `Calls`, `MockState`, `OrderExpect`, and `Perform`, and with static members also `StaticGiven`, `StaticVerify`, and so on. Associated types, properties, and methods can't have these names, and a requirement that uses another type with such a name is diagnosed. Write that type with its module or enclosing type, or use a type alias:
 
 ```swift
 @Mockable

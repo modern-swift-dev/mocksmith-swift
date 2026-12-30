@@ -381,6 +381,9 @@ package struct MockGenerator {
             return hiddenTypeMessage(name)
         }
         if let function = declaration.as(FunctionDeclSyntax.self) {
+            if case let name = plainName(function.name.text), selectorTypes.contains(name) {
+                return reservedNameMessage(name, kind: "method")
+            }
             switch function.name.tokenKind {
                 case .binaryOperator,
                      .postfixOperator,
@@ -395,11 +398,15 @@ package struct MockGenerator {
         if let accessor = unsupportedAccessor(accessorBlock) {
             return "'\(accessor)' accessors are not supported; a mock can only implement 'get' and 'set'"
         }
-        if let name = declaration.as(VariableDeclSyntax.self)?.bindings.first?.pattern.trimmedDescription.replacingOccurrences(of: "`", with: ""),
-           ["given", "perform", "_genericMockRegistry"].contains(name) || name.hasPrefix("_mocksmith") {
-            return "a property named '\(name)' conflicts with a member of the generated mock; rename the property"
+        if let pattern = declaration.as(VariableDeclSyntax.self)?.bindings.first?.pattern, case let name = plainName(pattern.trimmedDescription),
+           selectorTypes.union(["given", "perform", "_genericMockRegistry"]).contains(name) || name.hasPrefix("_mocksmith") {
+            return reservedNameMessage(name, kind: "property")
         }
         return nil
+    }
+
+    private func reservedNameMessage(_ name: String, kind: String) -> String {
+        "a \(kind) named '\(name)' conflicts with a member of the generated mock; rename the \(kind)"
     }
 
     private func supportsPack(_ declaration: DeclSyntax, parameters: [FunctionParameterSyntax]) -> Bool {

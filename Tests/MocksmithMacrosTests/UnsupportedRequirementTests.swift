@@ -94,6 +94,11 @@
             Case(requirement: "var `given`: Int { get }", message: reservedNameMessage("given")),
             Case(requirement: "var _mocksmithDefaultPolicy: Int { get }", message: reservedNameMessage("_mocksmithDefaultPolicy")),
             Case(requirement: "var _genericMockRegistry: Int { get }", message: reservedNameMessage("_genericMockRegistry")),
+            Case(requirement: "var Given: Int { get }", message: reservedNameMessage("Given")),
+            Case(requirement: "var `MockState`: Int { get set }", message: reservedNameMessage("MockState")),
+            Case(requirement: "static var StaticCalls: Int { get }", message: reservedNameMessage("StaticCalls")),
+            Case(requirement: "func Perform(_ value: Int)", message: reservedNameMessage("Perform", kind: "method")),
+            Case(requirement: "static func Verify() -> Int", message: reservedNameMessage("Verify", kind: "method")),
             Case(
                 requirement: "func f(_ value: (some Hashable)?)",
                 message: "opaque types nested inside a parameter type are not supported; use a generic parameter"
@@ -109,8 +114,8 @@
             "'\(accessor)' accessors are not supported; a mock can only implement 'get' and 'set'"
         }
 
-        private static func reservedNameMessage(_ name: String) -> String {
-            "a property named '\(name)' conflicts with a member of the generated mock; rename the property"
+        private static func reservedNameMessage(_ name: String, kind: String = "property") -> String {
+            "a \(kind) named '\(name)' conflicts with a member of the generated mock; rename the \(kind)"
         }
 
         @Test(arguments: unsupportedShapes) func `diagnoses unsupported requirement shapes`(_ value: Case) throws {
