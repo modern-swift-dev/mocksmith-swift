@@ -1247,12 +1247,12 @@ final class Scanner {
             mockType: mockName(for: root.id.name),
             conformanceType: root.declaration.name.trimmedDescription,
             access: access == .internal ? nil : access,
-            isActor: flattened.markers.contains(.actor)
+            markers: flattened.markers
         )
         func generator(for declaration: ProtocolDeclSyntax) -> MockGenerator {
             MockGenerator(
                 protocolDecl: declaration,
-                isActor: input.isActor,
+                markers: input.markers,
                 mockType: input.mockType,
                 conformanceType: input.conformanceType,
                 access: input.access
@@ -1275,7 +1275,7 @@ final class Scanner {
             // to the annotated root, whose source is always available to the build system.
             // A direct protocol's own requirements can be named exactly.
             let location = units[root.unit].location(of: root.declaration)
-            let owner = flattened.records.first { $0.id != root.id && messages(for: $0).contains(diagnostic.message) }
+            let owner = try flattened.records.first { try $0.id != root.id && messages(for: $0).contains(diagnostic.message) }
             let message = diagnostic.message + (owner.map { inheritanceNote($0, inheritedBy: root) } ?? "")
             if diagnostic.diagMessage.severity == .error {
                 throw GeneratorError.source(isDirect ? units[root.unit].location(of: diagnostic.node) : location, message)
@@ -1289,9 +1289,10 @@ final class Scanner {
     }
 
     /// The diagnostics that a protocol would have if it was mocked itself.
-    private func messages(for record: ProtocolRecord) -> [String] {
+    private func messages(for record: ProtocolRecord) throws -> [String] {
         let context = BasicMacroExpansionContext(lexicalContext: [])
-        _ = MockGenerator(protocolDecl: record.declaration, isActor: false).validate(in: context)
+        let markers = try Array(inheritanceClosure(of: record).markers)
+        _ = MockGenerator(protocolDecl: record.declaration, markers: markers).validate(in: context)
         return context.diagnostics.map(\.message)
     }
 

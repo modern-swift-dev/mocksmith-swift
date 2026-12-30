@@ -4,7 +4,7 @@ import SwiftSyntax
 /// without generated members, or cannot support it at all.
 ///
 /// The cases are in the order in which generated protocols list them.
-package enum Marker: String, CaseIterable {
+package enum Marker: String, CaseIterable, Codable {
     case anyObject = "AnyObject"
     case sendable = "Sendable"
     case actor = "Actor"

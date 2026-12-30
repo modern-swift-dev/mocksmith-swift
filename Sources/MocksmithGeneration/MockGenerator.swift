@@ -38,14 +38,14 @@ package struct MockGenerator {
 
     package init(
         protocolDecl: ProtocolDeclSyntax,
-        isActor: Bool,
+        markers: [Marker],
         mockType: String? = nil,
         conformanceType: String? = nil,
         access: AccessLevel? = nil,
         lexicalContext: [Syntax] = []
     ) {
         self.protocolDecl = protocolDecl
-        self.isActor = isActor
+        isActor = markers.contains(.actor)
 
         let mockType = mockType ?? mockName(for: protocolDecl.name.text)
         self.mockType = mockType
@@ -67,7 +67,7 @@ package struct MockGenerator {
         selectorTypes = Set(selectors + (hasStaticMembers ? selectors.map { "Static" + $0 } : []))
         self.conformanceType = conformanceType ?? protocolDecl.name.text
         isObjectiveC = hasAttribute(named: "objc", in: protocolDecl.attributes)
-            || inheritedTypes(of: protocolDecl).contains { $0.trimmedDescription.hasSuffix("NSObjectProtocol") }
+            || markers.contains(.nsObjectProtocol)
         // A conforming class infers any global actor of the protocol, whatever its
         // attribute is named, so generated storage and DSL entry points always opt
         // out of isolation; the runtime protocols they witness are nonisolated.

@@ -73,7 +73,7 @@ public struct MockableMacro: PeerMacro {
 
         let generator = MockGenerator(
             protocolDecl: protocolDecl,
-            isActor: markers.contains(.actor),
+            markers: markers,
             access: AccessLevel(protocolDecl.modifiers),
             lexicalContext: context.lexicalContext
         )

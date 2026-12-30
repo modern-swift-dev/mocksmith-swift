@@ -3,7 +3,7 @@ Source: https://github.com/modern-swift-dev/mocksmith-swift
 Recipe: Scripts/build-generator-artifact.sh
 Configuration: Release; arm64 + x86_64; minimum macOS 15.0
 Signing: ad hoc, no timestamp
-Source revision: 5acb15f9f99e0d675edac19cf32a7adee064b10b
+Source revision: 7c55cea1e54391aa19b83de3e2503b2b555cb53b
 Sources.sha256 identifies the exact build inputs, including uncommitted edits.
 SwiftSyntax revision: 050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf
 SwiftSyntax source: https://github.com/swiftlang/swift-syntax

@@ -40,7 +40,7 @@ public struct ResolvedMockableMacro: PeerMacro {
         let protocolName = base.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? conformance
         let generator = MockGenerator(
             protocolDecl: protocolDecl,
-            isActor: inheritedTypes(of: protocolDecl).contains { Marker($0) == .actor },
+            markers: inheritedTypes(of: protocolDecl).compactMap(Marker.init),
             mockType: mockName(for: protocolName),
             conformanceType: conformance,
             access: access

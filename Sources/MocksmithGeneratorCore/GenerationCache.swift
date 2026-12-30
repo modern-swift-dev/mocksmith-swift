@@ -7,7 +7,7 @@ struct MockGenerationInput: Codable, Equatable {
     let conformanceType: String
     /// Nil for an internal mock.
     let access: AccessLevel?
-    let isActor: Bool
+    let markers: [Marker]
 }
 
 /// What determines the generated file for one declaring source.
