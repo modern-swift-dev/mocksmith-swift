@@ -401,6 +401,45 @@ protocol `Escaped Repository` {
     #expect(macro.first([1]) == 5)
 }
 
+protocol FixedElementStore {
+    associatedtype Item
+    associatedtype Items: Collection where Items.Element == Item
+    func all() -> Items
+    func add(_ item: Item)
+}
+
+@Mockable protocol FixedListStore: FixedElementStore where Items == [Item] {}
+@Mockable protocol FixedSetStore: FixedElementStore where Item: Hashable, Set<Item> == Items {}
+@Mockable protocol FixedNumberStore: FixedElementStore where Items == [Item], Item == Int {}
+
+@Mockable(.macro) private protocol FixedPageMacro {
+    typealias Page = [Item]
+    associatedtype Pages: Collection where Pages.Element == Page, Pages == [Page]
+    associatedtype Item where Pages.Element.Element == Item
+    func all() -> Pages
+}
+
+@Test private func `a collection can be fixed in terms of its own element`() {
+    let list = FixedListStoreMock<String>()
+    Given(list).all().willReturn(["a"])
+    Given(list).add(.any)
+    list.add("b")
+    #expect(list.all() == ["a"])
+    Verify(list, 1).add(.value("b"))
+
+    let set = FixedSetStoreMock<String>()
+    Given(set).all().willReturn(["a"])
+    #expect(set.all() == Set(["a"]))
+
+    let numbers = FixedNumberStoreMock()
+    Given(numbers).all().willReturn([1])
+    #expect(numbers.all() == [1])
+
+    let pages = FixedPageMacroMock<Int>()
+    Given(pages).all().willReturn([[1], [2]])
+    #expect(pages.all() == [[1], [2]])
+}
+
 // MARK: - Fixed types that change how a requirement is mocked
 
 protocol FixedCallback {

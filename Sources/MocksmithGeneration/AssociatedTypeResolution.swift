@@ -111,11 +111,12 @@ private struct SameTypeSolver {
                 equalPaths[path] = left
             case (nil, _) where isDependent(left):
                 equalPaths[pathKey(left)] = right
-            case let (name?, nil):
+            // A type that depends on itself, such as `Item` in `[Item].Element == Item`, stays open.
+            case let (name?, nil) where !mentions(name, in: right):
                 fixed[name] = right
-            case let (nil, name?):
+            case let (nil, name?) where !mentions(name, in: left):
                 fixed[name] = left
-            case (nil, nil):
+            default:
                 return false
         }
         return true
@@ -131,6 +132,26 @@ private struct SameTypeSolver {
             type = expanded(known)
         }
         return type
+    }
+
+    /// Whether a type depends on an associated type, also through one that is already fixed.
+    private func mentions(_ name: String, in type: TypeSyntax) -> Bool {
+        var pending = [type]
+        var visited = Set<String>()
+        while let type = pending.popLast() {
+            let types = Dictionary(uniqueKeysWithValues: Set(names).union(aliases.keys).map { ($0, escapedIdentifier($0)) })
+            // Without `Self.`, every member is an unqualified name.
+            let unqualified = TypeSyntax("\(raw: rewriteType(type, replacements: types, mockType: "Self"))")
+            for mentioned in mentionedTypeNames(in: unqualified).map(representative) where visited.insert(mentioned).inserted {
+                guard mentioned != name else {
+                    return true
+                }
+                if let known = fixed[mentioned] ?? (names.contains(mentioned) ? nil : aliases[mentioned]) {
+                    pending.append(known)
+                }
+            }
+        }
+        return false
     }
 
     private func isDependent(_ type: TypeSyntax) -> Bool {
