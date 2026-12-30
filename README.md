@@ -56,6 +56,8 @@ On macOS, the plugin runs the bundled universal generator as a prebuild command.
 
 The package supports Swift 6.4 on Linux and iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
 
+Mocksmith depends on swift-syntax 604.x (`604.0.0..<605.0.0`). A package that also depends on a library limited to an earlier swift-syntax can't use this version: resolution fails, or, with a loose requirement such as `from: "1.0.0"`, SwiftPM silently selects an older Mocksmith release. If mocks behave unexpectedly, check the selected version in `Package.resolved`. The bundled macOS generator doesn't depend on the version your package resolves.
+
 ## Documentation
 
 Guides and examples live in [Documentation/Site](Documentation/Site). The [central documentation repository](https://github.com/modern-swift-dev/docs) owns the shared Astro theme, builds the guides and DocC API reference, and publishes them daily. For local builds and previews, follow the [docs README](https://github.com/modern-swift-dev/docs/blob/main/README.md).
@@ -95,18 +97,21 @@ protocol WeatherService {
     func temperature(for city: String) async throws -> Double
 }
 
-let weather = WeatherServiceMock()
+@Test func readsTheTemperature() async throws {
+    let weather = WeatherServiceMock()
 
-Given(weather).temperature(for: .value("Toronto")).willReturn(20, 21)
-Given(weather).unit.willReturn("C")
-Given(weather).unit(set: .any)
-Perform(weather).temperature(for: .any) { city in print(city) }
+    Given(weather).temperature(for: .value("Toronto")).willReturn(20, 21)
+    Given(weather).unit.willReturn("C")
+    Given(weather).unit(set: .any)
+    Perform(weather).temperature(for: .any) { city in print(city) }
 
-let value = try await weather.temperature(for: "Toronto")
-weather.unit = "F"
+    let value = try await weather.temperature(for: "Toronto")
+    weather.unit = "F"
 
-Verify(weather, 1).temperature(for: .value("Toronto"))
-Verify(weather, 1).unit(set: .value("F"))
+    #expect(value == 20)
+    Verify(weather, 1).temperature(for: .value("Toronto"))
+    Verify(weather, 1).unit(set: .value("F"))
+}
 ```
 
 Mocks are strict by default. For setup-oriented tests, opt into per-instance

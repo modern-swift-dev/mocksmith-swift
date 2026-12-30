@@ -33,7 +33,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/swiftlang/swift-syntax.git",
-            exact: "604.0.0"
+            from: "604.0.0"
         )
     ],
     targets: [

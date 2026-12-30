@@ -67,7 +67,7 @@ test-watchos:
 		-scheme Mocksmith-Package \
 		-destination "$(WATCHOS_DESTINATION)" | mint run --no-install cpisciotta/xcbeautify -q
 
-# The generator, build plugin, and prebuilt artifact tests; the last one needs Xcode.
+# The generator, installation, build plugin, and prebuilt artifact tests; the last one needs Xcode.
 test-scripts:
 	MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator
 	MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --target Mocksmith
@@ -77,6 +77,7 @@ test-scripts:
 	python3 Scripts/compare-generators.py "$$bundled" "$$products/MocksmithGenerator" && \
 	CI=1 python3 Scripts/test-generator.py "$$bundled" --products "$$products"
 	python3 Scripts/test-generator-fingerprint.py
+	python3 Scripts/test-installation.py
 	python3 Scripts/test-plugin-imports.py
 	python3 Scripts/test-plugin-tool.py
 	python3 Scripts/test-build-plugin.py

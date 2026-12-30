@@ -1,5 +1,5 @@
 @_exported public import Mocksmith
-import Testing
+@_exported public import Testing
 
 /// Returns selectors that check the recorded calls of `mock`.
 ///

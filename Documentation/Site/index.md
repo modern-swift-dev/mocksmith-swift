@@ -40,11 +40,15 @@ protocol WeatherService {
     func temperature(for city: String) async throws -> Double
 }
 
-let weather = WeatherServiceMock()
-Given(weather).temperature(for: .value("Toronto")).willReturn(20)
+@Test func readsTheTemperature() async throws {
+    let weather = WeatherServiceMock()
+    Given(weather).temperature(for: .value("Toronto")).willReturn(20)
 
-let value = try await weather.temperature(for: "Toronto")
-Verify(weather, 1).temperature(for: .value("Toronto"))
+    let value = try await weather.temperature(for: "Toronto")
+
+    #expect(value == 20)
+    Verify(weather, 1).temperature(for: .value("Toronto"))
+}
 ```
 
 Capabilities

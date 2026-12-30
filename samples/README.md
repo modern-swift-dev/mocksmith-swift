@@ -16,12 +16,12 @@ The package requires Swift 6.4. Applications normally add `Mocksmith` and exactl
 .testTarget(
     name: "AppTests",
     dependencies: [
-        .product(name: "Mocksmith", package: "Mocksmith"),
-        .product(name: "MocksmithTesting", package: "Mocksmith"),
+        .product(name: "Mocksmith", package: "mocksmith-swift"),
+        .product(name: "MocksmithTesting", package: "mocksmith-swift"),
         // Or use MocksmithXCTest instead of MocksmithTesting.
     ],
     plugins: [
-        .plugin(name: "MocksmithBuildPlugin", package: "Mocksmith"),
+        .plugin(name: "MocksmithBuildPlugin", package: "mocksmith-swift"),
     ]
 )
 ```

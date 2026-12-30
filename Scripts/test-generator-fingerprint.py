@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check which Package.swift edits change the prebuilt generator's source fingerprint."""
 
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -53,6 +54,14 @@ def main():
             ('swiftLanguageModes: [.v6]', 'swiftLanguageModes: [.v5]'),
         ]:
             assert fingerprint(edited(old, new)) != original, old
+
+    # Package.swift accepts a range of swift-syntax versions, but the committed
+    # binary is built from the revision Package.resolved pins.
+    assert "--force-resolved-versions" in script
+    pins = {pin["identity"]: pin["state"]["revision"]
+            for pin in json.loads((root / "Package.resolved").read_text())["pins"]}
+    provenance = (root / "Tools/MocksmithGenerator.artifactbundle/Provenance.txt").read_text()
+    assert f"SwiftSyntax revision: {pins['swift-syntax']}\n" in provenance, provenance
 
     print("Generator artifact fingerprint checks passed.")
 
