@@ -69,8 +69,14 @@ func requiresDependencySources(_ unit: SourceUnit) -> Bool {
             return false
         }
         return hasAttribute(named: "Mockable", in: declaration.attributes)
-            && hasCustomInheritance(declaration)
+            && mayInheritRequirements(declaration)
     }
+}
+
+/// Whether an inherited type may be declared in readable sources, which can also
+/// declare protocols named like Swift's markers.
+func mayInheritRequirements(_ declaration: ProtocolDeclSyntax) -> Bool {
+    inheritedTypes(of: declaration).contains { !["AnyObject", "~Copyable"].contains(simpleName($0.trimmedDescription)) }
 }
 
 func hasCustomInheritance(_ declaration: ProtocolDeclSyntax) -> Bool {

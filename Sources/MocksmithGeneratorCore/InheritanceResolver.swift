@@ -8,6 +8,8 @@ let markerOrder = ["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProto
 let markerNames = Set(markerOrder)
 /// The modules whose source the build plugin cannot pass.
 let unreadableModules = "binary, SDK, and precompiled modules are unsupported; in an Xcode project, so are package products and targets with a custom module name"
+/// The modules that declare the markers.
+private let markerModules: Set = ["Swift", "_Concurrency", "ObjectiveC", "Foundation"]
 /// Reports each parsed source on standard error, so tests can prove that a
 /// cache hit skipped parsing.
 let traceParsing = ProcessInfo.processInfo.environment["MOCKSMITH_GENERATOR_TRACE_PARSING"] == "1"
@@ -32,11 +34,7 @@ struct SourceUnit {
     let module: String
     let path: String
     let tree: SourceFileSyntax
-    /// Every module imported at top level, including inside `#if` clauses,
-    /// whose conditions the generator cannot evaluate.
-    let importedModules: Set<String>
-    /// The imported modules this file re-exports with `@_exported import`.
-    let exportedModules: Set<String>
+    let importedModules: [ImportedModule]
     let imports: CodeBlockItemListSyntax
     private let locations: LazySourceLocations
 
@@ -44,8 +42,7 @@ struct SourceUnit {
         self.module = module
         self.path = path
         self.tree = tree
-        importedModules = importedModuleNames(in: imports, exportedOnly: false)
-        exportedModules = importedModuleNames(in: imports, exportedOnly: true)
+        importedModules = MocksmithGeneratorCore.importedModules(in: imports)
         self.imports = imports
         locations = LazySourceLocations(path: path, tree: tree)
     }
@@ -108,6 +105,13 @@ struct TypeReference {
     let module: String?
     let name: String
     let hasGenericArguments: Bool
+}
+
+enum InheritedDeclaration {
+    case protocolDecl(ProtocolRecord)
+    case alias(AliasRecord)
+    /// A protocol of Swift or Foundation whose requirements no mock needs.
+    case marker(String)
 }
 
 enum ResolvedDeclaration: Hashable {
@@ -189,7 +193,7 @@ final class Scanner {
     let usesDependencySources: Bool
     private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
     private var aliases: [DeclarationID: [AliasRecord]] = [:]
-    private var classes = Set<DeclarationID>()
+    private var declaredTypes: [DeclarationID: [DeclaredType]] = [:]
     /// Sources not parsed as candidates, by module, read when resolution first
     /// consults the module and parsed on demand. The modules read are the only
     /// dependencies whose sources can affect the generated mocks.
@@ -197,7 +201,7 @@ final class Scanner {
     /// Unparsed sources by module and by a name they may declare.
     private var declarationIndex: [String: [String: [SourceInput]]] = [:]
     private var loadedSources = Set<SourceKey>()
-    private var reexports: [String: Set<String>] = [:]
+    private var exportedImports: [String: [ImportedModule]] = [:]
     private var closures: [ResolvedDeclaration: InheritanceClosure] = [:]
     private var resolving = Set<ResolvedDeclaration>()
     private var memberKeys: [SyntaxIdentifier: String] = [:]
@@ -260,27 +264,69 @@ final class Scanner {
         load(declarationIndex[module]?.removeValue(forKey: name) ?? [])
     }
 
-    /// The modules that `module` makes visible to its importers through
-    /// `@_exported import`, transitively.
-    private func reexportedModules(of module: String) throws -> Set<String> {
-        var result = Set<String>()
-        var pending = [module]
-        while let next = pending.popLast() {
-            for exported in try directlyReexportedModules(of: next) where result.insert(exported).inserted {
-                pending.append(exported)
-            }
-        }
-        return result
-    }
-
-    private func directlyReexportedModules(of module: String) throws -> Set<String> {
-        if let modules = reexports[module] {
-            return modules
+    /// The `@_exported` imports of `module`, which its own files and its
+    /// importers see alike.
+    private func exportedImports(of module: String) throws -> [ImportedModule] {
+        if let imports = exportedImports[module] {
+            return imports
         }
         try load(remainingSources(of: module).filter { containsText("@_exported", in: $0.source) })
-        let modules = Set(units.filter { $0.module == module }.flatMap(\.exportedModules))
-        reexports[module] = modules
-        return modules
+        let imports = units.filter { $0.module == module }.flatMap(\.importedModules).filter(\.isExported)
+        exportedImports[module] = imports
+        return imports
+    }
+
+    private func declarations(named name: String, in module: String, visibleTo unit: Int?, from visibility: DeclarationVisibility) throws -> [DeclaredType] {
+        try loadDeclarations(named: name, in: module)
+        return (declaredTypes[DeclarationID(module: module, name: name)] ?? []).filter { $0.visibility >= visibility || $0.unit == unit }
+    }
+
+    /// What an unqualified name means in a file: a declaration of its module, or
+    /// else of its imports. More than one result is ambiguous.
+    private func lookUp(_ name: String, from unit: Int) throws -> [DeclaredType] {
+        let module = units[unit].module
+        let own = try declarations(named: name, in: module, visibleTo: unit, from: .module)
+        guard own.isEmpty else {
+            return own
+        }
+        let imports = try units[unit].importedModules + exportedImports(of: module)
+        let scoped = try lookUp(name, through: imports.filter { $0.declaration == name })
+        return try scoped.isEmpty ? lookUp(name, through: imports.filter { $0.declaration == nil }) : scoped
+    }
+
+    private func lookUp(_ name: String, through imports: [ImportedModule]) throws -> [DeclaredType] {
+        var visited = Set<String>()
+        var found = Set<DeclaredType>()
+        for imported in imports {
+            // Only the module named by a testable import shows its internal declarations.
+            try found.formUnion(lookUp(name, in: imported.module, from: imported.isTestable ? .module : .package, visited: &visited))
+        }
+        // The generator does not know which modules share a package. If a package
+        // declaration were visible, Swift would reject the ambiguous source itself.
+        let unrestricted = found.filter { $0.visibility != .package }
+        return (unrestricted.count == 1 ? unrestricted : found).sorted { $0.id.description < $1.id.description }
+    }
+
+    /// What a name means in a module seen from outside: its own declaration, or
+    /// else one that it re-exports.
+    private func lookUp(
+        _ name: String,
+        in module: String,
+        from visibility: DeclarationVisibility,
+        visited: inout Set<String>
+    ) throws -> [DeclaredType] {
+        guard availableSourceModules.contains(module) else {
+            return []
+        }
+        let own = try declarations(named: name, in: module, visibleTo: nil, from: visibility)
+        guard own.isEmpty, visited.insert(module).inserted else {
+            return own
+        }
+        var found: [DeclaredType] = []
+        for exported in try exportedImports(of: module) where exported.declaration == nil || exported.declaration == name {
+            found += try lookUp(name, in: exported.module, from: .package, visited: &visited)
+        }
+        return found
     }
 
     private func register(_ parsed: [SourceUnit]) {
@@ -289,6 +335,9 @@ final class Scanner {
             units.append(unit)
             loadedSources.insert(SourceKey(module: unit.module, path: unit.path))
             for item in unit.tree.statements {
+                if let declared = DeclaredType(item, module: unit.module, unit: unitIndex) {
+                    declaredTypes[declared.id, default: []].append(declared)
+                }
                 if let declaration = item.item.as(ProtocolDeclSyntax.self) {
                     let record = ProtocolRecord(
                         id: .init(module: unit.module, name: plainName(declaration.name.text)),
@@ -303,8 +352,6 @@ final class Scanner {
                         unit: unitIndex
                     )
                     aliases[record.id, default: []].append(record)
-                } else if let declaration = item.item.as(ClassDeclSyntax.self) {
-                    classes.insert(.init(module: unit.module, name: plainName(declaration.name.text)))
                 }
             }
         }
@@ -347,6 +394,7 @@ final class Scanner {
                 return units[$0.unit].path < units[$1.unit].path
             }
 
+        try validateMacroMarkers()
         var preparedMocks: [String: [PreparedMock]] = [:]
         var contributingUnits: [String: Set<Int>] = [:]
         for root in roots {
@@ -388,6 +436,26 @@ final class Scanner {
             generator: identity, targetModule: targetModule, snapshot: snapshot,
             usesDependencySources: usesDependencySources, files: files
         )
+    }
+
+    /// The compiler macro sees only names, so it takes any protocol named like a
+    /// marker for the marker.
+    private func validateMacroMarkers() throws {
+        for record in protocols.values.flatMap(\.self).sorted(by: { $0.id.name < $1.id.name })
+            where record.id.module == targetModule && hasAttribute(named: "Mockable", in: record.declaration.attributes)
+            && !hasCustomInheritance(record.declaration) && !requestsBuildPlugin(record.declaration) {
+            for inherited in inheritedTypes(of: record.declaration) {
+                for reference in try references(in: inherited, unit: record.unit) {
+                    guard case let .protocolDecl(parent) = try resolve(reference, from: record.unit, inheritedBy: record.id.name) else {
+                        continue
+                    }
+                    throw sourceError(
+                        at: record,
+                        "@Mockable(.macro) mistakes '\(parent.id)', inherited by '\(record.id.name)', for Swift's '\(reference.name)'; use @Mockable(.buildPlugin)"
+                    )
+                }
+            }
+        }
     }
 
     /// The import statements mocks need for declarations from these units.
@@ -495,36 +563,12 @@ final class Scanner {
         var closure = InheritanceClosure()
         for inherited in inheritedTypes(of: record.declaration) {
             for reference in try references(in: inherited, unit: record.unit) {
-                try rejectSuperclass(reference, of: record)
-                try closure.append(inheritanceClosure(of: reference, from: record.unit))
+                try closure.append(inheritanceClosure(of: reference, from: record.unit, inheritedBy: record.id.name))
             }
         }
         closure.append(record)
         closures[node] = closure
         return closure
-    }
-
-    private func rejectSuperclass(_ reference: TypeReference, of record: ProtocolRecord) throws {
-        guard !markerNames.contains(reference.name), try isClass(reference, from: record.unit) else {
-            return
-        }
-        throw sourceError(at: record, "superclass constraint '\(reference.name)' of protocol '\(record.id.name)' is not supported")
-    }
-
-    /// Whether a reference names `NSObject` or a class in the modules it can reach.
-    private func isClass(_ reference: TypeReference, from unit: Int) throws -> Bool {
-        let modules = reference.module.map { [$0] } ?? [units[unit].module] + units[unit].importedModules.sorted()
-        for module in modules where availableSourceModules.contains(module) {
-            try loadDeclarations(named: reference.name, in: module)
-            let id = DeclarationID(module: module, name: reference.name)
-            if protocols[id] != nil || aliases[id] != nil {
-                return false
-            }
-            if classes.contains(id) {
-                return true
-            }
-        }
-        return reference.name == "NSObject"
     }
 
     private func inheritanceClosure(of record: AliasRecord) throws -> InheritanceClosure {
@@ -542,28 +586,18 @@ final class Scanner {
 
         var closure = InheritanceClosure()
         for reference in try references(in: record.declaration.initializer.value, unit: record.unit) {
-            try closure.append(inheritanceClosure(of: reference, from: record.unit))
+            try closure.append(inheritanceClosure(of: reference, from: record.unit, inheritedBy: record.id.name))
         }
         closure.append(record)
         closures[node] = closure
         return closure
     }
 
-    private func inheritanceClosure(of reference: TypeReference, from unit: Int) throws -> InheritanceClosure {
-        if markerNames.contains(reference.name) {
-            return InheritanceClosure(marker: reference.name)
-        }
-        if reference.hasGenericArguments {
-            throw GeneratorError.source(
-                units[unit].location(of: units[unit].tree),
-                "generic inherited protocol references are not supported: '\(reference.name)'"
-            )
-        }
-        switch try resolve(reference, from: unit) {
-            case let .protocolDecl(id):
-                return try inheritanceClosure(of: uniqueProtocol(id, referencedFrom: unit))
-            case let .alias(id):
-                return try inheritanceClosure(of: uniqueAlias(id, referencedFrom: unit))
+    private func inheritanceClosure(of reference: TypeReference, from unit: Int, inheritedBy name: String) throws -> InheritanceClosure {
+        switch try resolve(reference, from: unit, inheritedBy: name) {
+            case let .protocolDecl(record): try inheritanceClosure(of: record)
+            case let .alias(record): try inheritanceClosure(of: record)
+            case let .marker(marker): InheritanceClosure(marker: marker)
         }
     }
 
@@ -589,74 +623,75 @@ final class Scanner {
         indent(declaration.trimmedDescription, by: 4)
     }
 
-    private func resolve(_ reference: TypeReference, from unit: Int) throws -> ResolvedDeclaration {
-        if let module = reference.module {
-            guard availableSourceModules.contains(module) else {
-                throw GeneratorError.source(
-                    units[unit].location(of: units[unit].tree),
-                    "inherited protocol '\(module).\(reference.name)' has no readable source available; \(unreadableModules)"
-                )
+    private func resolve(_ reference: TypeReference, from unit: Int, inheritedBy name: String) throws -> InheritedDeclaration {
+        let candidates: [DeclaredType]
+        if let module = reference.module, availableSourceModules.contains(module) {
+            let isTestable = units[unit].importedModules.contains { $0.module == module && $0.isTestable }
+            var visited = Set<String>()
+            candidates = try lookUp(
+                reference.name, in: module,
+                from: module == units[unit].module || isTestable ? .module : .package, visited: &visited
+            )
+        } else if reference.module == nil {
+            candidates = try lookUp(reference.name, from: unit)
+        } else {
+            candidates = []
+        }
+        if candidates.isEmpty, markerNames.contains(reference.name), reference.module.map(markerModules.contains) ?? true {
+            return .marker(reference.name)
+        }
+        func failure(_ message: String) -> GeneratorError {
+            .source(units[unit].location(of: units[unit].tree), message)
+        }
+        guard !reference.hasGenericArguments else {
+            throw failure("generic inherited protocol references are not supported: '\(reference.name)'")
+        }
+        if let module = reference.module, !availableSourceModules.contains(module) {
+            throw failure(
+                "inherited protocol '\(module).\(reference.name)' has no readable source available; \(unreadableModules)"
+            )
+        }
+        guard candidates.count < 2, let candidate = candidates.first else {
+            if !candidates.isEmpty {
+                throw failure("ambiguous inherited name '\(reference.name)': \(candidates.map(\.id.description).joined(separator: ", "))")
             }
-            try loadDeclarations(named: reference.name, in: module)
-            return try resolvedDeclaration(.init(module: module, name: reference.name), referencedFrom: unit)
+            if let module = reference.module {
+                throw failure("cannot resolve inherited name '\(module).\(reference.name)'")
+            }
+            if reference.name == "NSObject" {
+                throw superclassError(reference, from: unit, inheritedBy: name)
+            }
+            throw failure(
+                "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; \(unreadableModules)"
+            )
         }
-
-        let local = DeclarationID(module: units[unit].module, name: reference.name)
-        try loadDeclarations(named: reference.name, in: local.module)
-        if protocols[local] != nil || aliases[local] != nil {
-            return try resolvedDeclaration(local, referencedFrom: unit)
+        switch candidate.kind {
+            case .protocolDecl:
+                if let record = protocols[candidate.id]?.first(where: { $0.unit == candidate.unit }) {
+                    return .protocolDecl(record)
+                }
+            case .alias:
+                if let record = aliases[candidate.id]?.first(where: { $0.unit == candidate.unit }) {
+                    return .alias(record)
+                }
+            case .classDecl:
+                throw superclassError(reference, from: unit, inheritedBy: name)
+            case .other:
+                break
         }
-
-        let directlyImported = units[unit].importedModules.filter(availableSourceModules.contains)
-        let importedModules = try directlyImported
-            .union(directlyImported.flatMap { try reexportedModules(of: $0) })
-            .filter(availableSourceModules.contains)
-        for module in importedModules {
-            try loadDeclarations(named: reference.name, in: module)
-        }
-        let candidates = importedModules
-            .map { DeclarationID(module: $0, name: reference.name) }
-            .filter { protocols[$0] != nil || aliases[$0] != nil }
-            .sorted { $0.description < $1.description }
-
-        guard candidates.count == 1, let candidate = candidates.first else {
-            let detail = candidates.isEmpty
-                ? "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; \(unreadableModules)"
-                : "ambiguous inherited name '\(reference.name)': \(candidates.map(\.description).joined(separator: ", "))"
-            throw GeneratorError.source(units[unit].location(of: units[unit].tree), detail)
-        }
-        return try resolvedDeclaration(candidate, referencedFrom: unit)
+        throw failure("inherited type '\(candidate.id)' is not a protocol")
     }
 
-    private func resolvedDeclaration(_ id: DeclarationID, referencedFrom unit: Int) throws -> ResolvedDeclaration {
-        let protocolCount = protocols[id]?.count ?? 0
-        let aliasCount = aliases[id]?.count ?? 0
-        guard protocolCount + aliasCount == 1 else {
-            let message = protocolCount + aliasCount == 0
-                ? "cannot resolve inherited name '\(id)'"
-                : "ambiguous inherited declaration '\(id)'"
-            throw GeneratorError.source(units[unit].location(of: units[unit].tree), message)
-        }
-        return protocolCount == 1 ? .protocolDecl(id) : .alias(id)
-    }
-
-    private func uniqueProtocol(_ id: DeclarationID, referencedFrom unit: Int) throws -> ProtocolRecord {
-        guard let values = protocols[id], values.count == 1, let value = values.first else {
-            throw GeneratorError.source(units[unit].location(of: units[unit].tree), "ambiguous protocol '\(id)'")
-        }
-        return value
-    }
-
-    private func uniqueAlias(_ id: DeclarationID, referencedFrom unit: Int) throws -> AliasRecord {
-        guard let values = aliases[id], values.count == 1, let value = values.first else {
-            throw GeneratorError.source(units[unit].location(of: units[unit].tree), "ambiguous typealias '\(id)'")
-        }
-        return value
+    private func superclassError(_ reference: TypeReference, from unit: Int, inheritedBy name: String) -> GeneratorError {
+        .source(
+            units[unit].location(of: units[unit].tree),
+            "superclass constraint '\(reference.name)' of protocol '\(name)' is not supported"
+        )
     }
 
     private func references(in type: TypeSyntax, unit: Int) throws -> [TypeReference] {
-        if markerNames.contains(simpleName(type.trimmedDescription)) {
-            return [.init(module: nil, name: simpleName(type.trimmedDescription), hasGenericArguments: false)]
+        if type.is(SuppressedTypeSyntax.self), markerNames.contains(type.trimmedDescription) {
+            return [.init(module: nil, name: type.trimmedDescription, hasGenericArguments: false)]
         }
         if let composition = type.as(CompositionTypeSyntax.self) {
             return try composition.elements.flatMap { try references(in: $0.type, unit: unit) }
@@ -692,9 +727,8 @@ final class Scanner {
         access: AccessLevel,
         flattened: FlattenedProtocol
     ) throws -> PreparedMock {
-        let declaration = try hasCustomInheritance(root.declaration)
-            ? resolvedProtocol(root: root, flattened: flattened)
-            : root.declaration
+        let isDirect = flattened.records.count == 1 && flattened.aliases.isEmpty
+        let declaration = try isDirect ? root.declaration : resolvedProtocol(root: root, flattened: flattened)
         let input = MockGenerationInput(
             protocolSource: declaration.description,
             mockType: mockName(for: root.id.name),
@@ -718,7 +752,7 @@ final class Scanner {
             // A direct protocol's own requirements can be named exactly.
             let location = units[root.unit].location(of: root.declaration)
             if diagnostic.diagMessage.severity == .error {
-                let requirement = hasCustomInheritance(root.declaration) ? location : units[root.unit].location(of: diagnostic.node)
+                let requirement = isDirect ? units[root.unit].location(of: diagnostic.node) : location
                 throw GeneratorError.source(requirement, diagnostic.message)
             }
             warnings.append(SourceDiagnostic(location: location, message: diagnostic.message))
