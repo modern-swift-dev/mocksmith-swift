@@ -423,7 +423,8 @@ final class Scanner {
                 }
             }
             for requirement in record.declaration.genericWhereClause?.requirements ?? [] {
-                let text = requirement.trimmedDescription
+                // The element's own text would include its trailing comma.
+                let text = requirement.requirement.trimmedDescription
                 if seenRequirements.insert(text).inserted {
                     whereRequirements.append(text)
                 }

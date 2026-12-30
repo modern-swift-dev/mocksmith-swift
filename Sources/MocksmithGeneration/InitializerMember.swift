@@ -100,11 +100,10 @@ struct InitializerMember {
         usesRegistry = isGeneric || !availability.isEmpty
 
         let genericParameters = declaration.genericParameterClause?.parameters
-        genericTypes = ((genericParameters?.filter { $0.specifier == nil }.map { "\($0.name.text).self" } ?? [])
-            + opaqueParameters.map { "\($0.name).self" }).joined(separator: ", ")
-        packGenericNames = genericParameters?.compactMap { $0.specifier == nil ? nil : $0.name.text } ?? []
-        let allGenerics = (genericParameters?.map(\.trimmedDescription) ?? []) + opaqueParameters.map { "\($0.name): \($0.constraint)" }
-        genericClause = allGenerics.isEmpty ? "" : "<\(allGenerics.joined(separator: ", "))>"
+        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters)
+        genericTypes = generics.types
+        packGenericNames = generics.packNames
+        genericClause = generics.clause
         let rewrittenWhereClause = declaration.genericWhereClause.map { rewriteType($0, replacements: replacements, mockType: mockType) }
         whereClause = rewrittenWhereClause.map { " " + $0 } ?? ""
 

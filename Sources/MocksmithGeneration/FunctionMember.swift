@@ -142,14 +142,11 @@ struct FunctionMember {
         isRethrows = effects.isRethrows
         typedError = effects.typedError
 
-        let genericParameters = declaration.genericParameterClause?.parameters
-        let explicitGenerics = genericParameters?.map(\.trimmedDescription) ?? []
-        let allGenerics = explicitGenerics + opaqueParameters.map { "\($0.name): \($0.constraint)" }
-        genericClause = allGenerics.isEmpty ? "" : "<\(allGenerics.joined(separator: ", "))>"
+        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters)
+        genericClause = generics.clause
         whereClause = declaration.genericWhereClause.map { " " + rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
-        genericTypes = ((genericParameters?.filter { $0.specifier == nil }.map { "\($0.name.text).self" } ?? [])
-            + opaqueParameters.map { "\($0.name).self" }).joined(separator: ", ")
-        packGenericNames = genericParameters?.compactMap { $0.specifier == nil ? nil : $0.name.text } ?? []
+        genericTypes = generics.types
+        packGenericNames = generics.packNames
 
         channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeralArgumentsType), \(outputType)>"
     }
