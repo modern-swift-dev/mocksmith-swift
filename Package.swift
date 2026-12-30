@@ -132,7 +132,11 @@ let package = Package(
         // Declares types named like those of Mocksmith and Swift, which would disturb other tests.
         .testTarget(
             name: "MocksmithNameClashTests",
-            dependencies: ["Mocksmith", "MocksmithTesting"],
+            dependencies: [
+                "Mocksmith",
+                "MocksmithTesting",
+                .product(name: "ExternalProtocols", package: "external-protocols")
+            ],
             plugins: ["MocksmithBuildPlugin"]
         ),
         .testTarget(

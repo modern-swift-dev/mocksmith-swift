@@ -576,6 +576,11 @@ final class Scanner {
         var visitedAliases = Set<SyntaxIdentifier>()
         func visit(_ names: TypeNames, from unit: Int, owner: ProtocolRecord?) throws {
             let members = try owner.map { try memberTypes(of: $0, naming: names) } ?? [:]
+            for module in names.qualified.filter(\.isSelector).map(\.base) {
+                let isReadable = availableSourceModules.contains(module)
+                types.includesImported = types.includesImported || isReadable
+                types.includesUnknown = types.includesUnknown || !isReadable && !swiftTypeNames.contains(module)
+            }
             for name in names.unqualified.union(names.membersOfSelf) {
                 switch members[name] {
                     case .associatedType:
@@ -685,32 +690,48 @@ final class Scanner {
         typeNames[record.id] = names
         let ownMemberTypes = try memberTypes(of: record, naming: names)
         let mockMemberTypes = try memberTypes(of: root)
-        var bases: [String: String] = [:]
+        var bases: [String: TypeNameBase] = [:]
+        var hiddenModules = Set<String>()
         for name in names.unqualified.sorted() {
+            if ownMemberTypes[name] == nil, names.qualified.contains(where: { $0.base == name && !$0.isSelector }), try isModule(name, in: record.unit) {
+                if try mockMemberTypes[name] != nil || isDeclared(name, in: scope) {
+                    hiddenModules.insert(name)
+                }
+                continue
+            }
             switch (ownMemberTypes[name], mockMemberTypes[name]) {
                 case (.alias, _):
                     // In a class, a type of its scope hides the alias of a protocol it conforms to.
-                    bases[name] = try lookUp(name, in: scope).isEmpty ? nil : "Self"
+                    bases[name] = try lookUp(name, in: scope).isEmpty ? nil : .protocolType
                 case (.associatedType, _):
                     continue
                 case let (nil, .associatedType(owner)):
-                    bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: owner)
+                    bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: owner).map(TypeNameBase.module)
                 case (nil, _):
                     guard !scope.isUniform else {
                         continue
                     }
-                    bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: nil)
-                    if bases[name] == nil, let module = try unambiguousModule(for: name, of: record, in: scope), mockMemberTypes[module] == nil {
-                        bases[name] = module
-                    }
+                    let module = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: nil)
+                        ?? unambiguousModule(for: name, of: record, in: scope)
+                    bases[name] = module.map(TypeNameBase.module)
             }
         }
-        guard !bases.isEmpty else {
+        guard !bases.isEmpty || !hiddenModules.isEmpty else {
             return record.declaration
         }
-        let qualified = TypeQualifier(bases: bases).qualify(record.declaration)
+        let qualified = TypeQualifier(bases: bases, modules: hiddenModules).qualify(record.declaration)
         qualifiedDeclarations.append(qualified)
         return qualified
+    }
+
+    /// Whether a name before a dot is a module in a file, which a type with the name would hide.
+    private func isModule(_ name: String, in unit: Int) throws -> Bool {
+        try (availableSourceModules.contains(name) || units[unit].importedModules.contains { $0.module == name }) && lookUp(name, from: unit).isEmpty
+    }
+
+    /// Whether a name is, or could be, a type in the generated file.
+    private func isDeclared(_ name: String, in scope: GeneratedScope) throws -> Bool {
+        try !lookUp(name, in: scope).isEmpty || conditionalTypes.contains(.init(module: targetModule, name: name))
     }
 
     /// The module to write before a type name, or nil when the name already
@@ -731,45 +752,25 @@ final class Scanner {
         }
         let conflict = memberType.map { "\($0.name).\(name)" } ?? generated.first?.id.description ?? "\(targetModule).\(name)"
         let type = record.id == root.id ? "type '\(name)'" : "type '\(name)' of inherited protocol '\(record.id.name)'"
-        let origin: String
         if let declaration = declared.first {
             // An ambiguous name is an error in the source, which the compiler reports.
-            guard declared.count == 1 else {
-                return nil
-            }
-            origin = declaration.id.module
-        } else if conditionalTypes.contains(.init(module: module, name: name)) {
+            return declared.count == 1 ? declaration.id.module : nil
+        }
+        if conditionalTypes.contains(.init(module: module, name: name)) {
             return nil
-        } else if let qualified = typeNames[record.id]?.qualified.filter({ $0.base == name }).min(by: { $0.name < $1.name }),
-                  availableSourceModules.contains(name) || units[record.unit].importedModules.contains(where: { $0.module == name }) {
-            let type = "\(qualified.base).\(qualified.name)"
-            throw sourceError(
-                at: root,
-                "cannot mock '\(root.id.name)': type '\(type)' of inherited protocol '\(record.id.name)' cannot be written in the mock "
-                    + "because '\(conflict)' has the same name as its module; "
-                    + "write it without its module name in '\(record.id.name)', or rename '\(conflict)'"
-            )
-        } else if try modulesWithoutSource(declaring: name, for: module, units[record.unit].importedModules).isEmpty {
-            origin = "Swift"
-        } else {
+        }
+        guard try modulesWithoutSource(declaring: name, for: module, units[record.unit].importedModules).isEmpty else {
             throw sourceError(
                 at: root,
                 "cannot mock '\(root.id.name)': \(type) comes from a module without readable source and has the same name as '\(conflict)'; "
                     + "write it with its module name in '\(record.id.name)', or rename '\(conflict)'"
             )
         }
-        guard try lookUp(origin, in: scope).isEmpty else {
-            throw sourceError(
-                at: root,
-                "cannot mock '\(root.id.name)': \(type) has the same name as '\(conflict)', "
-                    + "and cannot be written as '\(origin).\(name)' because a type is also named '\(origin)'"
-            )
-        }
-        return origin
+        return "Swift"
     }
 
     /// The module to write before a type name that could also come from an import
-    /// that only the generated file has. Nothing is written if that is impossible.
+    /// that only the generated file has.
     private func unambiguousModule(for name: String, of record: ProtocolRecord, in scope: GeneratedScope) throws -> String? {
         let unit = units[record.unit]
         let declared = try lookUp(name, from: record.unit)
@@ -781,8 +782,7 @@ final class Scanner {
             // The source compiles, so its own imports do not declare the name.
             try competing.subtract(modulesWithoutSource(declaring: name, for: unit.module, unit.importedModules))
         }
-        let isModuleHidden = try !lookUp(module, in: scope).isEmpty || conditionalTypes.contains(.init(module: targetModule, name: module))
-        return competing.isEmpty || isModuleHidden ? nil : module
+        return competing.isEmpty ? nil : module
     }
 
     /// The imported modules without readable source that could declare a type.
@@ -838,14 +838,16 @@ final class Scanner {
         let importedModules = Set(units[unit].importedModules.map(\.module))
         for qualified in names.qualified {
             let isReadable = availableSourceModules.contains(qualified.base)
-            guard isReadable || importedModules.contains(qualified.base), members[qualified.base] == nil,
-                  try lookUp(qualified.base, from: unit).isEmpty else {
-                continue
+            if !qualified.isSelector {
+                guard isReadable || importedModules.contains(qualified.base), members[qualified.base] == nil,
+                      try lookUp(qualified.base, from: unit).isEmpty else {
+                    continue
+                }
             }
             var visited = Set<String>()
             let declared = try lookUp(qualified.name, in: qualified.base, from: .module, visited: &visited)
             // An unqualified name that no readable source declares is left as it is.
-            try resolve("\(qualified.base).\(qualified.name)", declared, unresolved: isReadable ? nil : qualified.name)
+            try resolve(qualified.path, declared, unresolved: isReadable ? nil : qualified.name)
         }
         return types
     }

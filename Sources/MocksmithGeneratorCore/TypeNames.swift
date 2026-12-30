@@ -6,6 +6,13 @@ struct TypeNames {
     struct Qualified: Hashable {
         let base: String
         let name: String
+        /// Whether the base is a module selector, as in `Core::Event`, which can't name a type.
+        var isSelector = false
+
+        /// The name as written, without backticks.
+        var path: String {
+            base + (isSelector ? "::" : ".") + name
+        }
     }
 
     /// Names that Swift looks up outside the requirement, so neither its generic
@@ -15,7 +22,7 @@ struct TypeNames {
 
     /// Names written as members of `Self`.
     var membersOfSelf: Set<String> {
-        Set(qualified.filter { $0.base == "Self" }.map(\.name))
+        Set(qualified.filter { $0.base == "Self" && !$0.isSelector }.map(\.name))
     }
 
     init(in declaration: ProtocolDeclSyntax) {
@@ -78,7 +85,9 @@ private final class TypeNameCollector: SyntaxVisitor {
     }
 
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
-        if node.name.tokenKind != .keyword(.Self), !genericNames.contains(plainName(node.name.text)), !isCompilerAttribute(node) {
+        if let module = node.moduleSelector?.moduleName {
+            names.insert(TypeNames.Qualified(base: plainName(module.text), name: plainName(node.name.text), isSelector: true))
+        } else if node.name.tokenKind != .keyword(.Self), !genericNames.contains(plainName(node.name.text)), !isCompilerAttribute(node) {
             names.insert(plainName(node.name.text))
         }
         return .visitChildren
@@ -92,14 +101,26 @@ private final class TypeNameCollector: SyntaxVisitor {
     }
 }
 
-/// Writes unqualified type names as members of the module or type they belong to.
+/// What to write before a type name so that it keeps its meaning.
+enum TypeNameBase {
+    /// `Self.`, for an alias of a protocol.
+    case protocolType
+    /// A module selector, such as `Core::`, which finds the module beside a type with its name.
+    case module(String)
+}
+
+/// Writes type names with the module or type they belong to.
 final class TypeQualifier: SyntaxRewriter {
-    private let bases: [String: String]
+    private let bases: [String: TypeNameBase]
+    private let modules: Set<String>
     private var genericNames = Set<String>()
 
-    /// - Parameter bases: What to write before each name.
-    init(bases: [String: String]) {
+    /// - Parameters:
+    ///   - bases: What to write before each unqualified name.
+    ///   - modules: The modules that a type hides, so that `Core.Event` must be `Core::Event`.
+    init(bases: [String: TypeNameBase], modules: Set<String>) {
         self.bases = bases
+        self.modules = modules
     }
 
     func qualify(_ declaration: ProtocolDeclSyntax) -> ProtocolDeclSyntax {
@@ -118,14 +139,42 @@ final class TypeQualifier: SyntaxRewriter {
 
     override func visit(_ node: IdentifierTypeSyntax) -> TypeSyntax {
         let name = plainName(node.name.text)
-        guard let base = bases[name], !genericNames.contains(name), !isCompilerAttribute(node) else {
+        guard node.moduleSelector == nil, let base = bases[name], !genericNames.contains(name), !isCompilerAttribute(node) else {
             return super.visit(node)
         }
-        return TypeSyntax(MemberTypeSyntax(
+        switch base {
+            case .protocolType:
+                return TypeSyntax(MemberTypeSyntax(
+                    leadingTrivia: node.leadingTrivia,
+                    baseType: IdentifierTypeSyntax(name: .keyword(.Self)),
+                    name: node.name.trimmed,
+                    genericArgumentClause: node.genericArgumentClause.map(visit),
+                    trailingTrivia: node.trailingTrivia
+                ))
+            case let .module(module):
+                return selected(node.name, from: module, node.genericArgumentClause, replacing: node)
+        }
+    }
+
+    override func visit(_ node: MemberTypeSyntax) -> TypeSyntax {
+        guard let base = node.baseType.as(IdentifierTypeSyntax.self), base.moduleSelector == nil, base.genericArgumentClause == nil,
+              case let module = plainName(base.name.text), modules.contains(module), !genericNames.contains(module) else {
+            return super.visit(node)
+        }
+        return selected(node.name, from: module, node.genericArgumentClause, replacing: node)
+    }
+
+    private func selected(
+        _ name: TokenSyntax,
+        from module: String,
+        _ arguments: GenericArgumentClauseSyntax?,
+        replacing node: some SyntaxProtocol
+    ) -> TypeSyntax {
+        TypeSyntax(IdentifierTypeSyntax(
             leadingTrivia: node.leadingTrivia,
-            baseType: IdentifierTypeSyntax(name: base == "Self" ? .keyword(.Self) : .identifier(escapedIdentifier(base))),
-            name: node.name.trimmed,
-            genericArgumentClause: node.genericArgumentClause.map(visit),
+            moduleSelector: ModuleSelectorSyntax(moduleName: .identifier(escapedIdentifier(module))),
+            name: name.trimmed,
+            genericArgumentClause: arguments.map(visit),
             trailingTrivia: node.trailingTrivia
         ))
     }

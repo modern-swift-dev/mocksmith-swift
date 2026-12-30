@@ -206,7 +206,7 @@ private struct SameTypeSolver {
 
     /// `A` for the types `A` and `Self.A`.
     private func memberName(_ type: TypeSyntax) -> String? {
-        if let identifier = type.as(IdentifierTypeSyntax.self), identifier.genericArgumentClause == nil {
+        if let identifier = type.as(IdentifierTypeSyntax.self), identifier.genericArgumentClause == nil, identifier.moduleSelector == nil {
             return plainName(identifier.name.text)
         }
         guard let member = type.as(MemberTypeSyntax.self), member.genericArgumentClause == nil,

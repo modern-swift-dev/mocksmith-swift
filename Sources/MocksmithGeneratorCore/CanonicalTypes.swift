@@ -74,6 +74,9 @@ struct CanonicalTypes {
         switch type.as(TypeSyntaxEnum.self) {
             case let .identifierType(identifier):
                 let name = plainName(identifier.name.text)
+                if let module = identifier.moduleSelector?.moduleName {
+                    return named("\(plainName(module.text))::\(name)", name, identifier.genericArgumentClause)
+                }
                 return genericTypes[name] ?? named(name, name, identifier.genericArgumentClause)
             case let .memberType(member):
                 let name = plainName(member.name.text)

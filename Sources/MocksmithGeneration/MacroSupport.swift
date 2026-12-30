@@ -300,7 +300,7 @@ func recordedType(_ type: TypeSyntax) -> TypeSyntax {
 
 /// Whether a type is spelled as Swift's `Void`, which an associated type can hide.
 func isVoidType(_ type: TypeSyntax, replacements: [String: String]) -> Bool {
-    replacements["Void"] == nil && isVoidType(type)
+    (replacements["Void"] == nil || type.as(IdentifierTypeSyntax.self)?.moduleSelector != nil) && isVoidType(type)
 }
 
 private func isVoidType(_ type: TypeSyntax) -> Bool {
@@ -317,7 +317,7 @@ private func isVoidType(_ type: TypeSyntax) -> Bool {
         return false
     }
     if let identifier = type.as(IdentifierTypeSyntax.self) {
-        return identifier.name.text == "Void"
+        return identifier.name.text == "Void" && (identifier.moduleSelector.map { $0.moduleName.text == "Swift" } ?? true)
     }
     if let member = type.as(MemberTypeSyntax.self),
        member.name.text == "Void",

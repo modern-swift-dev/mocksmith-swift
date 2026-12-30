@@ -92,7 +92,10 @@ private final class TypeNameCollector: SyntaxVisitor {
     }
 
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
-        names.insert(plainName(node.name.text))
+        // A name with a module selector is never a generic parameter.
+        if node.moduleSelector == nil {
+            names.insert(plainName(node.name.text))
+        }
         return .visitChildren
     }
 

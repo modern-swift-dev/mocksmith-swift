@@ -194,7 +194,8 @@ func nonisolatedRequirement(_ declaration: DeclSyntax, inActor: Bool) -> DeclSyn
 }
 
 func simpleName(_ text: String) -> String {
-    text.split(separator: ".").last.map(String.init) ?? text
+    // `Core.Name` and `Core::Name` both name a member of a module.
+    text.split { $0 == "." || $0 == ":" }.last.map(String.init) ?? text
 }
 
 func sanitize(_ value: String) -> String {
