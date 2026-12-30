@@ -18,6 +18,8 @@ package struct MockGenerator {
     private let isObjectiveC: Bool
     private let configurationIsolation: String
     private let access: String
+    /// Set for a `nonisolated` protocol, whose mock must not take the module's default isolation.
+    private let isNonisolated: Bool
 
     package init(
         protocolDecl: ProtocolDeclSyntax,
@@ -40,6 +42,7 @@ package struct MockGenerator {
         // out of isolation; the runtime protocols they witness are nonisolated.
         configurationIsolation = "nonisolated "
         self.access = access ?? Self.declaredAccess(of: protocolDecl)
+        isNonisolated = !isActor && protocolDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
     }
 
     private static func declaredAccess(of protocolDecl: ProtocolDeclSyntax) -> String {
@@ -359,13 +362,13 @@ package struct MockGenerator {
         let staticDSL = staticMembers.isEmpty ? "" : """
 
 
-            \(access)struct StaticGiven {
+            \(access)\(isolation)struct StaticGiven {
                 fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticGivenFactories)
             }
 
-            \(access)struct StaticVerify {
+            \(access)\(isolation)struct StaticVerify {
                 fileprivate let _mocksmithMock: \(mockType).Type
                 fileprivate let _mocksmithCount: Count
                 fileprivate let _mocksmithReport: (VerificationResult) -> Void
@@ -373,26 +376,26 @@ package struct MockGenerator {
         \(staticVerifyFactories)
             }
 
-            \(access)struct StaticCalls {
+            \(access)\(isolation)struct StaticCalls {
                 fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticCallsFactories)
             }
 
-            \(access)struct StaticMockState {
+            \(access)\(isolation)struct StaticMockState {
                 fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticStateFactories)
             }
 
-            \(access)struct StaticOrderExpect {
+            \(access)\(isolation)struct StaticOrderExpect {
                 fileprivate let _mocksmithMock: \(mockType).Type
                 fileprivate let _mocksmithOrder: InOrder
 
         \(staticOrderFactories)
             }
 
-            \(access)struct StaticPerform {
+            \(access)\(isolation)struct StaticPerform {
                 fileprivate let _mocksmithMock: \(mockType).Type
 
         \(staticPerformFactories)
@@ -420,7 +423,7 @@ package struct MockGenerator {
         """
 
         let superclass = isObjectiveC ? "Foundation.NSObject, " : ""
-        return attributePrefix + access + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
+        return attributePrefix + access + (isNonisolated ? "nonisolated " : "") + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
             + typealiasSection
             + defaultPolicy
             + genericRegistry
@@ -428,25 +431,25 @@ package struct MockGenerator {
             + unverifiedInvocations
             + channelSection
             + defaultInitializer
-            + "    \(access)struct Given {\n"
+            + "    \(access)\(isolation)struct Given {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\(givenSection)\n"
             + "    }\n\n"
-            + "    \(access)struct Verify {\n"
+            + "    \(access)\(isolation)struct Verify {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\n"
             + "        fileprivate let _mocksmithCount: Count\n"
             + "        fileprivate let _mocksmithReport: (VerificationResult) -> Void\(verifySection)\n"
             + "    }\n\n"
-            + "    \(access)struct Calls {\n"
+            + "    \(access)\(isolation)struct Calls {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
             + "    }\n\n"
-            + "    \(access)struct MockState {\n"
+            + "    \(access)\(isolation)struct MockState {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
             + "    }\n\n"
-            + "    \(access)struct OrderExpect {\n"
+            + "    \(access)\(isolation)struct OrderExpect {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\n"
             + "        fileprivate let _mocksmithOrder: InOrder\(orderSection)\n"
             + "    }\n\n"
-            + "    \(access)struct Perform {\n"
+            + "    \(access)\(isolation)struct Perform {\n"
             + "        fileprivate let _mocksmithMock: \(mockType)\(performSection)\n"
             + "    }\n\n"
             + "    \(access)\(isolation)func given() -> Given { Given(_mocksmithMock: self) }\n"

@@ -352,7 +352,8 @@ These members use a transient channel: arguments are borrowed and never retained
 - associated and primary associated types with constraints;
 - overloads, variadics, `inout` snapshots, and copyable ownership modifiers;
 - `Self` inputs/results and dependent `Self.Associated` paths;
-- `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation.
+- `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation;
+- targets that set `MainActor` default isolation, including parents from modules that don't.
 
 Overloads that differ only in their return type take a leading `returning:` metatype in every helper:
 

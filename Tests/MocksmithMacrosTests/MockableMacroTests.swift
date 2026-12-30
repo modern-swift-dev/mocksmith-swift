@@ -53,30 +53,30 @@
                         configure(self)
                     }
 
-                    struct Given {
+                    nonisolated struct Given {
                         fileprivate let _mocksmithMock: EmptyMock
                     }
 
-                    struct Verify {
+                    nonisolated struct Verify {
                         fileprivate let _mocksmithMock: EmptyMock
                         fileprivate let _mocksmithCount: Count
                         fileprivate let _mocksmithReport: (VerificationResult) -> Void
                     }
 
-                    struct Calls {
+                    nonisolated struct Calls {
                         fileprivate let _mocksmithMock: EmptyMock
                     }
 
-                    struct MockState {
+                    nonisolated struct MockState {
                         fileprivate let _mocksmithMock: EmptyMock
                     }
 
-                    struct OrderExpect {
+                    nonisolated struct OrderExpect {
                         fileprivate let _mocksmithMock: EmptyMock
                         fileprivate let _mocksmithOrder: InOrder
                     }
 
-                    struct Perform {
+                    nonisolated struct Perform {
                         fileprivate let _mocksmithMock: EmptyMock
                     }
 
@@ -458,8 +458,8 @@
                         "public final class ServiceMock: Service, Mock, InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable, StaticMock, InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
                     )
             )
-            XCTAssertTrue(source.contains("public struct Calls"))
-            XCTAssertTrue(source.contains("public struct StaticCalls"))
+            XCTAssertTrue(source.contains("public nonisolated struct Calls"))
+            XCTAssertTrue(source.contains("public nonisolated struct StaticCalls"))
             XCTAssertTrue(source.contains("public init() { _mocksmithDefaultPolicy = .strict }"))
             XCTAssertTrue(source.contains("public init(defaults: MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }"))
             XCTAssertTrue(source.contains("public nonisolated var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))

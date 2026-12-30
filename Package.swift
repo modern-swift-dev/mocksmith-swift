@@ -108,6 +108,16 @@ let package = Package(
             plugins: ["MocksmithBuildPlugin"]
         ),
         .testTarget(
+            name: "MocksmithDefaultIsolationTests",
+            dependencies: [
+                "Mocksmith",
+                "MocksmithTesting",
+                .product(name: "ExternalProtocols", package: "external-protocols")
+            ],
+            swiftSettings: [.defaultIsolation(MainActor.self)],
+            plugins: ["MocksmithBuildPlugin"]
+        ),
+        .testTarget(
             name: "MocksmithSamples",
             dependencies: ["Mocksmith", "MocksmithTesting", "MocksmithXCTest"],
             path: "samples/Tests",

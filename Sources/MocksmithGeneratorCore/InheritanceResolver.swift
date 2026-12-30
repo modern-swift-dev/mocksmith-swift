@@ -668,9 +668,10 @@ final class Scanner {
                 return text
             }
             .joined(separator: "\n")
+        let isolation = inheritsNonisolated(flattened.records) ? "nonisolated " : ""
         let source = """
         \(attributeLines.joined(separator: "\n"))
-        private protocol \(carrierName)\(primary)\(inheritance)\(whereClause) {
+        private \(isolation)protocol \(carrierName)\(primary)\(inheritance)\(whereClause) {
         \(members)
         }
         """
@@ -680,6 +681,22 @@ final class Scanner {
             throw sourceError(at: root, "cannot parse resolved protocol '\(root.id.name)'")
         }
         return declaration
+    }
+
+    /// A mock isolated by its module's default cannot conform to a nonisolated parent. Another module's
+    /// default isolation is unknown, so its unannotated protocols count too: a nonisolated mock also
+    /// satisfies isolated requirements. Any attribute that could name a global actor keeps its isolation.
+    private func inheritsNonisolated(_ records: [ProtocolRecord]) -> Bool {
+        let unisolatedAttributes = Set(["Mockable", "available", "objc", "preconcurrency", "_spi"])
+        let mayHaveGlobalActor = records.contains { record in
+            record.declaration.attributes.contains { element in
+                element.as(AttributeSyntax.self).map { !unisolatedAttributes.contains(simpleName($0.attributeName.trimmedDescription)) } ?? true
+            }
+        }
+        return !mayHaveGlobalActor && records.contains { record in
+            record.id.module != targetModule
+                || record.declaration.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+        }
     }
 
     private func sourceError(at record: ProtocolRecord, _ message: String) -> GeneratorError {

@@ -230,7 +230,7 @@ struct FunctionMember {
         guard isTransient, parameters.count > 1 else {
             return nil
         }
-        return "    \(access)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }.joined(separator: "\n") + "\n    }"
+        return "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }.joined(separator: "\n") + "\n    }"
     }
 
     var matcherClosure: String {
