@@ -48,7 +48,7 @@ private protocol WeatherService {
 }
 ```
 
-A mock has its protocol's access level, including one that comes from an enclosing `public` or `package` extension. In a target that enables `InternalImportsByDefault`, the plugin adds the public imports that public mocks need; a file with a public `.macro` protocol must itself use `public import Mocksmith`.
+A mock has its protocol's access level, including one that comes from an enclosing `public` or `package` extension. In a target that enables `InternalImportsByDefault`, the plugin adds the public imports that public mocks need; a file with a public `.macro` protocol must itself use `public import Mocksmith`. If a public mock uses a type that the plugin can't read, such as `Date`, the plugin can't tell which module declares it, so it keeps every public import and Swift warns about the ones that nothing uses. Move that protocol to a file without other public imports if the target treats warnings as errors.
 
 Direct protocols using `.macro` do not require the plugin. Protocols with custom inheritance still require it.
 

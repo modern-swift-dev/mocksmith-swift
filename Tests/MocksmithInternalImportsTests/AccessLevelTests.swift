@@ -20,6 +20,26 @@ struct AccessLevelTests {
         #expect(package.next(after: date) == ExternalAppointment(date: date))
     }
 
+    @Test func `public mocks only repeat the public imports they need`() throws {
+        let own = OwnTypesServiceMock()
+        Given(own).value(.value(PublicStep(index: 1))).willReturn(PublicStep(index: 2))
+        #expect(own.value(PublicStep(index: 1))?.index == 2)
+
+        let standard = StandardTypesServiceMock()
+        Given(standard).name().willReturn("name")
+        Given(standard).value(.any).willReturn(["one": 1])
+        #expect(standard.name() == "name")
+        #expect(try standard.value(1) == ["one": 1])
+
+        let aliased = AliasedTypesServiceMock()
+        Given(aliased).value(.any).willReturn(3)
+        #expect(aliased.value(Date()) == 3)
+
+        let package = PackageOnlyServiceMock()
+        Given(package).value(.any).willReturn(4)
+        #expect(package.value(1) == 4)
+    }
+
     @Test func `internal mocks do not repeat public imports`() {
         let mock = InternalServiceMock()
         let date = Date(timeIntervalSince1970: 0)

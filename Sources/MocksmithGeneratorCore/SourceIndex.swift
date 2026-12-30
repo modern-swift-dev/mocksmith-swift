@@ -5,7 +5,7 @@ struct SourceInput {
     let path: String
     let source: String
     /// Whether the file can matter to mocks without inherited requirements.
-    let mayDeclareProtocols: Bool
+    let mayAffectDirectMocks: Bool
     /// Computed from the bytes read from disk, so each file is read only once.
     let digest: String
 
@@ -46,8 +46,8 @@ struct SourceSnapshot: Codable, Equatable {
         self.init(
             modules: Set(arguments.modules.map(\.name)).sorted(),
             dependencies: [],
-            contents: inputs.filter(\.mayDeclareProtocols),
-            typeSources: inputs.filter { !$0.mayDeclareProtocols }
+            contents: inputs.filter(\.mayAffectDirectMocks),
+            typeSources: inputs.filter { !$0.mayAffectDirectMocks }
         )
     }
 
@@ -103,10 +103,14 @@ struct SourceSnapshot: Codable, Equatable {
                 let mayDeclareProtocols = data.withUnsafeBytes { bytes in
                     ["Mockable", "protocol", "typealias", "@_exported"].contains { containsText($0, in: bytes) }
                 }
+                // The imports of a generated file follow those of the whole target.
+                let mayRestrictImports = data.withUnsafeBytes { bytes in
+                    restrictedImportTexts.contains { containsText($0, in: bytes) }
+                }
                 let mayDeclareTypes = data.withUnsafeBytes { bytes in
                     typeKeywords.contains { containsText($0, in: bytes) }
                 }
-                guard mayDeclareProtocols || mayDeclareTypes else {
+                guard mayDeclareProtocols || mayRestrictImports || mayDeclareTypes else {
                     continue
                 }
                 // Text that declares only types may contain anything outside their names.
@@ -119,13 +123,16 @@ struct SourceSnapshot: Codable, Equatable {
                 }
                 sources.append(SourceInput(
                     module: module.name, path: path, source: source,
-                    mayDeclareProtocols: mayDeclareProtocols, digest: SHA256.hexDigest(of: data)
+                    mayAffectDirectMocks: mayDeclareProtocols || mayRestrictImports, digest: SHA256.hexDigest(of: data)
                 ))
             }
         }
         return sources
     }
 }
+
+/// How an import with less than public access starts.
+let restrictedImportTexts = ["private import", "internal import", "package import"]
 
 /// The keywords that declare types besides protocols and their aliases.
 let typeKeywords = ["class", "struct", "enum", "actor"]

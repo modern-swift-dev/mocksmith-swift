@@ -202,6 +202,14 @@ struct GeneratedScope {
     let isUniform: Bool
 }
 
+/// What public imports the signatures of public mocks could need.
+struct ExposedTypes {
+    /// Whether a type comes from a module with readable source.
+    var includesImported = false
+    /// Whether a type could come from any import.
+    var includesUnknown = false
+}
+
 struct FlattenedProtocol {
     /// The annotated protocol as the generated file must spell it.
     let root: ProtocolDeclSyntax
@@ -225,8 +233,8 @@ final class Scanner {
     private let modules: [ModuleInput]
     private var units: [SourceUnit] = []
     private let availableSourceModules: Set<String>
-    /// Whether any root mock inherits requirements, which is the only case that
-    /// needs sources beyond the target module's own `@Mockable` candidates.
+    /// Whether any root mock needs sources beyond the target module's own
+    /// `@Mockable` candidates.
     let usesDependencySources: Bool
     private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
     private var aliases: [DeclarationID: [AliasRecord]] = [:]
@@ -459,13 +467,21 @@ final class Scanner {
         try validateMacroMarkers()
         var preparedMocks: [String: [PreparedMock]] = [:]
         var contributingUnits: [String: Set<Int>] = [:]
+        var exposedRecords: [String: [ProtocolRecord]] = [:]
+        var publicPaths = Set<String>()
         for root in roots {
             try loadDeclarations(named: root.id.name, in: root.id.module)
             if protocols[root.id]?.count != 1 {
                 throw sourceError(at: root, "ambiguous top-level protocol '\(root.id.name)' in module '\(root.id.module)'")
             }
-            _ = try AccessLevel.read(from: root, units: units)
+            let access = try AccessLevel.read(from: root, units: units)
             let closure = try inheritanceClosure(of: root)
+            if access != .internalAccess {
+                exposedRecords[units[root.unit].path, default: []] += closure.protocols
+            }
+            if access == .public {
+                publicPaths.insert(units[root.unit].path)
+            }
             contributingUnits[units[root.unit].path, default: []].formUnion(closure.protocols.map(\.unit) + closure.aliases.map(\.unit))
         }
         let scopes = contributingUnits.reduce(into: [String: GeneratedScope]()) { scopes, contribution in
@@ -482,9 +498,13 @@ final class Scanner {
 
         var files: [String: GeneratedFile] = [:]
         for (path, mocks) in preparedMocks {
-            let input = FileGenerationInput(
+            let input = try FileGenerationInput(
                 mocks: mocks.map(\.input),
-                imports: imports(of: contributingUnits[path] ?? [], isPublic: mocks.contains { !$0.input.access.isEmpty })
+                imports: imports(
+                    of: contributingUnits[path] ?? [],
+                    exposing: exposedRecords[path] ?? [],
+                    mockAccess: publicPaths.contains(path) ? .public : exposedRecords[path] == nil ? .internalAccess : .package
+                )
             )
             // Locations may move without changing the input, so keep the fresh warnings.
             let warnings = mocks.flatMap(\.warnings)
@@ -528,17 +548,68 @@ final class Scanner {
         }
     }
 
-    /// The import statements mocks need for declarations from these units.
-    private func imports(of contributingUnits: Set<Int>, isPublic: Bool) -> [String] {
-        var imports = GeneratedImports(isPublic: isPublic)
+    /// The import statements mocks need for declarations from these units, when
+    /// public or package mocks declare the requirements of `exposedRecords`.
+    private func imports(
+        of contributingUnits: Set<Int>,
+        exposing exposedRecords: [ProtocolRecord],
+        mockAccess: AccessLevel
+    ) throws -> [String] {
+        var exposedTypes: ExposedTypes?
+        var imports = GeneratedImports(mockAccess: mockAccess, restrictedModules: restrictedModules) { module in
+            let types = try exposedTypes ?? self.exposedTypes(of: exposedRecords)
+            exposedTypes = types
+            return module == "Mocksmith" || types.includesUnknown || types.includesImported && self.availableSourceModules.contains(module)
+        }
         for unit in contributingUnits.map({ units[$0] }) {
             if unit.module != targetModule {
-                imports.insert(parentModule: unit.module)
+                imports.insert(module: unit.module)
             }
             imports.insert(importStatements(in: unit.imports, excluding: targetModule), fromTarget: unit.module == targetModule)
         }
-        return imports.statements
+        return try imports.statements()
     }
+
+    /// Where the types come from that the requirements of these protocols mention.
+    private func exposedTypes(of records: [ProtocolRecord]) throws -> ExposedTypes {
+        var types = ExposedTypes()
+        var visitedAliases = Set<SyntaxIdentifier>()
+        func visit(_ names: TypeNames, from unit: Int, owner: ProtocolRecord?) throws {
+            let members = try owner.map { try memberTypes(of: $0, naming: names) } ?? [:]
+            for name in names.unqualified.union(names.membersOfSelf) {
+                switch members[name] {
+                    case .associatedType:
+                        continue
+                    case let .alias(alias, unit, owner):
+                        // An alias exposes the types that it stands for.
+                        if visitedAliases.insert(alias.id).inserted {
+                            try visit(TypeNames(in: alias), from: unit, owner: owner)
+                        }
+                    case nil:
+                        let declared = try lookUp(name, from: unit)
+                        let isModule = availableSourceModules.contains(name) && names.qualified.contains { $0.base == name }
+                        types.includesImported = types.includesImported || isModule || declared.contains { $0.id.module != targetModule }
+                        types.includesUnknown = types.includesUnknown || declared.isEmpty && !isModule && !swiftTypeNames.contains(name)
+                        for alias in declared.flatMap({ aliases[$0.id] ?? [] }) where visitedAliases.insert(alias.declaration.id).inserted {
+                            try visit(TypeNames(in: alias.declaration), from: alias.unit, owner: nil)
+                        }
+                }
+            }
+        }
+        for record in records {
+            try visit(TypeNames(in: record.declaration), from: record.unit, owner: record)
+        }
+        return types
+    }
+
+    /// The modules that any file of the target imports with less than public access.
+    private lazy var restrictedModules: Set<String> = {
+        let sources = target.contents.filter { input in restrictedImportTexts.contains { containsText($0, in: input.source) } }
+        let paths = Set(sources.map(\.path))
+        let loaded = units.filter { $0.module == targetModule && paths.contains($0.path) }
+        let missing = sources.filter { !loadedSources.contains(SourceKey(module: $0.module, path: $0.path)) }
+        return Set((loaded + Self.parse(missing)).flatMap { MocksmithGeneratorCore.restrictedModules(in: $0.imports) })
+    }()
 
     private func generatedScope(of indices: Set<Int>) -> GeneratedScope {
         let contributing = indices.map { units[$0] }

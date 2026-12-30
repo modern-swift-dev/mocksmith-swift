@@ -30,12 +30,17 @@ struct ImportedModule: Hashable {
 }
 
 func importedModules(in statements: CodeBlockItemListSyntax) -> [ImportedModule] {
-    statements.flatMap { item -> [ImportedModule] in
+    importDeclarations(in: statements).compactMap(ImportedModule.init)
+}
+
+/// The top-level imports, including those inside `#if` clauses.
+func importDeclarations(in statements: CodeBlockItemListSyntax) -> [ImportDeclSyntax] {
+    statements.flatMap { item -> [ImportDeclSyntax] in
         if let declaration = item.item.as(ImportDeclSyntax.self) {
-            return ImportedModule(declaration).map { [$0] } ?? []
+            return [declaration]
         }
         return item.item.as(IfConfigDeclSyntax.self)?.clauses.flatMap { clause in
-            clause.elements?.as(CodeBlockItemListSyntax.self).map(importedModules) ?? []
+            clause.elements?.as(CodeBlockItemListSyntax.self).map(importDeclarations) ?? []
         } ?? []
     }
 }

@@ -41,6 +41,8 @@ let package = Package(
                 .product(name: "ExtUsed", package: "External"),
                 .product(name: "ExtUnused", package: "External"),
                 .product(name: "Données", package: "External"),
+                .product(name: "extension", package: "External"),
+                .product(name: "operator", package: "External"),
                 .product(name: "Mocksmith", package: {json.dumps(root.name)}),
             ],
             plugins: [.plugin(name: "MocksmithBuildPlugin", package: {json.dumps(root.name)})]
@@ -72,7 +74,7 @@ let package = Package(
 import PackageDescription
 let package = Package(
     name: "External",
-    products: ["ExtUsed", "ExtUnused", "ExtDeep", "Données"].map { .library(name: $0, targets: [$0]) },
+    products: ["ExtUsed", "ExtUnused", "ExtDeep", "Données", "extension", "operator"].map { .library(name: $0, targets: [$0]) },
     targets: [
         .target(name: "ExtUsed", dependencies: ["ExtTransitive", "ExtNotImported"]),
         .target(name: "ExtTransitive"),
@@ -80,6 +82,8 @@ let package = Package(
         .target(name: "ExtUnused"),
         .target(name: "ExtDeep"),
         .target(name: "Données"),
+        .target(name: "extension"),
+        .target(name: "operator"),
     ]
 )
 ''')
@@ -92,6 +96,10 @@ let package = Package(
         write_source(external, "Données", [])
         with (external / "Sources/Données/Données.swift").open("a") as source:
             source.write("public protocol UnicodeParent { func donnees() -> Int }\n")
+        for keyword in ("extension", "operator"):
+            write_source(external, keyword, [])
+            (external / f"Sources/{keyword}/{keyword}.swift").write_text(
+                f"public protocol {keyword.capitalize()}Parent {{ func {keyword}Value() -> Int }}\n")
         # The plugin has nothing to generate for a target without Swift sources.
         (package / "Sources/CTarget/include").mkdir(parents=True)
         (package / "Sources/CTarget/include/CTarget.h").write_text("int c_target(void);\n")
@@ -199,6 +207,18 @@ func useChildMock() -> ChildMock { ChildMock() }
             "QualifiedBackticks": ("import `Données`", "`Données`.UnicodeParent"),
         })
         build("Import forms with backticks")
+        # Without InternalImportsByDefault, a module imported as internal anywhere in
+        # the target needs an access level on each import, also in generated files.
+        write_import_forms({
+            "Keyword": ("import `operator`", "OperatorParent"),
+            "Internal": ("internal import `extension`", "ExtensionParent"),
+            "InternalScoped": ("internal import protocol `extension`.ExtensionParent", "ExtensionParent"),
+            "InternalPreconcurrency": ("@preconcurrency internal import `extension`", "ExtensionParent"),
+            "InternalTestable": ("@testable internal import `extension`", "ExtensionParent"),
+            "InternalConditional": ("#if canImport(`extension`)\ninternal import `extension`\n#endif", "ExtensionParent"),
+        })
+        build("Import forms with keywords and access levels")
+        assert "func operatorValue() -> Int" in generated_source() and "func extensionValue() -> Int" in generated_source()
 
     mode = "build command" if build_command else "prebuild command"
     print(f"Build plugin module, import form, and response-file checks passed ({mode}).")

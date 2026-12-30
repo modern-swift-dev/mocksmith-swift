@@ -85,13 +85,19 @@ func validateBuildPluginDeclarations(_ units: [SourceUnit]) throws {
     }
 }
 
+/// Whether mocks may depend on types and parents that other files declare. A public
+/// mock does if its file has a public import that only some types need.
 func requiresDependencySources(_ unit: SourceUnit) -> Bool {
-    unit.tree.statements.contains {
+    let hasPublicImport = importDeclarations(in: unit.imports).contains {
+        [.public, .package].contains(ImportAccess($0)) && ImportedModule($0)?.module != "Mocksmith"
+    }
+    return unit.tree.statements.contains {
         guard let declaration = $0.item.as(ProtocolDeclSyntax.self) else {
             return false
         }
+        let isExposed = DeclarationVisibility(declaration.modifiers) > .module
         return hasAttribute(named: "Mockable", in: declaration.attributes)
-            && mayInheritRequirements(declaration)
+            && (mayInheritRequirements(declaration) || isExposed && hasPublicImport)
     }
 }
 
