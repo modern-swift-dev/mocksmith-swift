@@ -106,6 +106,7 @@ public func VerifyNoMoreInteractions<M: _MocksmithExhaustiveStaticMock>(
 
 public extension CallHistory {
     /// Waits for matching calls and reports a test failure if the wait fails.
+    /// The guarantees and limits are those of `waitForCount(_:timeout:)`.
     func expectCount(
         _ count: Int,
         timeout: Duration,

@@ -140,6 +140,19 @@ public struct CallHistory<Arguments>: Sendable {
     }
 
     /// Waits until at least `count` matching calls have been recorded.
+    ///
+    /// It returns by `timeout`, and at once when its task is cancelled, even while an action of the mock
+    /// is still running. The wait covers the recording of the calls, not what happens afterwards:
+    ///
+    /// - A call is recorded before its action runs. A wait that is already suspended normally resumes
+    ///   after the action, but one that starts after the call was recorded, reaches its timeout, or is
+    ///   woken by another call to the same member can return before the action has finished.
+    /// - A call that `willSuspend` holds is recorded just before it can be resumed, so
+    ///   ``PendingCall/resume(returning:)`` can still return `false`. Wait for suspended calls with
+    ///   ``PendingCall/waitUntilCalled(count:timeout:)`` instead.
+    ///
+    /// - Throws: ``MockWaitError/timedOut(member:expectedCount:actualCount:)`` when fewer calls were
+    ///   recorded in time, or `CancellationError`.
     public func waitForCount(_ count: Int, timeout: Duration) async throws {
         precondition(count >= 0, "Call-history count must not be negative")
         guard count > 0 else {

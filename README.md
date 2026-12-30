@@ -211,7 +211,12 @@ let city = try calls.onlyArgument
 Verify(weather, 1).temperature(for: .value(city))
 ```
 
-Histories also provide optional `firstArgument`, `lastArgument`, and `argument(at:)` access. `waitForCount` requires an explicit timeout and throws `MockWaitError.timedOut` if the count is not reached.
+Histories also provide optional `firstArgument`, `lastArgument`, and `argument(at:)` access. `waitForCount` requires an explicit timeout and throws `MockWaitError.timedOut` if the count is not reached. It returns by that timeout, or at once when its task is cancelled, even while a `Perform` action is still running.
+
+A wait covers the recording of a call, not what follows it:
+
+- A wait that starts after the call was recorded can return before that call's `Perform` action has finished.
+- `waitForCount` can return just before a call held by `willSuspend` becomes resumable, in which case `resume` returns `false`. Use the control's `waitUntilCalled` for suspended calls.
 
 When importing a runner adapter, waits and required arguments can report directly at the caller:
 

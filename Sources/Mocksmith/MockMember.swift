@@ -197,8 +197,8 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     /// Records a call without running actions or producing an outcome. Generated initializers use
     /// this.
     public func record(_ arguments: Arguments) {
-        let waiters = state.withLock { recordInvocation(arguments, in: &$0) }
-        waiters.forEach { $0.resume() }
+        state.withLock { recordInvocation(arguments, in: &$0) }
+        resumeInvocationWaiters()
     }
 
     /// Returns a typed, observational history for invocations matching `matching`.
@@ -299,13 +299,14 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         // recording and snapshotting happen under the lock. Assigning the snapshot rather than returning
         // it from `withLock` avoids generic metadata lookups on every call.
         var snapshot: MockConfiguration<Arguments, Ephemeral, StubOutcome<Arguments, Ephemeral, Output>>?
-        let waiters = state.withLock { state in
+        state.withLock { state in
             snapshot = state.configuration
-            return recordInvocation(arguments, in: &state)
+            recordInvocation(arguments, in: &state)
         }
         let outcome = snapshot?.select(for: arguments, ephemeral: ephemeral)?.next()
         // Waiters resume only after the action ran, so a test woken by the call observes its effects.
-        waiters.forEach { $0.resume() }
+        // They stay registered meanwhile, so a timeout or cancellation still reaches them.
+        resumeInvocationWaiters()
         return outcome
     }
 
@@ -313,15 +314,19 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         state.withLock { $0.log.markVerified(sequences) }
     }
 
-    /// Assigning the sequence under the member lock keeps `log.sequences` sorted. Returns the
-    /// waiters to resume once the lock is released. An instance method rather than a `State` method,
-    /// because calling a method of the generic `State` looks up its metadata on every invocation.
-    private func recordInvocation(_ arguments: Arguments, in state: inout State) -> [CheckedContinuation<Void, any Error>] {
+    /// Assigning the sequence under the member lock keeps `log.sequences` sorted. An instance method
+    /// rather than a `State` method, because calling a method of the generic `State` looks up its
+    /// metadata on every invocation.
+    private func recordInvocation(_ arguments: Arguments, in state: inout State) {
         let sequence = nextMockInvocationSequence()
         state.log.sequences.append(sequence)
         state.invocationArguments.append(arguments)
         state.invocationGeneration &+= 1
-        return drainInvocationWaiters(in: &state)
+    }
+
+    private func resumeInvocationWaiters() {
+        let waiters = state.withLock { drainInvocationWaiters(in: &$0) }
+        waiters.forEach { $0.resume() }
     }
 
     private func drainInvocationWaiters(in state: inout State) -> [CheckedContinuation<Void, any Error>] {

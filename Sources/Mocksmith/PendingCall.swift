@@ -52,7 +52,8 @@ public final class PendingCall<Arguments, Output, Failure: Error>: Sendable {
         state.withLock { $0.pending.count }
     }
 
-    /// Waits until this pending outcome has accepted at least `count` invocations.
+    /// Waits until this pending outcome has accepted at least `count` invocations. They can be
+    /// resumed as soon as the wait returns, unless a `.fail(with:)` cancellation policy already failed them.
     public func waitUntilCalled(count: Int = 1, timeout: Duration) async throws {
         try await callHistory.waitForCount(count, timeout: timeout)
     }
