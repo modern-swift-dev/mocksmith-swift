@@ -154,8 +154,8 @@ package struct MockGenerator {
             if item.decl.is(TypeAliasDeclSyntax.self) {
                 continue
             }
-            if declaredParameters(of: item.decl).contains(where: { hasNestedOpaqueType($0.type) }) {
-                diagnose("opaque types nested inside a parameter type are not supported; use a generic parameter", at: item.decl, in: context)
+            if let message = unsupportedShapeMessage(for: item.decl) {
+                diagnose(message, at: item.decl, in: context)
                 valid = false
                 continue
             }
@@ -245,6 +245,57 @@ package struct MockGenerator {
         return []
     }
 
+    /// Names a shape that no generated mock can implement, whatever the rest of the requirement looks like.
+    private func unsupportedShapeMessage(for declaration: DeclSyntax) -> String? {
+        let parameters = declaredParameters(of: declaration)
+        if parameters.contains(where: { hasNestedOpaqueType($0.type) }) {
+            return "opaque types nested inside a parameter type are not supported; use a generic parameter"
+        }
+        let genericParameters = declaration.asProtocol(WithGenericParametersSyntax.self)?.genericParameterClause?.parameters
+        if genericParameters?.contains(where: { $0.specifier?.tokenKind == .keyword(.let) }) == true {
+            return "integer generic parameters are not supported yet"
+        }
+        let packCount = genericParameters?.count(where: { $0.specifier?.tokenKind == .keyword(.each) }) ?? 0
+        if packCount > 1 || (packCount == 1 && !supportsPack(declaration, parameters: parameters)) {
+            return "parameter packs currently require one pack parameter"
+        }
+        if let function = declaration.as(FunctionDeclSyntax.self) {
+            switch function.name.tokenKind {
+                case .binaryOperator,
+                     .postfixOperator,
+                     .prefixOperator:
+                    return "operator requirements are not supported; require a named method and implement the operator in a protocol extension"
+                default:
+                    return nil
+            }
+        }
+        let accessorBlock = declaration.as(SubscriptDeclSyntax.self)?.accessorBlock
+            ?? declaration.as(VariableDeclSyntax.self)?.bindings.first?.accessorBlock
+        if let accessor = unsupportedAccessor(accessorBlock) {
+            return "'\(accessor)' accessors are not supported; a mock can only implement 'get' and 'set'"
+        }
+        if let name = declaration.as(VariableDeclSyntax.self)?.bindings.first?.pattern.trimmedDescription.replacingOccurrences(of: "`", with: ""),
+           ["given", "perform", "_genericMockRegistry"].contains(name) || name.hasPrefix("_mocksmith") {
+            return "a property named '\(name)' conflicts with a member of the generated mock; rename the property"
+        }
+        return nil
+    }
+
+    private func supportsPack(_ declaration: DeclSyntax, parameters: [FunctionParameterSyntax]) -> Bool {
+        if let initializer = declaration.as(InitializerDeclSyntax.self), isTransientRequirement(initializer) {
+            // Noncopyable initializers record no arguments.
+            return true
+        }
+        guard parameters.count == 1, let type = parameters.first?.type else {
+            return false
+        }
+        if type.trimmedDescription.hasPrefix("repeat each ") {
+            return true
+        }
+        // An initializer has no answer or action, so it can also record a pack as one tuple.
+        return declaration.is(InitializerDeclSyntax.self) && !type.is(PackExpansionTypeSyntax.self)
+    }
+
     private func validate(_ function: FunctionDeclSyntax, in context: some MacroExpansionContext) -> Bool {
         let transient = isTransientRequirement(function)
         if transient, function.signature.parameterClause.parameters.contains(where: {
@@ -270,12 +321,6 @@ package struct MockGenerator {
         if transient, function.signature.parameterClause.parameters.count > 1,
            function.genericParameterClause != nil || hasOpaqueParameter(function.signature.parameterClause) {
             diagnose("generic multiargument noncopyable requirements are not supported yet; use a named wrapper parameter", at: function, in: context)
-            return false
-        }
-        if function.genericParameterClause?.parameters.contains(where: { $0.specifier != nil }) == true,
-           !(function.signature.parameterClause.parameters.count == 1 && function.signature.parameterClause.parameters.first?.type.trimmedDescription
-               .hasPrefix("repeat each ") == true) {
-            diagnose("parameter packs currently require one pack parameter", at: function, in: context)
             return false
         }
         if function.signature.returnClause?.type.trimmedDescription.contains("some ") == true {

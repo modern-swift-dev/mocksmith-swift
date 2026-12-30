@@ -441,6 +441,13 @@ Use `.void` for setup mocks whose unstubbed nonthrowing `Void` requirements shou
 
 ## Swift 6.4 limits
 
-Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported when `some` is the whole parameter type, not nested as in `[some P]`. Mocksmith doesn't support noncopyable associated types and diagnoses them precisely. Parameter packs currently require one pack parameter, and named noncopyable types require `@MockNoncopyable`.
+Distributed actors are unsupported. Protocol requirements cannot use opaque `some` results in Swift; `some` input parameters are supported when `some` is the whole parameter type, not nested as in `[some P]`. Mocksmith doesn't support noncopyable associated types and diagnoses them precisely. Parameter packs currently require one pack parameter, spelled `repeat each T`, and named noncopyable types require `@MockNoncopyable`.
+
+Operator requirements, integer generic parameters (`<let N: Int>`), and `borrow` and `mutate` accessors are unsupported. For an operator, require a named method and implement the operator in a protocol extension. Properties cannot be named `given` or `perform`, which every mock declares. Methods named `given()` or `perform()` are mocked, but calling them on the mock type itself is ambiguous with the mock's own methods, so call them through the protocol:
+
+```swift
+let service: any Service = mock
+service.perform()
+```
 
 Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph. Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported. Members on the noncopyable channel have three more limits: generic or `some` members with several arguments, and members that combine a `borrowing` parameter with other parameters, need a single named wrapper parameter (or no `borrowing`, if that parameter is copyable), and parameter packs aren't supported. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.

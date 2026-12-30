@@ -634,9 +634,11 @@ final class Scanner {
         for diagnostic in context.diagnostics {
             // Resolved requirements may come from several files. Anchor their diagnostics
             // to the annotated root, whose source is always available to the build system.
+            // A direct protocol's own requirements can be named exactly.
             let location = units[root.unit].location(of: root.declaration)
             if diagnostic.diagMessage.severity == .error {
-                throw GeneratorError.source(location, diagnostic.message)
+                let requirement = hasCustomInheritance(root.declaration) ? location : units[root.unit].location(of: diagnostic.node)
+                throw GeneratorError.source(requirement, diagnostic.message)
             }
             warnings.append(SourceDiagnostic(location: location, message: diagnostic.message))
         }

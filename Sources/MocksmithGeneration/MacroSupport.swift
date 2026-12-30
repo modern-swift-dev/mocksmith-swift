@@ -52,6 +52,17 @@ package func hasSetter(_ block: AccessorBlockSyntax?) -> Bool {
     return accessors.contains { $0.accessorSpecifier.tokenKind == .keyword(.set) }
 }
 
+/// The first accessor other than `get` and `set`, such as `borrow` or `mutate`,
+/// which a computed mock accessor cannot satisfy.
+func unsupportedAccessor(_ block: AccessorBlockSyntax?) -> String? {
+    guard let block, case let .accessors(accessors) = block.accessors else {
+        return nil
+    }
+    return accessors.map(\.accessorSpecifier).first {
+        $0.tokenKind != .keyword(.get) && $0.tokenKind != .keyword(.set)
+    }?.text
+}
+
 /// Finds a `~Copyable` suppression anywhere in a declaration without
 /// serializing it, so the check is structural and cheap.
 func containsNoncopyableSuppression(_ node: some SyntaxProtocol) -> Bool {
@@ -226,13 +237,21 @@ func isVoidType(_ type: TypeSyntax) -> Bool {
 /// Whether a parameter spells `some` anywhere but as its whole type, such as
 /// `[some P]` or `(some P)?`. Only a whole opaque type becomes a generic parameter.
 func hasNestedOpaqueType(_ type: TypeSyntax) -> Bool {
-    let recorded = recordedParameterType(type)
+    let recorded = unparenthesized(recordedParameterType(type))
     let nested = recorded.as(SomeOrAnyTypeSyntax.self).map { Syntax($0.constraint) } ?? Syntax(recorded)
     return nested.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .keyword(.some) }
 }
 
+private func unparenthesized(_ type: TypeSyntax) -> TypeSyntax {
+    guard let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first,
+          element.firstName == nil else {
+        return type
+    }
+    return unparenthesized(element.type)
+}
+
 func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, constraint: String)? {
-    guard let opaque = recordedParameterType(type).as(SomeOrAnyTypeSyntax.self),
+    guard let opaque = unparenthesized(recordedParameterType(type)).as(SomeOrAnyTypeSyntax.self),
           opaque.someOrAnySpecifier.tokenKind == .keyword(.some) else {
         return nil
     }

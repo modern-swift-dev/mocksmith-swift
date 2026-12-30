@@ -68,6 +68,56 @@
             #expect(try pluginMessage(for: value.requirement) == value.message)
         }
 
+        static let unsupportedShapes = [
+            Case(requirement: "init<each T>(_ count: Int, _ values: repeat each T)", message: onePackMessage),
+            Case(requirement: "init<each T>(_ values: repeat Array<each T>)", message: onePackMessage),
+            Case(requirement: "subscript<each T>(_ index: Int, _ values: repeat each T) -> Int { get }", message: onePackMessage),
+            Case(requirement: "subscript<each T>(_ values: (repeat each T)) -> Int { get }", message: onePackMessage),
+            Case(requirement: "subscript<each T>(_ values: repeat Array<each T>) -> Int { get }", message: onePackMessage),
+            Case(requirement: "subscript<each T>(_ index: Int) -> (repeat each T) { get }", message: onePackMessage),
+            Case(requirement: "func f<each T>(_ values: (repeat each T))", message: onePackMessage),
+            Case(requirement: "func f<each T, each U>(_ values: repeat each T) -> (repeat each U)", message: onePackMessage),
+            Case(requirement: "func f<let N: Int>(_ value: Vector<N>)", message: integerGenericMessage),
+            Case(requirement: "init<let N: Int>(_ value: Vector<N>)", message: integerGenericMessage),
+            Case(requirement: "subscript<let N: Int>(_ value: Vector<N>) -> Int { get set }", message: integerGenericMessage),
+            Case(requirement: "static func == (lhs: Self, rhs: Self) -> Bool", message: operatorMessage),
+            Case(requirement: "static func < (lhs: Self, rhs: Self) -> Bool", message: operatorMessage),
+            Case(requirement: "static func .+ (lhs: Self, rhs: Self) -> Self", message: operatorMessage),
+            Case(requirement: "static prefix func - (value: Self) -> Int", message: operatorMessage),
+            Case(requirement: "static prefix func ! (value: Self) -> Bool", message: operatorMessage),
+            Case(requirement: "static postfix func ++ (value: Self) -> Int", message: operatorMessage),
+            Case(requirement: "@MockNoncopyable var token: Token { borrow }", message: accessorMessage("borrow")),
+            Case(requirement: "var name: String { borrow mutate }", message: accessorMessage("borrow")),
+            Case(requirement: "@MockNoncopyable subscript(_ index: Int) -> Token { borrow }", message: accessorMessage("borrow")),
+            Case(requirement: "var given: Int { get }", message: reservedNameMessage("given")),
+            Case(requirement: "static var perform: Int { get set }", message: reservedNameMessage("perform")),
+            Case(requirement: "var `given`: Int { get }", message: reservedNameMessage("given")),
+            Case(requirement: "var _mocksmithDefaultPolicy: Int { get }", message: reservedNameMessage("_mocksmithDefaultPolicy")),
+            Case(requirement: "var _genericMockRegistry: Int { get }", message: reservedNameMessage("_genericMockRegistry")),
+            Case(
+                requirement: "func f(_ value: (some Hashable)?)",
+                message: "opaque types nested inside a parameter type are not supported; use a generic parameter"
+            )
+        ]
+
+        private static let onePackMessage = "parameter packs currently require one pack parameter"
+        private static let integerGenericMessage = "integer generic parameters are not supported yet"
+        private static let operatorMessage =
+            "operator requirements are not supported; require a named method and implement the operator in a protocol extension"
+
+        private static func accessorMessage(_ accessor: String) -> String {
+            "'\(accessor)' accessors are not supported; a mock can only implement 'get' and 'set'"
+        }
+
+        private static func reservedNameMessage(_ name: String) -> String {
+            "a property named '\(name)' conflicts with a member of the generated mock; rename the property"
+        }
+
+        @Test(arguments: unsupportedShapes) func `diagnoses unsupported requirement shapes`(_ value: Case) throws {
+            #expect(try macroMessages(for: value.requirement) == [value.message])
+            #expect(try pluginMessage(for: value.requirement) == value.message)
+        }
+
         static let overloads = [
             Case(
                 requirement: "init(value: Int); init(value: inout Int)",
@@ -123,9 +173,11 @@
                 "--target-module", "App", "--output", source.path, "Service.generated.swift", "--module", "App", source.path
             ])
             let error = try #require(throws: GeneratorError.self) { try generate(arguments) }
-            guard case let .source(_, message) = error else {
+            guard case let .source(location, message) = error else {
                 return nil
             }
+            // The requirement, not the protocol.
+            #expect(location.line == 2)
             return message
         }
     }
