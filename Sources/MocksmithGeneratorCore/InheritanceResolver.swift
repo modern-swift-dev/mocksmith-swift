@@ -813,11 +813,9 @@ final class Scanner {
         } else {
             return
         }
-        let location = units[record.unit].location(of: node)
-        let file = location.path.split(separator: "/").last ?? ""
         throw sourceError(
             at: root,
-            "cannot mock '\(root.id.name)': inherited protocol '\(record.id.name)' \(problem) (\(file):\(location.line))"
+            "cannot mock '\(root.id.name)': inherited protocol '\(record.id.name)' \(problem) (\(shortLocation(of: node, in: units[record.unit])))"
         )
     }
 
@@ -1072,6 +1070,9 @@ final class Scanner {
             if !candidates.isEmpty {
                 throw failure("ambiguous inherited name '\(reference.name)' of '\(name)': \(candidates.map(\.id.description).joined(separator: ", "))")
             }
+            if let broken = brokenSource(declaring: reference.name, visibleFrom: unit) {
+                throw failure("cannot resolve inherited protocol '\(reference.path)' of '\(name)' because of a syntax error in its file (\(broken))")
+            }
             if let module = reference.module {
                 throw failure("cannot resolve inherited name '\(module).\(reference.name)' of '\(name)'")
             }
@@ -1097,6 +1098,20 @@ final class Scanner {
                 break
         }
         throw failure("inherited type '\(candidate.id)' of '\(name)' is not a protocol")
+    }
+
+    /// Where the parser stopped understanding a file that seems to declare a name,
+    /// such as an unclosed type that takes in the rest of the file.
+    private func brokenSource(declaring name: String, visibleFrom unit: Int) -> String? {
+        let modules = Set(units[unit].importedModules.map(\.module)).union([units[unit].module])
+        return units.first {
+            modules.contains($0.module) && $0.tree.hasError && declaredNames(in: $0.tree.description)?.contains(name) == true
+        }.map { shortLocation(of: firstError(in: Syntax($0.tree)), in: $0) }
+    }
+
+    private func shortLocation(of node: some SyntaxProtocol, in unit: SourceUnit) -> String {
+        let location = unit.location(of: node)
+        return "\(location.path.split(separator: "/").last ?? ""):\(location.line)"
     }
 
     private func superclassError(_ reference: TypeReference, from unit: Int, inheritedBy name: String) -> GeneratorError {
