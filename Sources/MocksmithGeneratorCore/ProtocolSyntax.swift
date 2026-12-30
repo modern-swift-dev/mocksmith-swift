@@ -103,6 +103,64 @@ func isRelevant(_ attribute: AttributeSyntax) -> Bool {
     return name == "available" || name == "objc" || (name.hasSuffix("Actor") && name != "Mockable")
 }
 
+/// Whether an attribute names a global actor. Global actors have type names and
+/// take no arguments; the generator cannot see where the attribute is declared.
+func isGlobalActor(_ attribute: AttributeSyntax) -> Bool {
+    let name = simpleName(attribute.attributeName.trimmedDescription)
+    return attribute.arguments == nil && name.first?.isUppercase == true
+        && !["Mockable", "MockNoncopyable"].contains(name) && !name.hasSuffix("Builder")
+}
+
+/// An attribute inside `#if` could name one too.
+func hasGlobalActor(_ attributes: AttributeListSyntax) -> Bool {
+    attributes.contains { $0.as(AttributeSyntax.self).map(isGlobalActor) ?? true }
+}
+
+func hasGlobalActor(_ declaration: DeclSyntax) -> Bool {
+    declaration.asProtocol(WithAttributesSyntax.self).map { hasGlobalActor($0.attributes) } ?? false
+}
+
+func isNonisolated(_ modifiers: DeclModifierListSyntax) -> Bool {
+    modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+}
+
+/// Whether a requirement of a nonisolated protocol, or one that opts out of its
+/// protocol's isolation, must have a witness without isolation.
+func requiresNonisolatedWitness(_ declaration: DeclSyntax, inIsolatedProtocol: Bool) -> Bool {
+    guard let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers else {
+        return false
+    }
+    return isNonisolated(modifiers) || !inIsolatedProtocol && !hasGlobalActor(declaration)
+}
+
+/// Declares a requirement `nonisolated`, so that its witness does not take the
+/// isolation of the mock. Static members and initializers of an actor never do.
+func nonisolatedRequirement(_ declaration: DeclSyntax, inActor: Bool) -> DeclSyntax {
+    func nonisolated(_ declaration: some DeclSyntaxProtocol & WithAttributesSyntax & WithModifiersSyntax) -> DeclSyntax {
+        let isStatic = declaration.modifiers.contains { ["static", "class"].contains($0.name.text) }
+        var declaration = declaration
+        declaration.attributes = declaration.attributes.filter { $0.as(AttributeSyntax.self).map(isGlobalActor) != true }
+        if !isNonisolated(declaration.modifiers), !(inActor && isStatic) {
+            let modifier = DeclModifierSyntax(leadingTrivia: .space, name: .keyword(.nonisolated), trailingTrivia: .space)
+            declaration.modifiers.insert(modifier, at: declaration.modifiers.startIndex)
+        }
+        return DeclSyntax(declaration)
+    }
+    if let function = declaration.as(FunctionDeclSyntax.self) {
+        return nonisolated(function)
+    }
+    if let variable = declaration.as(VariableDeclSyntax.self) {
+        return nonisolated(variable)
+    }
+    if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
+        return nonisolated(subscriptDecl)
+    }
+    if let initializer = declaration.as(InitializerDeclSyntax.self), !inActor {
+        return nonisolated(initializer)
+    }
+    return declaration
+}
+
 func simpleName(_ text: String) -> String {
     text.split(separator: ".").last.map(String.init) ?? text
 }

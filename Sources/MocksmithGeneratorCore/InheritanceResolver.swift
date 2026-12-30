@@ -120,6 +120,9 @@ struct InheritanceClosure {
     private(set) var protocols: [ProtocolRecord] = []
     private(set) var aliases: [AliasRecord] = []
     private(set) var markers = Set<String>()
+    /// Whether requirements declared at the end of this closure are isolated to a
+    /// global actor, which Swift also infers from inherited protocols.
+    private(set) var isGlobalActorIsolated = false
     private var protocolIDs = Set<DeclarationID>()
     private var aliasIDs = Set<DeclarationID>()
 
@@ -139,9 +142,15 @@ struct InheritanceClosure {
             aliases.append(record)
         }
         markers.formUnion(other.markers)
+        isGlobalActorIsolated = isGlobalActorIsolated || other.isGlobalActorIsolated
     }
 
     mutating func append(_ record: ProtocolRecord) {
+        if isNonisolated(record.declaration.modifiers) {
+            isGlobalActorIsolated = false
+        } else if hasGlobalActor(record.declaration.attributes) {
+            isGlobalActorIsolated = true
+        }
         if protocolIDs.insert(record.id).inserted {
             protocols.append(record)
         }
@@ -157,7 +166,8 @@ struct InheritanceClosure {
 struct FlattenedProtocol {
     let records: [ProtocolRecord]
     let aliases: [AliasRecord]
-    let members: [MemberBlockItemSyntax]
+    /// The source text of each requirement.
+    let members: [String]
     let markers: Set<String>
     let attributes: [AttributeSyntax]
     let whereRequirements: [String]
@@ -403,14 +413,26 @@ final class Scanner {
         var seenAttributes = Set<String>()
         var whereRequirements: [String] = []
         var seenRequirements = Set<String>()
+        var nonisolatedKeys = Set<String>()
+        var mergedKeys = Set<String>()
+        var isGlobalActorIsolated = closure.isGlobalActorIsolated
 
         for record in orderedProtocols {
+            let recordClosure = try inheritanceClosure(of: record)
+            isGlobalActorIsolated = isGlobalActorIsolated || recordClosure.isGlobalActorIsolated
+            let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains("Actor")
             for member in record.declaration.memberBlock.members {
                 let key = cachedMemberKey(member)
-                if membersByKey[key] == nil {
-                    memberOrder.append(key)
+                if requiresNonisolatedWitness(member.decl, inIsolatedProtocol: isIsolated) {
+                    nonisolatedKeys.insert(key)
                 }
-                membersByKey[key] = membersByKey[key].map { mergeRequirements($0, member) } ?? member
+                if let inherited = membersByKey[key] {
+                    mergedKeys.insert(key)
+                    membersByKey[key] = mergeRequirements(inherited, member)
+                } else {
+                    memberOrder.append(key)
+                    membersByKey[key] = member
+                }
             }
             for element in record.declaration.attributes {
                 // Only the root's own SPI group applies to its mock.
@@ -432,10 +454,22 @@ final class Scanner {
             }
         }
 
+        let isActor = closure.markers.contains("Actor")
+        let members = memberOrder.compactMap { key -> String? in
+            guard let member = membersByKey[key] else {
+                return nil
+            }
+            // A witness takes the isolation of the mock or of the declaration it
+            // comes from, which only some of the inherited protocols may share.
+            if nonisolatedKeys.contains(key), isActor || isGlobalActorIsolated || hasGlobalActor(member.decl) {
+                return memberText(nonisolatedRequirement(member.decl, inActor: isActor))
+            }
+            return mergedKeys.contains(key) ? memberText(member.decl) : cachedMemberText(member)
+        }
         return FlattenedProtocol(
             records: orderedProtocols,
             aliases: closure.aliases,
-            members: memberOrder.compactMap { membersByKey[$0] },
+            members: members,
             markers: closure.markers,
             attributes: attributes,
             whereRequirements: whereRequirements
@@ -511,6 +545,19 @@ final class Scanner {
         let key = memberKey(member.decl)
         memberKeys[member.id] = key
         return key
+    }
+
+    private func cachedMemberText(_ member: MemberBlockItemSyntax) -> String {
+        if let text = memberTexts[member.id] {
+            return text
+        }
+        let text = memberText(member.decl)
+        memberTexts[member.id] = text
+        return text
+    }
+
+    private func memberText(_ declaration: DeclSyntax) -> String {
+        indent(declaration.trimmedDescription, by: 4)
     }
 
     private func resolve(_ reference: TypeReference, from unit: Int) throws -> ResolvedDeclaration {
@@ -665,21 +712,11 @@ final class Scanner {
         let whereClause = flattened.whereRequirements.isEmpty
             ? ""
             : " where " + flattened.whereRequirements.joined(separator: ", ")
-        let members = flattened.members
-            .map { member in
-                if let text = memberTexts[member.id] {
-                    return text
-                }
-                let text = indent(member.decl.trimmedDescription, by: 4)
-                memberTexts[member.id] = text
-                return text
-            }
-            .joined(separator: "\n")
         let isolation = inheritsNonisolated(flattened.records) ? "nonisolated " : ""
         let source = """
         \(attributeLines.joined(separator: "\n"))
         private \(isolation)protocol \(carrierName)\(primary)\(inheritance)\(whereClause) {
-        \(members)
+        \(flattened.members.joined(separator: "\n"))
         }
         """
         let tree = Parser.parse(source: source)
@@ -694,16 +731,8 @@ final class Scanner {
     /// default isolation is unknown, so its unannotated protocols count too: a nonisolated mock also
     /// satisfies isolated requirements. Any attribute that could name a global actor keeps its isolation.
     private func inheritsNonisolated(_ records: [ProtocolRecord]) -> Bool {
-        let unisolatedAttributes = Set(["Mockable", "available", "objc", "preconcurrency", "_spi"])
-        let mayHaveGlobalActor = records.contains { record in
-            record.declaration.attributes.contains { element in
-                element.as(AttributeSyntax.self).map { !unisolatedAttributes.contains(simpleName($0.attributeName.trimmedDescription)) } ?? true
-            }
-        }
-        return !mayHaveGlobalActor && records.contains { record in
-            record.id.module != targetModule
-                || record.declaration.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
-        }
+        !records.contains { hasGlobalActor($0.declaration.attributes) }
+            && records.contains { $0.id.module != targetModule || isNonisolated($0.declaration.modifiers) }
     }
 
     private func sourceError(at record: ProtocolRecord, _ message: String) -> GeneratorError {
