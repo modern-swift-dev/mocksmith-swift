@@ -401,6 +401,25 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
         return super.visit(node)
     }
 
+    override func visit(_ node: FunctionParameterSyntax) -> FunctionParameterSyntax {
+        var result = super.visit(node)
+        // A function that replaces an associated type is a value like any other.
+        if node.ellipsis == nil, isReplacedWithFunction(node.type) {
+            result.type = "@escaping \(result.type)"
+        }
+        return result
+    }
+
+    private func isReplacedWithFunction(_ type: TypeSyntax) -> Bool {
+        let name = type.as(IdentifierTypeSyntax.self)?.name ?? type.as(MemberTypeSyntax.self).flatMap { member in
+            member.baseType.trimmedDescription == "Self" ? member.name : nil
+        }
+        guard let replacement = name.flatMap({ replacements[plainName($0.text)] }), replacement.hasPrefix("(") else {
+            return false
+        }
+        return isNonescapingClosure(TypeSyntax("\(raw: replacement)"))
+    }
+
     override func visit(_ node: MemberTypeSyntax) -> TypeSyntax {
         if let base = node.baseType.as(IdentifierTypeSyntax.self), base.name.text == "Self",
            let replacement = replacements[plainName(node.name.text)] {

@@ -410,7 +410,7 @@ Overloads that differ only in argument types are diagnosed, because count-only h
 - sync/async methods, untyped throws, typed throws, and `rethrows`;
 - generic methods, initializers, and subscripts with constraints;
 - standard value packs, plus parameters whose whole type is `some Protocol`;
-- associated and primary associated types with constraints;
+- associated and primary associated types with constraints, where only types without a fixed definition become generic parameters of the mock;
 - overloads, variadics, `inout` snapshots, and copyable ownership modifiers;
 - `Self`, associated types, and dependent `Self.Associated` paths anywhere in a signature, including generic clauses, `some` parameters, and typed errors;
 - `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation;
@@ -473,7 +473,7 @@ protocol Child: Parent {
 }
 ```
 
-`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. `protocol Child where Self: Parent` works like `protocol Child: Parent`. A requirement stated by several of these protocols gets one member, which is synchronous, nonthrowing, or nonfailable if any declaration is. Composition aliases work through an annotated protocol:
+`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. `protocol Child where Self: Parent` works like `protocol Child: Parent`. A requirement stated by several of these protocols gets one member, which is synchronous, nonthrowing, or nonfailable if any declaration is. A child can fix an inherited associated type with a requirement such as `where Entity == User`, a type alias, or by redeclaring a requirement with the concrete type; the mock then has no generic parameter for it. Composition aliases work through an annotated protocol:
 
 ```swift
 typealias Combined = ParentA & ParentB

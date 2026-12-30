@@ -660,9 +660,42 @@ final class Scanner {
         return types
     }
 
+    /// The protocols that a mock conforms to, and what they make of each other's
+    /// associated types.
+    private func contributions(
+        to root: ProtocolRecord,
+        in scope: GeneratedScope
+    ) throws -> (protocols: [ContributingProtocol], bindings: AssociatedTypeBindings) {
+        let records = try inheritanceClosure(of: root).protocols
+        let protocols = try records.map { record in
+            let declaration = try declaration(of: record, in: scope, mocking: root)
+            return try ContributingProtocol(
+                record: record,
+                declaration: declaration,
+                // Requirements of a single protocol are never restated.
+                types: records.count == 1 ? CanonicalTypes() : canonicalTypes(for: declaration, of: record),
+                ancestors: Set(inheritanceClosure(of: record).protocols.map(\.id))
+            )
+        }
+        var associatedTypes = Set<String>()
+        for case let (name, .associatedType) in try memberTypes(of: root) where records.count > 1 {
+            associatedTypes.insert(name)
+        }
+        var bindings = AssociatedTypeBindings(names: associatedTypes)
+        if let conflict = bindings.bind(protocols) {
+            throw sourceError(
+                at: root,
+                "cannot mock '\(root.id.name)': property '\(conflict.inherited.name)' is declared as "
+                    + "'\(conflict.inherited.type.type.trimmedDescription)' and as '\(conflict.redeclared.type.type.trimmedDescription)'; "
+                    + "fix the associated type with a requirement such as 'where \(escapedIdentifier(conflict.associatedType)) == …'"
+            )
+        }
+        return (protocols, bindings)
+    }
+
     private func flatten(_ root: ProtocolRecord, in scope: GeneratedScope) throws -> FlattenedProtocol {
         let closure = try inheritanceClosure(of: root)
-        let orderedProtocols = closure.protocols
+        let (protocols, bindings) = try contributions(to: root, in: scope)
 
         var memberOrder: [String] = []
         var membersByKey: [String: MemberBlockItemSyntax] = [:]
@@ -675,20 +708,23 @@ final class Scanner {
         var isGlobalActorIsolated = closure.isGlobalActorIsolated
         var rootDeclaration = root.declaration
 
-        for record in orderedProtocols {
-            let declaration = try declaration(of: record, in: scope, mocking: root)
+        for contributing in protocols {
+            let (record, declaration) = (contributing.record, contributing.declaration)
             if record.id == root.id {
                 rootDeclaration = declaration
             }
-            // Requirements of a single protocol are never restated.
-            let types = try orderedProtocols.count == 1 ? nil : canonicalTypes(for: declaration, of: record)
+            let boundTypes = bindings.isEmpty ? nil : bindings.applied(to: contributing.types)
+            func key(of member: MemberBlockItemSyntax) -> String {
+                boundTypes.map { memberKey(member.decl, types: $0) }
+                    ?? cachedMemberKey(member, types: protocols.count == 1 ? nil : contributing.types)
+            }
             let recordClosure = try inheritanceClosure(of: record)
             isGlobalActorIsolated = isGlobalActorIsolated || recordClosure.isGlobalActorIsolated
             let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains("Actor")
-            let recordMembers = declaration.memberBlock.members
-            let synchronousKeys = Set(recordMembers.filter { !isAsyncFunction($0.decl) }.map { cachedMemberKey($0, types: types) })
+            let recordMembers: [MemberBlockItemSyntax] = declaration.memberBlock.members.filter { !bindings.isBinding($0.decl) }
+            let synchronousKeys = Set(recordMembers.filter { !isAsyncFunction($0.decl) }.map(key))
             for member in recordMembers {
-                var key = cachedMemberKey(member, types: types)
+                var key = key(of: member)
                 // One protocol cannot restate its own requirement, so this is an overload.
                 if isAsyncFunction(member.decl), synchronousKeys.contains(key) {
                     key += " async"
@@ -738,12 +774,12 @@ final class Scanner {
         }
         return FlattenedProtocol(
             root: rootDeclaration,
-            records: orderedProtocols,
+            records: protocols.map(\.record),
             aliases: closure.aliases,
             members: members,
             markers: closure.markers,
             attributes: attributes,
-            whereRequirements: whereRequirements
+            whereRequirements: whereRequirements + bindings.inferredRequirements
         )
     }
 

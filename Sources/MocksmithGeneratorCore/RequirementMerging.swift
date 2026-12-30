@@ -20,7 +20,8 @@ struct CanonicalTypes {
                 return named(declarations[name] ?? name, identifier.genericArgumentClause)
             case let .memberType(member):
                 if let base = member.baseType.as(IdentifierTypeSyntax.self), ["Self", "Swift"].contains(base.name.text) {
-                    return named(plainName(member.name.text), member.genericArgumentClause)
+                    let name = plainName(member.name.text)
+                    return named(base.name.text == "Self" ? declarations[name] ?? name : name, member.genericArgumentClause)
                 }
                 if let base = member.baseType.as(IdentifierTypeSyntax.self), base.genericArgumentClause == nil,
                    let declaration = declarations["\(plainName(base.name.text)).\(plainName(member.name.text))"] {

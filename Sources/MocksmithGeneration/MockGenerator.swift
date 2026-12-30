@@ -16,7 +16,9 @@ package struct MockGenerator {
 
     /// Derived once per protocol; `render()` and the member models read these
     /// repeatedly while walking the member block.
-    private let associatedTypes: [AssociatedTypeDeclSyntax]
+    private let associatedTypes: AssociatedTypeResolution
+    /// The requirements of every `where` clause, without those that state inheritance.
+    private let genericRequirements: [GenericRequirementSyntax]
     private let replacements: [String: String]
     private let mockType: String
     private let conformanceType: String
@@ -41,9 +43,19 @@ package struct MockGenerator {
         self.protocolDecl = protocolDecl
         self.isActor = isActor
 
-        associatedTypes = protocolDecl.memberBlock.members.compactMap { $0.decl.as(AssociatedTypeDeclSyntax.self) }
-        replacements = Dictionary(uniqueKeysWithValues: associatedTypes.map { (plainName($0.name.text), Self.genericName(of: $0)) })
-        self.mockType = mockType ?? mockName(for: protocolDecl.name.text)
+        let mockType = mockType ?? mockName(for: protocolDecl.name.text)
+        self.mockType = mockType
+        let members = protocolDecl.memberBlock.members
+        let declarations = members.compactMap { $0.decl.as(AssociatedTypeDeclSyntax.self) }
+        genericRequirements = declarations.flatMap { Array($0.genericWhereClause?.requirements ?? []) }
+            + (protocolDecl.genericWhereClause?.requirements ?? []).filter { typeInheritedBySelf($0) == nil }
+        associatedTypes = AssociatedTypeResolution(
+            associatedTypes: declarations,
+            aliases: members.compactMap { $0.decl.as(TypeAliasDeclSyntax.self) },
+            requirements: genericRequirements,
+            mockType: mockType
+        )
+        replacements = associatedTypes.replacements
         self.conformanceType = conformanceType ?? protocolDecl.name.text
         isObjectiveC = hasAttribute(named: "objc", in: protocolDecl.attributes)
             || inheritedTypes(of: protocolDecl).contains { $0.trimmedDescription.hasSuffix("NSObjectProtocol") }
@@ -64,11 +76,6 @@ package struct MockGenerator {
         }
         hiddenAccess = typeAccess == "private " ? "" : "fileprivate "
         isNonisolated = !isActor && protocolDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
-    }
-
-    /// The mock's generic parameter that stands for an associated type.
-    private static func genericName(of associatedType: AssociatedTypeDeclSyntax) -> String {
-        escapedIdentifier(plainName(associatedType.name.text) + "Type")
     }
 
     private static func declaredAccess(of modifiers: DeclModifierListSyntax) -> String? {
@@ -106,12 +113,6 @@ package struct MockGenerator {
         isObjectiveC
             ? NSObjectMember(declaration, inObjectiveCProtocol: hasAttribute(named: "objc", in: protocolDecl.attributes))
             : nil
-    }
-
-    /// The requirements of every `where` clause, without those that state inheritance.
-    private var genericRequirements: [GenericRequirementSyntax] {
-        associatedTypes.flatMap { Array($0.genericWhereClause?.requirements ?? []) }
-            + (protocolDecl.genericWhereClause?.requirements ?? []).filter { typeInheritedBySelf($0) == nil }
     }
 
     private var initializerMembers: [InitializerMember] {
@@ -401,18 +402,11 @@ package struct MockGenerator {
     }
 
     package func render() -> String {
-        let genericParts = associatedTypes.map { declaration -> String in
-            let inherited = declaration.inheritanceClause?.inheritedTypes.map {
-                rewriteType($0.type, replacements: replacements, mockType: mockType)
-            }.joined(separator: " & ")
-            return Self.genericName(of: declaration) + (inherited.map { ": \($0)" } ?? "")
-        }
+        let genericParts = associatedTypes.genericParameters
         let generics = genericParts.isEmpty ? "" : "<\(genericParts.joined(separator: ", "))>"
-        let combinedWhere = genericRequirements.map {
-            rewriteType($0.requirement, replacements: replacements, mockType: mockType)
-        }.joined(separator: ", ")
+        let combinedWhere = associatedTypes.genericRequirements.joined(separator: ", ")
         let mockWhere = combinedWhere.isEmpty ? "" : " where " + combinedWhere
-        let typealiases = associatedTypes.map { "    \(access)typealias \($0.name.text) = \(Self.genericName(of: $0))" }.joined(separator: "\n")
+        let typealiases = associatedTypes.definitions.map { "    \(access)typealias \($0.name) = \($0.type)" }.joined(separator: "\n")
         let typealiasSection = typealiases.isEmpty ? "" : typealiases + "\n\n"
         let availability = protocolDecl.attributes.compactMap { element -> String? in
             guard let attribute = element.as(AttributeSyntax.self) else {
