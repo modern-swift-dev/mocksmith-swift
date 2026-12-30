@@ -414,8 +414,15 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
     override func visit(_ node: FunctionParameterSyntax) -> FunctionParameterSyntax {
         var result = super.visit(node)
         // A function that replaces an associated type is a value like any other.
-        if node.ellipsis == nil, isReplacedWithFunction(node.type) {
+        guard node.ellipsis == nil, !hasSpecifier(.inout, in: node.type) else {
+            return result
+        }
+        if isReplacedWithFunction(node.type) {
             result.type = "@escaping \(result.type)"
+        } else if let declared = node.type.as(AttributedTypeSyntax.self), isReplacedWithFunction(declared.baseType),
+                  var attributed = result.type.as(AttributedTypeSyntax.self) {
+            attributed.attributes.append(.attribute("@escaping "))
+            result.type = TypeSyntax(attributed)
         }
         return result
     }

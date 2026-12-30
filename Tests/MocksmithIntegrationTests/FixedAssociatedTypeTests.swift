@@ -130,6 +130,46 @@ protocol FixedHandler {
     #expect(macro.register({ _ in "" }, fallback: nil)(2) == "macro 2")
 }
 
+protocol FixedOwnedHandler {
+    associatedtype Handler
+    init(owned handler: consuming Handler)
+    func send(_ handler: sending Handler) -> Int
+    func consume(_ handler: consuming Handler, id: Int) -> Int
+    func borrow(_ handler: borrowing Handler, id: Int) -> Int
+    func replace(_ handler: inout Handler)
+    subscript(_ handler: sending Handler) -> Int { get }
+}
+
+@Mockable protocol FixedOwnedHandlerChild: FixedOwnedHandler where Handler == (Int) -> String {}
+
+@Mockable(.macro) private protocol FixedOwnedHandlerMacro {
+    associatedtype Handler where Handler == (Int) -> String
+    func send(_ handler: sending Handler) -> Int
+    func consume(_ handler: consuming Self.Handler) -> Int
+}
+
+@Test private func `an associated type fixed to a function keeps its ownership modifiers`() {
+    let plugin = FixedOwnedHandlerChildMock(owned: { "\($0)" })
+    Given(plugin).send(.any).willReturn(1)
+    Given(plugin).consume(.any, id: .value(2)).willReturn(2)
+    Given(plugin).borrow(.any, id: .value(3)).willReturn(3)
+    Given(plugin).replace(.any)
+    Given(plugin).subscriptGet(.any).willReturn(4)
+    var handler: (Int) -> String = { "handler \($0)" }
+    plugin.replace(&handler)
+    #expect(plugin.send { _ in "" } == 1)
+    #expect(plugin.consume({ _ in "" }, id: 2) == 2)
+    #expect(plugin.borrow(handler, id: 3) == 3)
+    #expect(plugin[{ _ in "" }] == 4)
+    #expect(Calls(plugin).replace(.any).lastArgument?(1) == "handler 1")
+
+    let macro = FixedOwnedHandlerMacroMock()
+    Given(macro).send(.any).willReturn(1)
+    Given(macro).consume(.any).willReturn(2)
+    #expect(macro.send { _ in "" } == 1)
+    #expect(macro.consume { _ in "" } == 2)
+}
+
 // MARK: - Type aliases
 
 @Mockable protocol AliasFixedChild: FixedLeaf {
