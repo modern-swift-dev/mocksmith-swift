@@ -246,6 +246,8 @@ A wait covers the recording of a call, not what follows it:
 - A wait that starts after the call was recorded can return before that call's `Perform` action has finished.
 - `waitForCount` can return just before a call held by `willSuspend` becomes resumable, in which case `resume` returns `false`. Use the control's `waitUntilCalled` for suspended calls.
 
+With several parameters, a recorded call is a tuple labeled with the parameters' local names. A parameter without a name of its own, such as `_: Int` or one of two parameters both named `x`, is labeled by position instead: `argument0` in methods and initializers, `index0` in subscripts.
+
 When importing a runner adapter, waits and required arguments can report directly at the caller:
 
 ```swift

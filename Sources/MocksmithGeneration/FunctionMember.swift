@@ -22,6 +22,7 @@ struct FunctionMember {
     let channelName: String
     let displayName: String
     let parameters: [ParameterInfo]
+    let witnessParameters: FunctionParameterClauseSyntax
     let ephemeralParameters: [(local: String, type: String)]
     let ephemeralArgumentsType: String
     let argumentsType: String
@@ -77,13 +78,15 @@ struct FunctionMember {
             return opaque
         }
 
+        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "argument")
+        witnessParameters = witnessParameterClause(signature.parameterClause, localNames: localNames)
         var parameters: [ParameterInfo] = []
         var ephemeralParameters: [(local: String, type: String)] = []
         for (position, parameter) in declaredParameters.enumerated() {
             let info = ParameterInfo(
                 declared: parameter,
                 position: position,
-                unnamedLocal: "argument\(position)",
+                local: localNames[position],
                 opaqueName: opaqueNamesByPosition[position],
                 replacements: replacements,
                 mockType: mockType
@@ -101,7 +104,7 @@ struct FunctionMember {
         ephemeralArgumentsType = switch ephemeralParameters.count {
             case 0: "Void"
             case 1: ephemeralParameters[0].type
-            default: "(" + ephemeralParameters.map { "\($0.local): \($0.type)" }.joined(separator: ", ") + ")"
+            default: "(" + ephemeralParameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
         }
 
         isTransient = isTransientRequirement(declaration)
@@ -123,7 +126,7 @@ struct FunctionMember {
             argumentsType = switch parameters.count {
                 case 0: "Void"
                 case 1: parameters[0].type
-                default: "(" + parameters.map { "\($0.local): \($0.type)" }.joined(separator: ", ") + ")"
+                default: "(" + parameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
             }
         }
 
@@ -342,7 +345,7 @@ struct FunctionMember {
     }
 
     var witness: String {
-        var signatureText = rewriteType(declaration.signature, replacements: replacements, mockType: mockType)
+        var signatureText = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
             if let range = signatureText.range(of: "some \(opaque.constraint)") {
                 signatureText.replaceSubrange(range, with: opaque.name)
@@ -353,7 +356,7 @@ struct FunctionMember {
         let awaitPrefix = isAsync ? "await " : ""
         let ephemeralValue = ephemeralParameters.count == 1
             ? "_ephemeral0"
-            : "(" + ephemeralParameters.enumerated().map { "\($0.element.local): _ephemeral\($0.offset)" }.joined(separator: ", ") + ")"
+            : "(" + ephemeralParameters.enumerated().map { "\(argumentLabel($0.element.local)): _ephemeral\($0.offset)" }.joined(separator: ", ") + ")"
         let invokeName = isAsync ? "invokeAsync" : "invoke"
         var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(argumentsExpression)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(defaultFallback))"
         for (offset, parameter) in ephemeralParameters.enumerated().reversed() {

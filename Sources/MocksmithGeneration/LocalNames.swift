@@ -1,0 +1,71 @@
+import SwiftParser
+import SwiftSyntax
+
+/// An identifier's name without the backticks that may surround it.
+func plainName(_ identifier: String) -> String {
+    guard identifier.count > 2, identifier.hasPrefix("`"), identifier.hasSuffix("`") else {
+        return identifier
+    }
+    return String(identifier.dropFirst().dropLast())
+}
+
+/// Spells a plain name as an identifier, in backticks when it needs them.
+func escapedIdentifier(_ name: String) -> String {
+    name.isValidSwiftIdentifier(for: .variableName) ? name : "`\(name)`"
+}
+
+/// Spells a local name as a tuple or argument label, where Swift warns about
+/// backticks around the keywords that don't need them.
+func argumentLabel(_ localName: String) -> String {
+    let name = plainName(localName)
+    let isKeywordOrIdentifier = (name + "_").isValidSwiftIdentifier(for: .variableName)
+    return isKeywordOrIdentifier ? name : "`\(name)`"
+}
+
+/// The name of each parameter in generated code. A parameter keeps its declared
+/// name unless that name is missing, repeated, or `reserved`; it is then named
+/// after its position.
+func localParameterNames(
+    of parameters: [FunctionParameterSyntax],
+    positionalPrefix: String,
+    reserved: Set<String> = []
+) -> [String] {
+    // `self` would hide the mock inside its own witness, and `inout`, `let`, and
+    // `var` are the only keywords that cannot label a tuple element.
+    let reserved = reserved.union(["_", "self", "Self", "inout", "let", "var"])
+    let declared = parameters.map { plainName(($0.secondName ?? $0.firstName).text) }
+    return declared.enumerated().map { position, name in
+        if !reserved.contains(name), declared.filter({ $0 == name }).count == 1 {
+            return escapedIdentifier(name)
+        }
+        var positional = "\(positionalPrefix)\(position)"
+        while declared.contains(positional) {
+            positional = "_" + positional
+        }
+        return positional
+    }
+}
+
+/// The declared parameters as a witness declares them: with the local names that
+/// its body uses and unchanged argument labels.
+func witnessParameterClause(
+    _ clause: FunctionParameterClauseSyntax,
+    localNames: [String],
+    isSubscript: Bool = false
+) -> FunctionParameterClauseSyntax {
+    var clause = clause
+    clause.parameters = FunctionParameterListSyntax(zip(clause.parameters, localNames).map { parameter, localName in
+        var parameter = parameter
+        guard plainName((parameter.secondName ?? parameter.firstName).text) != plainName(localName) else {
+            return parameter
+        }
+        if parameter.secondName == nil, isSubscript {
+            // A subscript parameter's only name is not an argument label.
+            parameter.firstName = .wildcardToken(leadingTrivia: parameter.firstName.leadingTrivia)
+        }
+        parameter.firstName.trailingTrivia = .space
+        parameter.secondName = .identifier(localName)
+        return parameter
+    })
+    return clause
+}

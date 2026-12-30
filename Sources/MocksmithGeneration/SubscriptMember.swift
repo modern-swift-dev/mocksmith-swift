@@ -16,6 +16,7 @@ struct SubscriptMember {
     let index: Int
     let access: String
     let parameters: [ParameterInfo]
+    let witnessParameters: FunctionParameterClauseSyntax
     let valueType: String
     let isReadWrite: Bool
     let factoryIsolation: String
@@ -72,18 +73,21 @@ struct SubscriptMember {
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
+        isReadWrite = hasSetter(declaration.accessorBlock)
+        // The setter's own `newValue` would hide a parameter of that name.
+        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "index", reserved: isReadWrite ? ["newValue"] : [])
+        witnessParameters = witnessParameterClause(declaration.parameterClause, localNames: localNames, isSubscript: true)
         parameters = declaredParameters.enumerated().map { position, parameter in
             ParameterInfo(
                 declared: parameter,
                 position: position,
-                unnamedLocal: "index\(position)",
+                local: localNames[position],
                 opaqueName: opaqueNamesByPosition[position],
                 replacements: replacements,
                 mockType: mockType
             )
         }
 
-        isReadWrite = hasSetter(declaration.accessorBlock)
         valueType = rewriteType(recordedType(declaration.returnClause.type), replacements: replacements, mockType: mockType)
         isVoidResult = isVoidType(declaration.returnClause.type)
         let getter: AccessorDeclSyntax? = {
@@ -134,7 +138,7 @@ struct SubscriptMember {
         } else if kind == .get, parameters.count == 1, parameters[0].isPack {
             argumentsType = "(\(parameters[0].type))"
         } else {
-            let fields = parameters.map { "\($0.local): \($0.type)" } + (kind == .set ? ["newValue: \(valueType)"] : [])
+            let fields = parameters.map { "\(argumentLabel($0.local)): \($0.type)" } + (kind == .set ? ["newValue: \(valueType)"] : [])
             argumentsType = switch fields.count {
                 case 0: "Void"
                 case 1: parameters.first?.type ?? valueType
@@ -330,7 +334,7 @@ struct SubscriptMember {
         let setter = isReadWrite ?
             "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(setterMember.displayName): \\(error)\") }\n        }" :
             ""
-        var parameterClause = rewriteType(declaration.parameterClause, replacements: replacements, mockType: mockType)
+        var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
             parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
         }

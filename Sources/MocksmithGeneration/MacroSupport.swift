@@ -297,7 +297,7 @@ func canonicalizeGenerics(_ names: [String], in source: String) -> String {
 
 /// Count-only helpers take no matchers, but keep argument labels to tell overloads apart.
 func countOnlyLabels(_ parameters: [ParameterInfo]) -> [String] {
-    parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }
+    parameters.filter { $0.external != "_" }.map { "\($0.external) _: Void = ()" }
 }
 
 /// Metatype parameters that name the generic parameters a helper's arguments don't mention. Those that its

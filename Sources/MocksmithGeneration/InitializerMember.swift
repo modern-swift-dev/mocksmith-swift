@@ -19,6 +19,7 @@ struct InitializerMember {
     let isObjectiveC: Bool
 
     let parameters: [ParameterInfo]
+    let witnessParameters: FunctionParameterClauseSyntax
     let opaqueParameters: [(name: String, constraint: String)]
     let isGeneric: Bool
     let isTransient: Bool
@@ -66,11 +67,13 @@ struct InitializerMember {
             return opaque
         }
         let rewrittenTypes = declaredParameters.map { rewriteType($0.type, replacements: replacements, mockType: mockType) }
+        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "argument")
+        witnessParameters = witnessParameterClause(declaration.signature.parameterClause, localNames: localNames)
         let parameters = declaredParameters.enumerated().map { position, parameter in
             ParameterInfo(
                 declared: parameter,
                 position: position,
-                unnamedLocal: "argument\(position)",
+                local: localNames[position],
                 opaqueName: opaqueNamesByPosition[position],
                 replacements: replacements,
                 mockType: mockType
@@ -90,7 +93,7 @@ struct InitializerMember {
             argumentsType = switch parameters.count {
                 case 0: "Void"
                 case 1: parameters[0].type
-                default: "(" + parameters.map { "\($0.local): \($0.type)" }.joined(separator: ", ") + ")"
+                default: "(" + parameters.map { "\(argumentLabel($0.local)): \($0.type)" }.joined(separator: ", ") + ")"
             }
         }
         channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), Void, Void>"
@@ -115,7 +118,7 @@ struct InitializerMember {
             return "\(label) _: \(parameter.name.text).Type"
         } ?? []
         let opaqueTypeTokens = parameters.indices.compactMap { position in
-            opaqueNamesByPosition[position].map { "\(parameters[position].local)Type _: \($0).Type" }
+            opaqueNamesByPosition[position].map { "\(escapedIdentifier(plainName(parameters[position].local) + "Type")) _: \($0).Type" }
         }
         transientArguments = (explicitTypeTokens + opaqueTypeTokens + countOnlyLabels(parameters)).joined(separator: ", ")
 
@@ -208,7 +211,7 @@ struct InitializerMember {
         let required = isActor ? "" : "required "
         let override = isObjectiveC && parameters.isEmpty && declaration.optionalMark == nil
             && declaration.signature.effectSpecifiers == nil ? "override " : ""
-        var signature = rewriteType(declaration.signature, replacements: replacements, mockType: mockType)
+        var signature = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
             signature.replaceFirst("some \(opaque.constraint)", with: opaque.name)
         }
@@ -225,7 +228,7 @@ struct InitializerMember {
         guard !declaration.signature.parameterClause.parameters.contains(where: { $0.firstName.text == "defaults" }) else {
             return ""
         }
-        var parameterClause = rewriteType(declaration.signature.parameterClause, replacements: replacements, mockType: mockType)
+        var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
             parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
         }
@@ -253,7 +256,7 @@ struct InitializerMember {
         guard !declaration.signature.parameterClause.parameters.contains(where: { ["defaults", "configure"].contains($0.firstName.text) }) else {
             return ""
         }
-        var parameterClause = rewriteType(declaration.signature.parameterClause, replacements: replacements, mockType: mockType)
+        var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
             parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
         }

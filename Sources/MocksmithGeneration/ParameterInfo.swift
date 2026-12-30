@@ -7,6 +7,7 @@ import SwiftSyntaxMacros
 /// Describes a generated member parameter and its matcher.
 struct ParameterInfo {
     let external: String
+    /// The parameter's name in generated code, from `localParameterNames(of:)`.
     let local: String
     let type: String
     let matcher: String
@@ -24,18 +25,17 @@ struct ParameterInfo {
     init(
         declared parameter: FunctionParameterSyntax,
         position: Int,
-        unnamedLocal: String,
+        local: String,
         opaqueName: String?,
         replacements: [String: String],
         mockType: String
     ) {
-        let external = parameter.firstName.text
         var type = opaqueName ?? rewriteType(recordedParameterType(parameter.type), replacements: replacements, mockType: mockType)
         if parameter.ellipsis != nil {
             type = "[\(type)]"
         }
-        self.external = external
-        local = parameter.secondName?.text ?? (external == "_" ? unnamedLocal : external)
+        external = parameter.firstName.text
+        self.local = local
         self.type = type
         matcher = "matching\(position)"
         self.position = position
@@ -51,7 +51,7 @@ struct ParameterInfo {
 
     /// The labeled element a witness stores in a multi-parameter arguments aggregate.
     var aggregateField: String {
-        "\(local): \(isBorrowing ? "copy " : "")\(argument)"
+        "\(argumentLabel(local)): \(isBorrowing ? "copy " : "")\(argument)"
     }
 
     var isPack: Bool {
