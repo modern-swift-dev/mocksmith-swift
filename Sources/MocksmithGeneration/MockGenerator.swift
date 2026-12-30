@@ -76,13 +76,15 @@ package struct MockGenerator {
         var result: [GeneratedMember] = []
         for (index, item) in protocolDecl.memberBlock.members.enumerated() {
             if let function = item.decl.as(FunctionDeclSyntax.self) {
-                result.append(.function(FunctionMember(declaration: function, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)))
+                var member = FunctionMember(declaration: function, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
+                member.overridesSuperclass = superclassMember(for: item.decl) == .overridden
+                result.append(.function(member))
             } else if let variable = item.decl.as(VariableDeclSyntax.self) {
-                result
-                    .append(
-                        contentsOf: PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation)
-                            .map(GeneratedMember.property)
-                    )
+                let overridesSuperclass = superclassMember(for: item.decl) == .overridden
+                for var member in PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation) {
+                    member.overridesSuperclass = overridesSuperclass
+                    result.append(.property(member))
+                }
             } else if let subscriptDecl = item.decl.as(SubscriptDeclSyntax.self) {
                 result
                     .append(
@@ -92,6 +94,13 @@ package struct MockGenerator {
             }
         }
         return result
+    }
+
+    /// The `NSObject` member that a requirement matches in an Objective-C mock.
+    private func superclassMember(for declaration: DeclSyntax) -> NSObjectMember? {
+        isObjectiveC
+            ? NSObjectMember(declaration, inObjectiveCProtocol: hasAttribute(named: "objc", in: protocolDecl.attributes))
+            : nil
     }
 
     private var initializerMembers: [InitializerMember] {
@@ -256,6 +265,9 @@ package struct MockGenerator {
 
     /// Names a shape that no generated mock can implement, whatever the rest of the requirement looks like.
     private func unsupportedShapeMessage(for declaration: DeclSyntax) -> String? {
+        if superclassMember(for: declaration) == .conflicting {
+            return "this requirement conflicts with a member that the mock inherits from NSObject; rename the requirement"
+        }
         let parameters = declaredParameters(of: declaration)
         if parameters.contains(where: { hasNestedOpaqueType($0.type) }) {
             return "opaque types nested inside a parameter type are not supported; use a generic parameter"

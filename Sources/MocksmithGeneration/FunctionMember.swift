@@ -46,6 +46,8 @@ struct FunctionMember {
     /// Set for overloads that differ only in their return type: every helper then
     /// takes a leading `returning:` metatype that selects the overload.
     var disambiguatesReturnType = false
+    /// Set for a member that an Objective-C mock inherits from `NSObject`.
+    var overridesSuperclass = false
 
     init(
         declaration: FunctionDeclSyntax,
@@ -339,7 +341,7 @@ struct FunctionMember {
             }
             return modifier.name.text == "class" ? "static" : modifier.trimmedDescription
         }.joined(separator: " ")
-        return access + (modifiers.isEmpty ? "" : modifiers + " ")
+        return access + (overridesSuperclass ? "override " : "") + (modifiers.isEmpty ? "" : modifiers + " ")
     }
 
     var witness: String {

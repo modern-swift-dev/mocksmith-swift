@@ -336,7 +336,8 @@ struct SubscriptMember {
         for opaque in opaqueParameters {
             parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
         }
-        let modifiers = declaration.modifiers.map { $0.name.text == "class" ? "static" : $0.trimmedDescription }.filter { !["public", "package", "internal", "fileprivate", "private"].contains($0) }
+        let modifiers = declaration.modifiers.map { $0.name.text == "class" ? "static" : $0.trimmedDescription }
+            .filter { !["public", "package", "internal", "fileprivate", "private", "optional"].contains($0) }
             .joined(separator: " ")
         let witnessValueType = rewriteType(declaration.returnClause.type, replacements: replacements, mockType: mockType)
         let prefix = availability.isEmpty ? "" : availability + "\n"

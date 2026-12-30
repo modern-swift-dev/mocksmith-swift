@@ -118,6 +118,32 @@
             #expect(try pluginMessage(for: value.requirement) == value.message)
         }
 
+        static let objectiveCRequirements = [
+            "func responds(to selector: Selector!) -> Bool",
+            "var superclass: AnyClass? { get }",
+            "var hash: String { get }",
+            "func isEqual(_ number: Int) -> Bool",
+            "func description() -> String",
+            "static func hash() -> Int"
+        ]
+
+        @Test(arguments: objectiveCRequirements) func `diagnoses requirements that conflict with NSObject`(_ requirement: String) throws {
+            let message = "this requirement conflicts with a member that the mock inherits from NSObject; rename the requirement"
+            #expect(try macroMessages(for: requirement, in: "@objc protocol Service: NSObjectProtocol") == [message])
+            #expect(try pluginMessage(for: requirement, in: "@objc protocol Service: NSObjectProtocol") == message)
+        }
+
+        /// Without `@objc`, requirements have no selectors that could conflict.
+        @Test func `accepts Swift requirements that only share a name with NSObject`() throws {
+            for requirement in ["func isEqual(_ number: Int) -> Bool", "func description() -> String"] {
+                let source = Parser.parse(source: "protocol Service: NSObjectProtocol { \(requirement) }")
+                let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
+                let context = BasicMacroExpansionContext(lexicalContext: [])
+                #expect(try MockableMacro.expansion(of: "@Mockable(.macro)", providingPeersOf: declaration, in: context).count == 1)
+                #expect(context.diagnostics.isEmpty)
+            }
+        }
+
         static let overloads = [
             Case(
                 requirement: "init(value: Int); init(value: inout Int)",
@@ -151,8 +177,8 @@
             #expect(try macroMessages(for: "func load() -> Int; func load() async -> Int; func load() -> String").count == 2)
         }
 
-        private func macroMessages(for requirement: String) throws -> [String] {
-            let source = Parser.parse(source: "protocol Service: ~Copyable {\n    \(requirement)\n}")
+        private func macroMessages(for requirement: String, in header: String = "protocol Service: ~Copyable") throws -> [String] {
+            let source = Parser.parse(source: "\(header) {\n    \(requirement)\n}")
             let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
             let context = BasicMacroExpansionContext(lexicalContext: [])
             #expect(try MockableMacro.expansion(of: "@Mockable(.macro)", providingPeersOf: declaration, in: context).isEmpty)
@@ -161,12 +187,12 @@
             return context.diagnostics.map(\.message)
         }
 
-        private func pluginMessage(for requirement: String) throws -> String? {
+        private func pluginMessage(for requirement: String, in header: String = "protocol Service: ~Copyable") throws -> String? {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let source = directory.appendingPathComponent("Service.swift")
-            try Data("@Mockable protocol Service: ~Copyable {\n    \(requirement)\n}\n".utf8).write(to: source)
+            try Data("@Mockable \(header) {\n    \(requirement)\n}\n".utf8).write(to: source)
             let arguments = try Arguments([
                 "--output-directory", directory.appendingPathComponent("Generated").path,
                 "--cache", directory.appendingPathComponent("cache.json").path,

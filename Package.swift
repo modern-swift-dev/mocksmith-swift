@@ -138,6 +138,15 @@ let package = Package(
     swiftLanguageModes: [.v6]
 )
 
+#if os(macOS)
+    // The plugin rejects conditional protocols, so its Objective-C mocks need a target of their own.
+    package.targets.append(.testTarget(
+        name: "MocksmithObjectiveCTests",
+        dependencies: ["Mocksmith", "MocksmithTesting"],
+        plugins: ["MocksmithBuildPlugin"]
+    ))
+#endif
+
 if usePrebuiltGenerator {
     package.targets.append(.binaryTarget(
         name: "MocksmithGeneratorPrebuilt",

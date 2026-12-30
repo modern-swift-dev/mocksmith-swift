@@ -201,6 +201,10 @@ struct InitializerMember {
         }.joined(separator: " && ") + " }"
     }
 
+    private var superclassInitialization: String {
+        isObjectiveC ? "super.init()\n        " : ""
+    }
+
     var witness: String {
         let required = isActor ? "" : "required "
         let override = isObjectiveC && parameters.isEmpty && declaration.optionalMark == nil
@@ -215,7 +219,7 @@ struct InitializerMember {
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
-        return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(witnessRegistryResolution)\(recording)\n    }"
+        return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
     var defaultsWitness: String {
@@ -243,7 +247,7 @@ struct InitializerMember {
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
-        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(witnessRegistryResolution)\(recording)\n    }"
+        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
     var configurationWitness: String {
@@ -272,7 +276,7 @@ struct InitializerMember {
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
-        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
+        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
     }
 
     var verifyFactory: String {

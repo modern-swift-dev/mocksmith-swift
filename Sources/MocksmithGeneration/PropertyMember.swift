@@ -26,6 +26,8 @@ struct PropertyMember {
     let isAsync: Bool
     let isThrowing: Bool
     let typedError: String?
+    /// Set for a member that an Objective-C mock inherits from `NSObject`.
+    var overridesSuperclass = false
     var usesRegistry: Bool {
         !availability.isEmpty
     }
@@ -223,7 +225,7 @@ struct PropertyMember {
             "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(plainName).set: \\(error)\") }\n        }" :
             ""
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access)\(overridesSuperclass ? "override " : "")\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {
