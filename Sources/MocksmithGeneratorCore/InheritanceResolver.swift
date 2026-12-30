@@ -595,7 +595,7 @@ final class Scanner {
            base.genericArgumentClause == nil {
             return [
                 .init(
-                    module: base.name.text,
+                    module: unescapedName(base.name),
                     name: member.name.text,
                     hasGenericArguments: member.genericArgumentClause != nil
                 )

@@ -40,8 +40,14 @@ let package = Package(
                 {json.dumps(unimported_name)},
                 .product(name: "ExtUsed", package: "External"),
                 .product(name: "ExtUnused", package: "External"),
+                .product(name: "Données", package: "External"),
                 .product(name: "Mocksmith", package: {json.dumps(root.name)}),
             ],
+            plugins: [.plugin(name: "MocksmithBuildPlugin", package: {json.dumps(root.name)})]
+        ),
+        .target(
+            name: "CTarget",
+            dependencies: ["Library"],
             plugins: [.plugin(name: "MocksmithBuildPlugin", package: {json.dumps(root.name)})]
         ),
         .target(name: "Library", dependencies: ["Deep"]),
@@ -66,13 +72,14 @@ let package = Package(
 import PackageDescription
 let package = Package(
     name: "External",
-    products: ["ExtUsed", "ExtUnused", "ExtDeep"].map { .library(name: $0, targets: [$0]) },
+    products: ["ExtUsed", "ExtUnused", "ExtDeep", "Données"].map { .library(name: $0, targets: [$0]) },
     targets: [
         .target(name: "ExtUsed", dependencies: ["ExtTransitive", "ExtNotImported"]),
         .target(name: "ExtTransitive"),
         .target(name: "ExtNotImported"),
         .target(name: "ExtUnused"),
         .target(name: "ExtDeep"),
+        .target(name: "Données"),
     ]
 )
 ''')
@@ -81,6 +88,14 @@ let package = Package(
             write_source(external, target, [])
         with (external / "Sources/ExtUnused/ExtUnused.swift").open("a") as source:
             source.write("public protocol ExtParent { func ext() -> Int }\n")
+
+        write_source(external, "Données", [])
+        with (external / "Sources/Données/Données.swift").open("a") as source:
+            source.write("public protocol UnicodeParent { func donnees() -> Int }\n")
+        # The plugin has nothing to generate for a target without Swift sources.
+        (package / "Sources/CTarget/include").mkdir(parents=True)
+        (package / "Sources/CTarget/include/CTarget.h").write_text("int c_target(void);\n")
+        (package / "Sources/CTarget/CTarget.c").write_text('#include "CTarget.h"\nint c_target(void) { return 1; }\n')
 
         def build(label):
             print(label, flush=True)
@@ -106,25 +121,23 @@ let package = Package(
             assert lines[lines.index("--target-module") + 1] == "App", lines
             return {lines[index + 1] for index, line in enumerate(lines) if line == "--module"}
 
-        def check_modules(unimported_name, scanned_external):
-            """A prebuild command receives every local dependency, but external
-            modules only when imported by a scanned module: the target, local
-            modules it reaches through imports, and external modules already
-            selected. SwiftPM's native build system does not rerun the plugin
-            after an import edit, so a build command receives every reachable
-            module, and the generator reads only those resolution reaches."""
+        def check_modules(unimported_name):
+            """The generator receives every reachable module, imported or not, and
+            reads only those that inherited names reach through imports."""
             selected = selected_modules()
-            fixture = {"App", "Library", "Deep", unimported_name}
-            if build_command:
-                fixture |= {"ExtUsed", "ExtTransitive", "ExtNotImported", "ExtUnused", "ExtDeep"}
-                # Mocksmith and the modules it depends on are reachable too.
-                assert fixture | {"Mocksmith", "SwiftSyntax"} <= selected, selected
-                assert not ({"Unimported", "Renamed"} - fixture) & selected, selected
-            else:
-                assert selected == fixture | scanned_external, selected
+            assert {"App", "Library", "Deep", unimported_name, "ExtUsed", "ExtTransitive", "ExtNotImported",
+                    "ExtUnused", "ExtDeep", "Données", "Mocksmith"} <= selected, selected
+            assert not ({"Unimported", "Renamed", "CTarget"} - {unimported_name}) & selected, selected
+
+        def generated_files():
+            return {path: path.stat().st_mtime_ns
+                    for path in generator_arguments().parent.glob("GeneratedSources/*.generated.swift")}
+
+        def generated_source():
+            return "".join(path.read_text() for path in generated_files())
 
         assert build("Initial build")
-        check_modules("Unimported", {"ExtUsed", "ExtTransitive", "ExtDeep"})
+        check_modules("Unimported")
         # SwiftPM's native build system (Linux) relinks the generator on the next
         # build, which reruns it regardless of the plugin's inputs.
         build("Settling build")
@@ -140,13 +153,7 @@ let package = Package(
         # arguments, which reach the generator only through the response file.
         write_manifest("Renamed")
         assert build("Renamed dependency")
-        check_modules("Renamed", {"ExtUsed", "ExtTransitive", "ExtDeep"})
-
-        # Dropping an import deselects the external modules reached only through it
-        # from a prebuild command; a build command still receives every module.
-        write_source(package, "Deep", [])
-        assert build("Removed import")
-        check_modules("Renamed", {"ExtUsed", "ExtTransitive"})
+        check_modules("Renamed")
 
         # A new import of a dependency makes its protocols inheritable, without
         # a file list or manifest change that would rerun the plugin on Linux.
@@ -158,11 +165,43 @@ import Mocksmith
 func useChildMock() -> ChildMock { ChildMock() }
 """)
         assert build("Added import")
-        generated = "".join(path.read_text() for path in generator_arguments().parent.glob("GeneratedSources/*.generated.swift"))
-        assert "class ChildMock:" in generated and "func ext() -> Int" in generated, generated
+        assert "class ChildMock:" in generated_source() and "func ext() -> Int" in generated_source(), generated_source()
+
+        # A protocol of the same name in a module that App does not import changes nothing.
+        unchanged = generated_files()
+        with (external / "Sources/ExtDeep/ExtDeep.swift").open("a") as source:
+            source.write("public protocol ExtParent { func wrong() -> Int }\n")
+        build("Edited unimported dependency")
+        assert generated_files() == unchanged
+
+        parent = external / "Sources/ExtUnused/ExtUnused.swift"
+        parent.write_text(parent.read_text().replace("func ext() -> Int", "func ext() -> String"))
+        assert build("Edited imported dependency")
+        assert "func ext() -> String" in generated_source(), generated_source()
+
+        # However a file spells an import, and whatever literals precede it.
+        def write_import_forms(forms):
+            for name, (code, parent) in forms.items():
+                (package / f"Sources/App/{name}.swift").write_text(
+                    f"{code}\nimport Mocksmith\n@Mockable protocol {name}: {parent} {{}}\n"
+                    f"func use{name}() -> {name}Mock {{ {name}Mock() }}\n")
+
+        write_import_forms({
+            "Unicode": ("import Données", "UnicodeParent"),
+            "MultilineAttribute": ("@_spi(\n    Testing\n) import ExtUnused", "ExtParent"),
+            "AfterRegex": ("func regex() -> Regex<Substring> { #/ /* /# }\nimport ExtUnused", "ExtParent"),
+            "AfterRawString": ('let quote = #"""#\nimport ExtUnused', "ExtParent"),
+        })
+        build("Import forms")
+        assert "func donnees() -> Int" in generated_source(), generated_source()
+        write_import_forms({
+            "Backticks": ("import `ExtUnused`", "ExtParent"),
+            "QualifiedBackticks": ("import `Données`", "`Données`.UnicodeParent"),
+        })
+        build("Import forms with backticks")
 
     mode = "build command" if build_command else "prebuild command"
-    print(f"Build plugin module selection and response-file checks passed ({mode}).")
+    print(f"Build plugin module, import form, and response-file checks passed ({mode}).")
 
 
 if __name__ == "__main__":

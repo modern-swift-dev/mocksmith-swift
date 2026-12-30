@@ -39,8 +39,6 @@ jobs:
           python3 Scripts/test-generator.py "$(swift build --show-bin-path)/MocksmithGenerator"
       - name: Test documented installation
         run: python3 Scripts/test-installation.py
-      - name: Test plugin import scanning
-        run: python3 Scripts/test-plugin-imports.py
       - name: Test build plugin generator invocation
         run: python3 Scripts/test-build-plugin.py
       - name: Test build plugin generator classification

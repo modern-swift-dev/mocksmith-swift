@@ -78,7 +78,6 @@ test-scripts:
 	CI=1 python3 Scripts/test-generator.py "$$bundled" --products "$$products"
 	python3 Scripts/test-generator-fingerprint.py
 	python3 Scripts/test-installation.py
-	python3 Scripts/test-plugin-imports.py
 	python3 Scripts/test-plugin-tool.py
 	python3 Scripts/test-build-plugin.py
 	python3 Scripts/test-xcode-build-cache.py

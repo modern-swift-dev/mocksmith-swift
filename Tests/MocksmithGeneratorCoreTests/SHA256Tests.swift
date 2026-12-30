@@ -2,8 +2,7 @@ import Foundation
 @testable import MocksmithGeneratorCore
 import Testing
 
-/// NIST FIPS 180-2 known answers. The build plugin compiles the same file
-/// through a symbolic link, so these cover its digests too.
+/// NIST FIPS 180-2 known answers.
 struct SHA256Tests {
     static let vectors: [(input: String, digest: String)] = [
         ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),

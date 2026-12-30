@@ -3,13 +3,10 @@
 #endif
 import Foundation
 
-/// SHA-256 for content fingerprints in the generation and import caches.
+/// SHA-256 for content fingerprints in the generation cache.
 ///
-/// Uses CryptoKit where available; SwiftPM builds plugins without optimization,
-/// where the portable implementation is several hundred times slower. The
-/// portable implementation is the fallback on platforms without it, such as
-/// Linux. `Plugins/MocksmithBuildPlugin/SHA256.swift` is a symbolic link to
-/// this file because build plugins cannot depend on package targets.
+/// Uses CryptoKit where available. The portable implementation is the fallback
+/// on platforms without it, such as Linux.
 enum SHA256 {
     private static let roundConstants: [UInt32] = [
         0x428A_2F98, 0x7137_4491, 0xB5C0_FBCF, 0xE9B5_DBA5, 0x3956_C25B, 0x59F1_11F1, 0x923F_82A4, 0xAB1C_5ED5,

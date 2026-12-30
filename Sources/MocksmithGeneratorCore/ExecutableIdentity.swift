@@ -2,9 +2,6 @@ import Foundation
 
 /// Identifies the running build tool, so its caches invalidate when the tool is
 /// rebuilt or replaced, even at the same path.
-///
-/// `Plugins/MocksmithBuildPlugin/ExecutableIdentity.swift` is a symbolic link to
-/// this file because build plugins cannot depend on package targets.
 struct ExecutableIdentity: Codable, Equatable {
     let path: String
     let modificationDate: Date
