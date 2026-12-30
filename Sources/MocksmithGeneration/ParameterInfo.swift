@@ -12,6 +12,8 @@ struct ParameterInfo {
     let type: String
     let matcher: String
     let position: Int
+    /// The generic parameters that a matcher for this parameter determines.
+    let inferableNames: Set<String>
     /// The effects of an `@autoclosure` parameter, which is evaluated when the call
     /// is recorded, so its value is matched and recorded like any other argument.
     let autoclosureEffects: DeclaredEffects?
@@ -42,8 +44,9 @@ struct ParameterInfo {
         self.type = type
         matcher = "matching\(position)"
         self.position = position
+        inferableNames = opaqueName.map { [$0] } ?? inferableTypeNames(in: recordedParameterType(parameter.type))
         let autoclosure = autoclosureType(parameter.type)
-        autoclosureEffects = autoclosure.map { DeclaredEffects($0.effectSpecifiers) }
+        autoclosureEffects = autoclosure.map { DeclaredEffects($0.effectSpecifiers, replacements: replacements, mockType: mockType) }
         // A recorded alias can only be recognized as a closure by its `@escaping`.
         let isEscapingAlias = autoclosure == nil
             && parameter.type.as(AttributedTypeSyntax.self).map { hasAttribute(named: "escaping", in: $0.attributes) } == true

@@ -57,8 +57,8 @@ struct PropertyMember {
             return Array(list)
         }()
         let getter = accessors.first { $0.accessorSpecifier.text == "get" }
-        let getterHeader = getter.map(accessorHeader) ?? "get"
-        let effects = DeclaredEffects(getter?.effectSpecifiers)
+        let getterHeader = getter.map { accessorHeader($0, replacements: replacements, mockType: mockType) } ?? "get"
+        let effects = DeclaredEffects(getter?.effectSpecifiers, replacements: replacements, mockType: mockType)
         let availability = availabilityAttributes(declaration.attributes)
         let witnessAttributes = witnessAttributePrefix(declaration.attributes, indentation: "    ")
         let isTransient = isTransientRequirement(declaration)

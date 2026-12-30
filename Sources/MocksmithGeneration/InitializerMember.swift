@@ -62,13 +62,13 @@ struct InitializerMember {
         let declaredParameters = Array(declaration.signature.parameterClause.parameters)
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position, replacements: replacements, mockType: mockType)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
         let rewrittenTypes = declaredParameters.map { rewriteType($0.type, replacements: replacements, mockType: mockType) }
-        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "argument")
-        witnessParameters = witnessParameterClause(declaration.signature.parameterClause, localNames: localNames)
+        let localNames = localParameterNames(of: declaredParameters, genericParameters: declaration.genericParameterClause, positionalPrefix: "argument")
+        witnessParameters = witnessParameterClause(declaration.signature.parameterClause, localNames: localNames, opaqueNames: opaqueNamesByPosition)
         let parameters = declaredParameters.enumerated().map { position, parameter in
             ParameterInfo(
                 declared: parameter,
@@ -103,7 +103,7 @@ struct InitializerMember {
         usesRegistry = isGeneric || !availability.isEmpty
 
         let genericParameters = declaration.genericParameterClause?.parameters
-        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters)
+        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters, replacements: replacements, mockType: mockType)
         genericTypes = generics.types
         packGenericNames = generics.packNames
         genericClause = generics.clause
@@ -218,7 +218,7 @@ struct InitializerMember {
         let throwing = evaluated.filter(\.isThrowing)
         let record = (throwing.isEmpty ? "" : "try ") + (evaluated.contains(where: \.isAsync) ? "await " : "")
             + "\(channel).record(\(argumentsExpression))"
-        let effects = DeclaredEffects(declaration.signature.effectSpecifiers)
+        let effects = DeclaredEffects(declaration.signature.effectSpecifiers, replacements: replacements, mockType: mockType)
         if throwing.isEmpty || effects.isThrowing && throwing.allSatisfy({ effects.typedError == nil || $0.typedError == effects.typedError }) {
             return record
         }
@@ -230,10 +230,7 @@ struct InitializerMember {
         let required = isActor ? "" : "required "
         let override = isObjectiveC && parameters.isEmpty && declaration.optionalMark == nil
             && declaration.signature.effectSpecifiers == nil ? "override " : ""
-        var signature = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
-        for opaque in opaqueParameters {
-            signature.replaceFirst("some \(opaque.constraint)", with: opaque.name)
-        }
+        let signature = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
         let attributes = declaration.attributes.map(\.trimmedDescription).joined(separator: "\n    ")
         let attributePrefix = attributes.isEmpty ? "" : "    " + attributes + "\n"
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
@@ -247,14 +244,11 @@ struct InitializerMember {
             return ""
         }
         var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
-        for opaque in opaqueParameters {
-            parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
-        }
         parameterClause.insert(
             contentsOf: parameterClause == "()" ? "defaults _mocksmithDefaults: MockDefaultPolicy" : ", defaults _mocksmithDefaults: MockDefaultPolicy",
             at: parameterClause.index(before: parameterClause.endIndex)
         )
-        let effects = declaration.signature.effectSpecifiers.map { " " + $0.trimmedDescription } ?? ""
+        let effects = declaration.signature.effectSpecifiers.map { " " + rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         let attributes = declaration.attributes.compactMap { attribute -> String? in
             guard let attribute = attribute.as(AttributeSyntax.self) else {
                 return nil
@@ -274,15 +268,12 @@ struct InitializerMember {
             return ""
         }
         var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
-        for opaque in opaqueParameters {
-            parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
-        }
         let appended = "defaults _mocksmithDefaults: MockDefaultPolicy = .strict, configure _mocksmithConfigure: (\(mockType)) -> Void"
         parameterClause.insert(
             contentsOf: parameterClause == "()" ? appended : ", " + appended,
             at: parameterClause.index(before: parameterClause.endIndex)
         )
-        let effects = declaration.signature.effectSpecifiers.map { " " + $0.trimmedDescription } ?? ""
+        let effects = declaration.signature.effectSpecifiers.map { " " + rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         let attributes = declaration.attributes.compactMap { attribute -> String? in
             guard let attribute = attribute.as(AttributeSyntax.self) else {
                 return nil

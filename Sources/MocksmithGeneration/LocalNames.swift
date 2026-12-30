@@ -23,16 +23,17 @@ func argumentLabel(_ localName: String) -> String {
 }
 
 /// The name of each parameter in generated code. A parameter keeps its declared
-/// name unless that name is missing, repeated, or `reserved`; it is then named
-/// after its position.
+/// name unless that name is missing, repeated, `reserved`, or would hide a generic
+/// parameter; it is then named after its position.
 func localParameterNames(
     of parameters: [FunctionParameterSyntax],
+    genericParameters: GenericParameterClauseSyntax?,
     positionalPrefix: String,
     reserved: Set<String> = []
 ) -> [String] {
     // `self` would hide the mock inside its own witness, and `inout`, `let`, and
     // `var` are the only keywords that cannot label a tuple element.
-    let reserved = reserved.union(["_", "self", "Self", "inout", "let", "var"])
+    let reserved = reserved.union(genericParameters?.parameters.map(\.name.text) ?? []).union(["_", "self", "Self", "inout", "let", "var"])
     let declared = parameters.map { plainName(($0.secondName ?? $0.firstName).text) }
     return declared.enumerated().map { position, name in
         if !reserved.contains(name), declared.filter({ $0 == name }).count == 1 {
@@ -47,16 +48,20 @@ func localParameterNames(
 }
 
 /// The declared parameters as a witness declares them: with the local names that
-/// its body uses and unchanged argument labels. A nonescaping closure loses its
+/// its body uses, generic parameters for opaque types, and unchanged argument labels. A nonescaping closure loses its
 /// `borrowing`, which a witness may omit and the body could not forward.
 func witnessParameterClause(
     _ clause: FunctionParameterClauseSyntax,
     localNames: [String],
+    opaqueNames: [Int: String],
     isSubscript: Bool = false
 ) -> FunctionParameterClauseSyntax {
     var clause = clause
-    clause.parameters = FunctionParameterListSyntax(zip(clause.parameters, localNames).map { parameter, localName in
-        var parameter = parameter
+    clause.parameters = FunctionParameterListSyntax(zip(clause.parameters, localNames).enumerated().map { position, element in
+        var (parameter, localName) = element
+        if let opaqueName = opaqueNames[position] {
+            parameter.type = replacingOpaqueType(parameter.type, with: opaqueName)
+        }
         if isNonescapingClosure(parameter), hasSpecifier(.borrowing, in: parameter.type) {
             parameter.type = forwardedClosureType(parameter.type)
         }

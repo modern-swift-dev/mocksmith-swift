@@ -24,6 +24,8 @@ struct FunctionMember {
     let parameters: [ParameterInfo]
     let witnessParameters: FunctionParameterClauseSyntax
     let ephemeralParameters: [(local: String, type: String)]
+    /// The generic parameters that the nonescaping closures' types determine.
+    private let ephemeralNames: Set<String>
     let ephemeralArgumentsType: String
     let argumentsType: String
     let outputType: String
@@ -39,6 +41,7 @@ struct FunctionMember {
     let typedError: String?
     let genericClause: String
     let whereClause: String
+    private let generics: GenericParameters
     let genericTypes: String
     let packGenericNames: [String]
     let channelType: String
@@ -73,15 +76,16 @@ struct FunctionMember {
 
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position, replacements: replacements, mockType: mockType)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
 
-        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "argument")
-        witnessParameters = witnessParameterClause(signature.parameterClause, localNames: localNames)
+        let localNames = localParameterNames(of: declaredParameters, genericParameters: declaration.genericParameterClause, positionalPrefix: "argument")
+        witnessParameters = witnessParameterClause(signature.parameterClause, localNames: localNames, opaqueNames: opaqueNamesByPosition)
         var parameters: [ParameterInfo] = []
         var ephemeralParameters: [(local: String, type: String)] = []
+        var ephemeralNames = Set<String>()
         for (position, parameter) in declaredParameters.enumerated() {
             let info = ParameterInfo(
                 declared: parameter,
@@ -92,6 +96,7 @@ struct FunctionMember {
                 mockType: mockType
             )
             if isNonescapingClosure(parameter) {
+                ephemeralNames.formUnion(inferableTypeNames(in: parameter.type))
                 ephemeralParameters.append((info.local, rewriteType(forwardedClosureType(parameter.type), replacements: replacements, mockType: mockType)))
                 continue
             }
@@ -99,6 +104,7 @@ struct FunctionMember {
         }
         self.parameters = parameters
         self.ephemeralParameters = ephemeralParameters
+        self.ephemeralNames = ephemeralNames
         matcherDeclarations = parameters.map(\.declaration).joined(separator: ", ")
 
         ephemeralArgumentsType = switch ephemeralParameters.count {
@@ -139,13 +145,13 @@ struct FunctionMember {
         availability = availabilityAttributes(declaration.attributes)
         usesRegistry = isGeneric || !availability.isEmpty
 
-        let effects = DeclaredEffects(signature.effectSpecifiers)
+        let effects = DeclaredEffects(signature.effectSpecifiers, replacements: replacements, mockType: mockType)
         isAsync = effects.isAsync
         isThrowing = effects.isThrowing
         isRethrows = effects.isRethrows
         typedError = effects.typedError
 
-        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters)
+        generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters, replacements: replacements, mockType: mockType)
         genericClause = generics.clause
         whereClause = declaration.genericWhereClause.map { " " + rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         genericTypes = generics.types
@@ -345,12 +351,7 @@ struct FunctionMember {
     }
 
     var witness: String {
-        var signatureText = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
-        for opaque in opaqueParameters {
-            if let range = signatureText.range(of: "some \(opaque.constraint)") {
-                signatureText.replaceSubrange(range, with: opaque.name)
-            }
-        }
+        let signatureText = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
         let signature = "\(signaturePrefix)func \(declaration.name.trimmedDescription)\(genericClause)\(signatureText)\(whereClause)"
         let channel = usesRegistry ? "_mocksmithMember" : channelName
         let awaitPrefix = isAsync ? "await " : ""
@@ -417,7 +418,7 @@ struct FunctionMember {
                 ? "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: [.returnValue(())])\n                "
                 : ""
             return method(
-                fluentSignature(arguments: matcherDeclarations, returning: handle, inferredFrom: handle),
+                fluentSignature(arguments: matcherDeclarations, returning: handle, inferred: recordedNames, handle: ephemeralNames.union(handleNames)),
                 body: """
                 \(success)return \(handle)(
                     member: "\(displayName)",
@@ -435,7 +436,7 @@ struct FunctionMember {
             let success = "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: \(successOutcome))"
             guard isThrowing, !isRethrows else {
                 return method(
-                    fluentSignature(arguments: matcherDeclarations),
+                    fluentSignature(arguments: matcherDeclarations, inferred: recordedNames),
                     body: success
                 )
             }
@@ -445,7 +446,7 @@ struct FunctionMember {
                 : "_MocksmithThrowingVoidStub"
             let handle = "\(prefix)<\(argumentsType), \(ephemeralArgumentsType), \(errorType), \(answerType)>"
             return method(
-                fluentSignature(arguments: matcherDeclarations, returning: handle, inferredFrom: handle),
+                fluentSignature(arguments: matcherDeclarations, returning: handle, inferred: recordedNames, handle: ephemeralNames.union(handleNames)),
                 body: """
                 \(success)
                 return \(handle)(
@@ -473,7 +474,7 @@ struct FunctionMember {
         ].compactMap(\.self).joined(separator: ", ")
         let handle = "\(typeName)<\(generics)>"
         return method(
-            fluentSignature(arguments: matcherDeclarations, returning: handle, inferredFrom: handle),
+            fluentSignature(arguments: matcherDeclarations, returning: handle, inferred: recordedNames, handle: ephemeralNames.union(handleNames)),
             body: """
             return \(handle)(
                 apply: { outcomes in
@@ -489,12 +490,13 @@ struct FunctionMember {
         if isTransient {
             let labels = countOnlyLabels(parameters).joined(separator: ", ")
             return method(
-                fluentSignature(arguments: labels),
-                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
+                fluentSignature(arguments: labels, inferred: []),
+                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))",
+                usesMatchers: false
             )
         }
         return method(
-            fluentSignature(arguments: matcherDeclarations),
+            fluentSignature(arguments: matcherDeclarations, inferred: recordedNames),
             body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))"
         )
     }
@@ -504,7 +506,7 @@ struct FunctionMember {
             return ""
         }
         return method(
-            fluentSignature(arguments: matcherDeclarations, returning: "CallHistory<\(argumentsType)>", inferredFrom: "CallHistory<\(argumentsType)>"),
+            fluentSignature(arguments: matcherDeclarations, returning: "CallHistory<\(argumentsType)>", inferred: recordedNames),
             body: "\(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))"
         )
     }
@@ -520,7 +522,7 @@ struct FunctionMember {
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
             : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return method(
-            fluentSignature(arguments: labels),
+            fluentSignature(arguments: labels, inferred: isTransient ? [] : recordedNames),
             body: """
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
@@ -529,7 +531,8 @@ struct FunctionMember {
                 matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
                 markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )
-            """
+            """,
+            usesMatchers: !isTransient
         )
     }
 
@@ -547,33 +550,45 @@ struct FunctionMember {
             body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, ephemeral in \(recordableCall) }"
             let actionTypes = parameters.map(\.deliveredType) + ephemeralParameters.map(\.type)
             let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
-            return method(fluentSignature(arguments: "\(leading)_ action: @escaping \(actionType)"), body: body)
+            return method(fluentSignature(arguments: "\(leading)_ action: @escaping \(actionType)", inferred: recordedNames.union(ephemeralNames)), body: body)
         }
         body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, _ in \(actionCall) }"
         let actionLabel = parameters.contains(where: \.isPack) ? "perform action" : "_ action"
-        return method(fluentSignature(arguments: "\(leading)\(actionLabel): @escaping \(actionType)"), body: body)
+        return method(fluentSignature(arguments: "\(leading)\(actionLabel): @escaping \(actionType)", inferred: recordedNames), body: body)
+    }
+
+    /// The generic parameters that the matchers of a helper determine.
+    private var recordedNames: Set<String> {
+        parameters.reduce(into: []) { $0.formUnion($1.inferableNames) }
+    }
+
+    /// The generic parameters that a stub handle determines besides its arguments.
+    private var handleNames: Set<String> {
+        let signature = declaration.signature
+        return inferableTypeNames(in: signature.returnClause?.type)
+            .union(inferableTypeNames(in: signature.effectSpecifiers?.throwsClause?.type))
     }
 
     private func fluentSignature(
         arguments: String,
         returning returnType: String? = nil,
-        inferredFrom: String = ""
+        inferred: Set<String>,
+        handle: Set<String> = []
     ) -> String {
-        let disambiguation = disambiguatesReturnType ? "returning _: (\(outputType)).Type" : nil
-        let tokens = typeTokens(
-            for: genericNames,
-            explicitSource: arguments + (disambiguation ?? ""),
-            inferredFrom: inferredFrom,
-            output: outputType,
+        let disambiguation = disambiguatesReturnType ? ["returning _: (\(outputType)).Type"] : []
+        let tokens = generics.typeTokens(
+            inferred: disambiguatesReturnType ? inferred.union(inferableTypeNames(in: declaration.signature.returnClause?.type)) : inferred,
+            handle: handle,
+            result: mentionedTypeNames(in: declaration.signature.returnClause?.type),
             usesReturningLabel: disambiguatesReturnType
         )
-        let parameters = ([disambiguation].compactMap(\.self) + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+        let parameters = (disambiguation + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
         let result = returnType.map { " -> \($0)" } ?? ""
         return "\(factoryIsolation)func \(name)\(genericClause)(\(parameters))\(result)\(whereClause)"
     }
 
-    private func method(_ signature: String, body: String, attribute: String? = nil) -> String {
-        let body = matcherSetup + body
+    private func method(_ signature: String, body: String, attribute: String? = nil, usesMatchers: Bool = true) -> String {
+        let body = (usesMatchers ? matcherSetup : "") + body
         let attributePrefix = attribute.map { "        \($0)\n" } ?? ""
         return availabilityPrefix(indentation: "        ")
             + attributePrefix

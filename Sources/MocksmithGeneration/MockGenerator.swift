@@ -245,7 +245,7 @@ package struct MockGenerator {
     }
 
     private func hasOpaqueParameter(_ clause: FunctionParameterClauseSyntax) -> Bool {
-        clause.parameters.contains { opaqueParameterType($0.type, position: 0) != nil }
+        clause.parameters.contains { opaqueParameterType($0.type, position: 0, replacements: [:], mockType: "") != nil }
     }
 
     private func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {

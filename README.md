@@ -389,7 +389,7 @@ Overloads that differ only in argument types are diagnosed, because count-only h
 - standard value packs, plus parameters whose whole type is `some Protocol`;
 - associated and primary associated types with constraints;
 - overloads, variadics, `inout` snapshots, and copyable ownership modifiers;
-- `Self` inputs/results and dependent `Self.Associated` paths;
+- `Self`, associated types, and dependent `Self.Associated` paths anywhere in a signature, including generic clauses, `some` parameters, and typed errors;
 - `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation;
 - targets that set `MainActor` default isolation, including parents from modules that don't.
 
@@ -401,7 +401,13 @@ Verify(mock, 1).make(returning: String.self)
 Given(mock).subscriptGet(returning: Int.self, .value(0)).willReturn(1)
 ```
 
-Methods and subscripts whose generic result no argument mentions take the same metatype. `Given` can usually infer it from the stubbed value, but not from an error:
+A generic parameter that a helper's arguments cannot determine is passed as a metatype too. It is labeled `returning:` when the result mentions it, and after the parameter otherwise. For `func build<S: RangeReplaceableCollection>(_ element: S.Element) -> S`:
+
+```swift
+Verify(mock, 1).build(returning: [Int].self, .value(1))
+```
+
+`Given` can usually infer the metatype from the stubbed value, but not from an error:
 
 ```swift
 Given(mock).load(.any).willReturn("text")

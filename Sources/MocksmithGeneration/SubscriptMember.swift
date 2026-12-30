@@ -23,6 +23,7 @@ struct SubscriptMember {
     let replacements: [String: String]
     let mockType: String
     let getterHeader: String
+    private let getterEffects: AccessorEffectSpecifiersSyntax?
     let availability: String
     let witnessAttributes: String
     let isVoidResult: Bool
@@ -31,6 +32,7 @@ struct SubscriptMember {
     let opaqueParameters: [(name: String, constraint: String)]
     let isGeneric: Bool
     let usesRegistry: Bool
+    private let generics: GenericParameters
     let genericTypes: String
     let packGenericNames: [String]
     let genericClause: String
@@ -69,14 +71,14 @@ struct SubscriptMember {
         let declaredParameters = Array(declaration.parameterClause.parameters)
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
-            let opaque = opaqueParameterType(parameter.type, position: position)
+            let opaque = opaqueParameterType(parameter.type, position: position, replacements: replacements, mockType: mockType)
             opaqueNamesByPosition[position] = opaque?.name
             return opaque
         }
         isReadWrite = hasSetter(declaration.accessorBlock)
         // The setter's own `newValue` would hide a parameter of that name.
-        let localNames = localParameterNames(of: declaredParameters, positionalPrefix: "index", reserved: isReadWrite ? ["newValue"] : [])
-        witnessParameters = witnessParameterClause(declaration.parameterClause, localNames: localNames, isSubscript: true)
+        let localNames = localParameterNames(of: declaredParameters, genericParameters: declaration.genericParameterClause, positionalPrefix: "index", reserved: isReadWrite ? ["newValue"] : [])
+        witnessParameters = witnessParameterClause(declaration.parameterClause, localNames: localNames, opaqueNames: opaqueNamesByPosition, isSubscript: true)
         parameters = declaredParameters.enumerated().map { position, parameter in
             ParameterInfo(
                 declared: parameter,
@@ -96,8 +98,9 @@ struct SubscriptMember {
             }
             return list.first { $0.accessorSpecifier.text == "get" }
         }()
-        getterHeader = getter.map(accessorHeader) ?? "get"
-        let effects = DeclaredEffects(getter?.effectSpecifiers)
+        getterHeader = getter.map { accessorHeader($0, replacements: replacements, mockType: mockType) } ?? "get"
+        getterEffects = getter?.effectSpecifiers
+        let effects = DeclaredEffects(getter?.effectSpecifiers, replacements: replacements, mockType: mockType)
         isAsync = effects.isAsync
         isThrowing = effects.isThrowing
         typedError = effects.typedError
@@ -109,7 +112,7 @@ struct SubscriptMember {
         isGeneric = declaration.genericParameterClause != nil || !opaqueParameters.isEmpty
         usesRegistry = isGeneric || !availability.isEmpty
 
-        let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters)
+        generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters, replacements: replacements, mockType: mockType)
         genericTypes = generics.types
         packGenericNames = generics.packNames
         genericClause = generics.clause
@@ -318,7 +321,6 @@ struct SubscriptMember {
         guard kind == .get else {
             return ""
         }
-        let generics = genericClause
         let whereClause = declaration.genericWhereClause.map { rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(invocationArguments)\(defaultFallback))"
         let getterBody = if let typedError {
@@ -334,16 +336,13 @@ struct SubscriptMember {
         let setter = isReadWrite ?
             "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(setterMember.displayName): \\(error)\") }\n        }" :
             ""
-        var parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
-        for opaque in opaqueParameters {
-            parameterClause.replaceFirst("some \(opaque.constraint)", with: opaque.name)
-        }
+        let parameterClause = rewriteType(witnessParameters, replacements: replacements, mockType: mockType)
         let modifiers = declaration.modifiers.map { $0.name.text == "class" ? "static" : $0.trimmedDescription }
             .filter { !["public", "package", "internal", "fileprivate", "private", "optional"].contains($0) }
             .joined(separator: " ")
         let witnessValueType = rewriteType(declaration.returnClause.type, replacements: replacements, mockType: mockType)
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(generics)\(parameterClause) -> \(witnessValueType) \(whereClause){\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(genericClause)\(parameterClause) -> \(witnessValueType) \(whereClause){\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {
@@ -358,7 +357,7 @@ struct SubscriptMember {
                         ? "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: [.returnValue(())])\n                        "
                         : ""
                     return declaration(
-                        "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferredFrom: handle))) -> \(handle)\(whereClause)",
+                        "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames, handle: handleNames))) -> \(handle)\(whereClause)",
                         body: """
                         \(success)return \(handle)(
                             member: "\(displayName)",
@@ -376,7 +375,7 @@ struct SubscriptMember {
                     let success = "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: \(successOutcome))"
                     guard isThrowing else {
                         return declaration(
-                            "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations)))\(whereClause)",
+                            "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames)))\(whereClause)",
                             body: success
                         )
                     }
@@ -386,7 +385,7 @@ struct SubscriptMember {
                         : "_MocksmithThrowingVoidStub"
                     let handle = "\(prefix)<\(argumentsType), Void, \(errorType), Never>"
                     return declaration(
-                        "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferredFrom: handle))) -> \(handle)\(whereClause)",
+                        "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames, handle: handleNames))) -> \(handle)\(whereClause)",
                         body: """
                         \(success)
                         return \(handle)(
@@ -407,7 +406,7 @@ struct SubscriptMember {
                 let genericTypes = [argumentsType, "Void", valueType] + (isThrowing ? [typedError ?? "any Error"] : []) + [answerType]
                 let handle = "\(typeName)<\(genericTypes.joined(separator: ", "))>"
                 return declaration(
-                    "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferredFrom: handle))) -> \(handle)\(whereClause)",
+                    "func subscriptGet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames, handle: handleNames))) -> \(handle)\(whereClause)",
                     body: """
                     return \(handle)(
                         apply: { outcomes in
@@ -420,7 +419,7 @@ struct SubscriptMember {
             case .set:
                 let outcomes = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                 return declaration(
-                    "func subscriptSet\(genericClause)(\(factoryArguments(matcherDeclarations)))\(whereClause)",
+                    "func subscriptSet\(genericClause)(\(factoryArguments(matcherDeclarations, inferred: recordedNames)))\(whereClause)",
                     body: "\(registryResolution)\(channelReference).addStub(matching: \(matcherClosure), specificity: \(specificity), outcomes: \(outcomes))"
                 )
         }
@@ -430,12 +429,13 @@ struct SubscriptMember {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         if isTransient {
             return declaration(
-                "\(signature)(\(factoryArguments(countOnlyLabels(parameters).joined(separator: ", "))))\(whereClause)",
-                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
+                "\(signature)(\(factoryArguments(countOnlyLabels(parameters).joined(separator: ", "), inferred: [])))\(whereClause)",
+                body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))",
+                usesMatchers: false
             )
         }
         return declaration(
-            "\(signature)(\(factoryArguments(matcherDeclarations)))\(whereClause)",
+            "\(signature)(\(factoryArguments(matcherDeclarations, inferred: recordedNames)))\(whereClause)",
             body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))"
         )
     }
@@ -446,7 +446,7 @@ struct SubscriptMember {
         }
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         return declaration(
-            "\(signature)(\(factoryArguments(matcherDeclarations))) -> CallHistory<\(argumentsType)>\(whereClause)",
+            "\(signature)(\(factoryArguments(matcherDeclarations, inferred: recordedNames))) -> CallHistory<\(argumentsType)>\(whereClause)",
             body: "\(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))"
         )
     }
@@ -461,7 +461,7 @@ struct SubscriptMember {
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
             : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return declaration(
-            "\(signature)(\(factoryArguments(arguments)))\(whereClause)",
+            "\(signature)(\(factoryArguments(arguments, inferred: isTransient ? [] : recordedNames)))\(whereClause)",
             body: """
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
@@ -470,7 +470,8 @@ struct SubscriptMember {
                 matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
                 markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )
-            """
+            """,
+            usesMatchers: !isTransient
         )
     }
 
@@ -490,25 +491,35 @@ struct SubscriptMember {
         let body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, _ in action(\(actionArgs.joined(separator: ", "))) }"
         let actionLabel = parameters.contains(where: \.isPack) ? "perform action" : "_ action"
         return declaration(
-            "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)(\(factoryArguments(leading + "\(actionLabel): @escaping \(actionType)")))\(whereClause)",
+            "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)(\(factoryArguments(leading + "\(actionLabel): @escaping \(actionType)", inferred: recordedNames)))\(whereClause)",
             body: body
         )
     }
 
-    private func factoryArguments(_ arguments: String, inferredFrom: String = "") -> String {
-        let disambiguation = disambiguatesReturnType ? "returning _: (\(valueType)).Type" : nil
-        let tokens = typeTokens(
-            for: genericNames,
-            explicitSource: arguments + (disambiguation ?? ""),
-            inferredFrom: inferredFrom,
-            output: valueType,
-            usesReturningLabel: disambiguatesReturnType
-        )
-        return ([disambiguation].compactMap(\.self) + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+    /// The generic parameters that the matchers of a helper determine.
+    private var recordedNames: Set<String> {
+        let names = parameters.reduce(into: Set<String>()) { $0.formUnion($1.inferableNames) }
+        return kind == .set ? names.union(inferableTypeNames(in: declaration.returnClause.type)) : names
     }
 
-    private func declaration(_ signature: String, body: String, attribute: String? = nil) -> String {
-        let setup = packMatcherSetup
+    /// The generic parameters that a stub handle determines besides its matchers.
+    private var handleNames: Set<String> {
+        inferableTypeNames(in: declaration.returnClause.type).union(inferableTypeNames(in: getterEffects?.throwsClause?.type))
+    }
+
+    private func factoryArguments(_ arguments: String, inferred: Set<String>, handle: Set<String> = []) -> String {
+        let disambiguation = disambiguatesReturnType ? ["returning _: (\(valueType)).Type"] : []
+        let tokens = generics.typeTokens(
+            inferred: disambiguatesReturnType ? inferred.union(inferableTypeNames(in: declaration.returnClause.type)) : inferred,
+            handle: handle,
+            result: mentionedTypeNames(in: declaration.returnClause.type),
+            usesReturningLabel: disambiguatesReturnType
+        )
+        return (disambiguation + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+    }
+
+    private func declaration(_ signature: String, body: String, attribute: String? = nil, usesMatchers: Bool = true) -> String {
+        let setup = usesMatchers ? packMatcherSetup : ""
         let attributePrefix = attribute.map { "        \($0)\n" } ?? ""
         return (availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n")
             + attributePrefix

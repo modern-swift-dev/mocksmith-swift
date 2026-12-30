@@ -93,41 +93,29 @@ private final class NoncopyableSuppressionFinder: SyntaxVisitor {
 
 /// The accessor as the mock class declares it. `mutating` and `nonmutating`
 /// describe value-type conformers and are not valid on a class accessor.
-func accessorHeader(_ accessor: AccessorDeclSyntax) -> String {
+func accessorHeader(_ accessor: AccessorDeclSyntax, replacements: [String: String], mockType: String) -> String {
     var copy = accessor
     copy.body = nil
     copy.attributes = []
     copy.modifiers = []
-    return copy.trimmedDescription
+    return rewriteType(copy, replacements: replacements, mockType: mockType)
 }
 
 /// Effects declared on a requirement, read structurally rather than from the
-/// trimmed text of the effect specifiers.
+/// trimmed text of the effect specifiers. `throws(Never)` means nonthrowing.
 struct DeclaredEffects {
     let isAsync: Bool
     let isThrowing: Bool
     let isRethrows: Bool
     let typedError: String?
 
-    init(_ effects: FunctionEffectSpecifiersSyntax?) {
+    init(_ effects: some EffectSpecifiersSyntax?, replacements: [String: String], mockType: String) {
+        let throwsClause = effects?.throwsClause
+        let error = throwsClause?.type.map { rewriteType($0, replacements: replacements, mockType: mockType) }
         isAsync = effects?.asyncSpecifier != nil
-        isThrowing = effects?.throwsClause != nil
-        isRethrows = effects?.throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
-        typedError = typedErrorName(effects?.throwsClause?.type)
-    }
-
-    init(_ effects: AccessorEffectSpecifiersSyntax?) {
-        isAsync = effects?.asyncSpecifier != nil
-        isThrowing = effects?.throwsClause != nil
-        isRethrows = false
-        typedError = typedErrorName(effects?.throwsClause?.type)
-    }
-
-    init(_ effects: TypeEffectSpecifiersSyntax?) {
-        isAsync = effects?.asyncSpecifier != nil
-        isThrowing = effects?.throwsClause != nil
-        isRethrows = false
-        typedError = typedErrorName(effects?.throwsClause?.type)
+        isThrowing = throwsClause != nil && error != "Never" && error != "Swift.Never"
+        isRethrows = throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
+        typedError = isThrowing ? typedErrorName(error) : nil
     }
 }
 
@@ -157,8 +145,8 @@ func orderCapture(usesRegistry: Bool) -> String {
 }
 
 /// The explicit error type of a `throws(E)` clause, or nil for untyped throws.
-func typedErrorName(_ type: TypeSyntax?) -> String? {
-    guard let type = type?.trimmedDescription else {
+private func typedErrorName(_ type: String?) -> String? {
+    guard let type else {
         return nil
     }
     return ["Error", "any Error", "any Swift.Error"].contains(type) ? nil : type
@@ -257,12 +245,27 @@ private func unparenthesized(_ type: TypeSyntax) -> TypeSyntax {
     return unparenthesized(element.type)
 }
 
-func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, constraint: String)? {
+func opaqueParameterType(
+    _ type: TypeSyntax,
+    position: Int,
+    replacements: [String: String],
+    mockType: String
+) -> (name: String, constraint: String)? {
     guard let opaque = unparenthesized(recordedParameterType(type)).as(SomeOrAnyTypeSyntax.self),
           opaque.someOrAnySpecifier.tokenKind == .keyword(.some) else {
         return nil
     }
-    return ("_MockOpaque\(position)", opaque.constraint.trimmedDescription)
+    return ("_MockOpaque\(position)", rewriteType(opaque.constraint, replacements: replacements, mockType: mockType))
+}
+
+/// Replaces a parameter's whole opaque type with the generic parameter that
+/// stands for it, keeping ownership specifiers.
+func replacingOpaqueType(_ type: TypeSyntax, with name: String) -> TypeSyntax {
+    guard var attributed = type.as(AttributedTypeSyntax.self) else {
+        return TypeSyntax(IdentifierTypeSyntax(name: .identifier(name)))
+    }
+    attributed.baseType = replacingOpaqueType(attributed.baseType, with: name)
+    return TypeSyntax(attributed)
 }
 
 /// The function type of an `@autoclosure` parameter.
@@ -338,40 +341,6 @@ func countOnlyLabels(_ parameters: [ParameterInfo]) -> [String] {
     parameters.filter { $0.external != "_" }.map { "\($0.external) _: Void = ()" }
 }
 
-/// Metatype parameters that name the generic parameters a helper's arguments don't mention. Those that its
-/// returned handle mentions can also be inferred from a later call, so their tokens are optional.
-func typeTokens(
-    for genericNames: [String],
-    explicitSource: String,
-    inferredFrom: String,
-    output: String,
-    usesReturningLabel: Bool
-) -> [String] {
-    var usesReturningLabel = usesReturningLabel
-    return genericNames.compactMap { name in
-        guard !mentions(name, in: explicitSource) else {
-            return nil
-        }
-        let isInferred = mentions(name, in: inferredFrom)
-        let appearsInOutput = mentions(name, in: output)
-        guard !isInferred || appearsInOutput else {
-            return nil
-        }
-        let label: String
-        if appearsInOutput, !usesReturningLabel {
-            label = "returning"
-            usesReturningLabel = true
-        } else {
-            label = name.prefix(1).lowercased() + String(name.dropFirst()) + "Type"
-        }
-        return "\(label) _: \(name).Type" + (isInferred ? " = \(name).self" : "")
-    }
-}
-
-private func mentions(_ name: String, in source: String) -> Bool {
-    source.range(of: "\\b\(NSRegularExpression.escapedPattern(for: name))\\b", options: .regularExpression) != nil
-}
-
 func rewriteType(_ syntax: some SyntaxProtocol, replacements: [String: String], mockType: String) -> String {
     // Only the rewritten text is used; rebuilding the enclosing declaration is unnecessary.
     TypeReferenceRewriter(replacements: replacements, mockType: mockType)
@@ -408,14 +377,5 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
         }
         // Rewriting the base preserves member names such as T.Element.
         return super.visit(node)
-    }
-}
-
-extension String {
-    mutating func replaceFirst(_ target: String, with replacement: String) {
-        guard let range = range(of: target) else {
-            return
-        }
-        replaceSubrange(range, with: replacement)
     }
 }
