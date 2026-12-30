@@ -189,9 +189,7 @@ package struct MockGenerator {
                         in: context
                     )
                 }
-                if initializer.signature.parameterClause.parameters.contains(where: {
-                    isNonescapingClosure($0.type)
-                }) {
+                if initializer.signature.parameterClause.parameters.contains(where: { isNonescapingClosure($0) }) {
                     diagnose("nonescaping initializer closures cannot be recorded", at: initializer, in: context)
                     valid = false
                 }
@@ -319,9 +317,7 @@ package struct MockGenerator {
 
     private func validate(_ function: FunctionDeclSyntax, in context: some MacroExpansionContext) -> Bool {
         let transient = isTransientRequirement(function)
-        if transient, function.signature.parameterClause.parameters.contains(where: {
-            isNonescapingClosure($0.type)
-        }) {
+        if transient, function.signature.parameterClause.parameters.contains(where: { isNonescapingClosure($0) }) {
             diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: function, in: context)
             return false
         }
@@ -355,7 +351,7 @@ package struct MockGenerator {
         let settable = hasSetter(subscriptDecl.accessorBlock)
         let hasValuePack = hasPack(subscriptDecl.genericParameterClause)
         let transient = isTransientRequirement(subscriptDecl)
-        let hasNonescapingClosure = subscriptDecl.parameterClause.parameters.contains(where: { isNonescapingClosure($0.type) })
+        let hasNonescapingClosure = subscriptDecl.parameterClause.parameters.contains(where: { isNonescapingClosure($0) })
         if transient, hasNonescapingClosure {
             diagnose("nonescaping closure parameters are not supported on noncopyable requirements", at: subscriptDecl, in: context)
             return false

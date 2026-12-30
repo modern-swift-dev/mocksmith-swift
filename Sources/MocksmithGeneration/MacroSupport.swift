@@ -122,6 +122,13 @@ struct DeclaredEffects {
         isRethrows = false
         typedError = typedErrorName(effects?.throwsClause?.type)
     }
+
+    init(_ effects: TypeEffectSpecifiersSyntax?) {
+        isAsync = effects?.asyncSpecifier != nil
+        isThrowing = effects?.throwsClause != nil
+        isRethrows = false
+        typedError = typedErrorName(effects?.throwsClause?.type)
+    }
 }
 
 /// Async answers start on the caller's actor, so arguments that aren't `Sendable` never leave it.
@@ -258,8 +265,39 @@ func opaqueParameterType(_ type: TypeSyntax, position: Int) -> (name: String, co
     return ("_MockOpaque\(position)", opaque.constraint.trimmedDescription)
 }
 
-func isAutoclosureType(_ type: TypeSyntax) -> Bool {
-    type.as(AttributedTypeSyntax.self).map { hasAttribute(named: "autoclosure", in: $0.attributes) } ?? false
+/// The function type of an `@autoclosure` parameter.
+func autoclosureType(_ type: TypeSyntax) -> FunctionTypeSyntax? {
+    guard let attributed = type.as(AttributedTypeSyntax.self), hasAttribute(named: "autoclosure", in: attributed.attributes) else {
+        return nil
+    }
+    return attributed.baseType.as(FunctionTypeSyntax.self)
+}
+
+/// Returns whether a type is spelled as a function, which hides nothing but a
+/// function behind a type alias.
+func isFunctionType(_ type: TypeSyntax) -> Bool {
+    if let attributed = type.as(AttributedTypeSyntax.self) {
+        return isFunctionType(attributed.baseType)
+    }
+    if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first {
+        return isFunctionType(element.type)
+    }
+    return type.is(FunctionTypeSyntax.self)
+}
+
+/// The type of a nonescaping closure that a mock forwards without recording it.
+/// `sending` and `borrowing` only describe how the witness receives the closure.
+func forwardedClosureType(_ type: TypeSyntax) -> TypeSyntax {
+    guard var attributed = type.as(AttributedTypeSyntax.self) else {
+        return type
+    }
+    attributed.specifiers = attributed.specifiers.filter { !$0.is(SimpleTypeSpecifierSyntax.self) }
+    return TypeSyntax(attributed)
+}
+
+/// Variadic and `inout` closures are values that may escape.
+func isNonescapingClosure(_ parameter: FunctionParameterSyntax) -> Bool {
+    parameter.ellipsis == nil && !hasSpecifier(.inout, in: parameter.type) && isNonescapingClosure(parameter.type)
 }
 
 func hasSpecifier(_ specifier: Keyword, in type: TypeSyntax) -> Bool {
@@ -271,7 +309,7 @@ func hasSpecifier(_ specifier: Keyword, in type: TypeSyntax) -> Bool {
 /// Only a directly spelled function parameter is implicitly nonescaping.
 /// Optional functions and functions inside containers are ordinary stored values,
 /// and an `@autoclosure` is recorded as the value it produces.
-func isNonescapingClosure(_ type: TypeSyntax) -> Bool {
+private func isNonescapingClosure(_ type: TypeSyntax) -> Bool {
     if let attributed = type.as(AttributedTypeSyntax.self) {
         return !hasAttribute(named: "escaping", in: attributed.attributes)
             && !hasAttribute(named: "autoclosure", in: attributed.attributes)

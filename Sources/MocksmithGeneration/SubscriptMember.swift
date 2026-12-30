@@ -295,7 +295,7 @@ struct SubscriptMember {
         }
         let ownership = isTransient ? "borrowing " : ""
         let effects = (isAsync ? " async" : "") + (isThrowing ? " throws" : "")
-        return answerIsolation(isAsync: isAsync) + "(" + parameters.map { ownership + $0.type }.joined(separator: ", ") + ")\(effects) -> \(valueType)"
+        return answerIsolation(isAsync: isAsync) + "(" + parameters.map { ownership + $0.deliveredType }.joined(separator: ", ") + ")\(effects) -> \(valueType)"
     }
 
     var answerAdapter: String {
@@ -475,9 +475,14 @@ struct SubscriptMember {
     }
 
     var performFactory: String {
-        let ownership = isTransient ? "borrowing " : ""
-        let actionTypes = parameters.map { ownership + $0.type } + (kind == .set ? [ownership + valueType] : [])
-        let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
+        let actionType: String
+        if kind == .set, !isTransient {
+            actionType = "_MocksmithSetterAction<\((parameters.map(\.type) + [valueType]).joined(separator: ", "))>"
+        } else {
+            let ownership = isTransient ? "borrowing " : ""
+            let actionTypes = parameters.map { ownership + $0.deliveredType } + (kind == .set ? [ownership + valueType] : [])
+            actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
+        }
         let actionArgs = kind == .get && parameters.count == 1 && parameters[0].isPack
             ? ["repeat each arguments"]
             : parameters.map { argumentsFieldCount == 1 ? "arguments" : "arguments.\($0.local)" } + (kind == .set ? [newValueAccess] : [])

@@ -1,6 +1,10 @@
 import Foundation
 import Synchronization
 
+/// The action of a mocked setter. A closure assigned to a property escapes, but a parameter spelled with
+/// a function type would not, even behind a type alias. Generic values keep a closure escaping.
+public typealias _MocksmithSetterAction<each Value> = (repeat each Value) -> Void
+
 /// Thread-safe runtime channel that records invocations and selects matching actions and stubs.
 ///
 /// Sendable under the mock contract: mocks are test doubles, so user-supplied values, matchers, actions,

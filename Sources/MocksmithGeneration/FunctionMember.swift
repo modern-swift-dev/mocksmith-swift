@@ -91,8 +91,8 @@ struct FunctionMember {
                 replacements: replacements,
                 mockType: mockType
             )
-            if isNonescapingClosure(parameter.type) {
-                ephemeralParameters.append((info.local, rewriteType(parameter.type, replacements: replacements, mockType: mockType)))
+            if isNonescapingClosure(parameter) {
+                ephemeralParameters.append((info.local, rewriteType(forwardedClosureType(parameter.type), replacements: replacements, mockType: mockType)))
                 continue
             }
             parameters.append(info)
@@ -277,8 +277,8 @@ struct FunctionMember {
         return switch parameters.count {
             case 0: "() -> Void"
             case 1 where parameters[0].isPack: "(\(parameters[0].type)) -> Void"
-            case 1: "(\(ownership)\(parameters[0].type)) -> Void"
-            default: "(" + parameters.map { ownership + $0.type }.joined(separator: ", ") + ") -> Void"
+            case 1: "(\(ownership)\(parameters[0].deliveredType)) -> Void"
+            default: "(" + parameters.map { ownership + $0.deliveredType }.joined(separator: ", ") + ") -> Void"
         }
     }
 
@@ -303,7 +303,7 @@ struct FunctionMember {
             return "Never"
         }
         let ownership = isTransient ? "borrowing " : ""
-        let types = parameters.map { ownership + $0.type } + (isAsync ? [] : ephemeralParameters.map(\.type))
+        let types = parameters.map { ownership + $0.deliveredType } + (isAsync ? [] : ephemeralParameters.map(\.type))
         let effects = if isAsync, isThrowing {
             " async throws"
         } else if isAsync {
@@ -358,7 +358,13 @@ struct FunctionMember {
             ? "_ephemeral0"
             : "(" + ephemeralParameters.enumerated().map { "\(argumentLabel($0.element.local)): _ephemeral\($0.offset)" }.joined(separator: ", ") + ")"
         let invokeName = isAsync ? "invokeAsync" : "invoke"
-        var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(argumentsExpression)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(defaultFallback))"
+        // An autoclosure's error belongs to the caller, unlike one from the channel,
+        // so a rethrows witness evaluates its arguments before invoking the channel.
+        let evaluatesArgumentsFirst = isRethrows && parameters.contains { $0.autoclosureEffects?.isThrowing == true }
+        let evaluationAwait = parameters.contains { $0.autoclosureEffects?.isAsync == true } ? "await " : ""
+        let evaluation = evaluatesArgumentsFirst ? "let _mocksmithArguments = try \(evaluationAwait)\(argumentsExpression)\n        " : ""
+        let recordedArguments = evaluatesArgumentsFirst ? "_mocksmithArguments" : argumentsExpression
+        var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(recordedArguments)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(defaultFallback))"
         for (offset, parameter) in ephemeralParameters.enumerated().reversed() {
             invocation = "try \(awaitPrefix)withoutActuallyEscaping(\(parameter.local)) { _ephemeral\(offset) in \(invocation) }"
         }
@@ -384,7 +390,7 @@ struct FunctionMember {
         if isRethrows {
             return availabilityPrefix(indentation: "    ") + attributes + """
                 \(signature) {
-                    \(witnessRegistryResolution)\
+                    \(witnessRegistryResolution)\(evaluation)\
                     do { \(invocation) }
                     catch { preconditionFailure("Invalid or unstubbed rethrows member \(displayName): \\(error)") }
                 }
@@ -539,7 +545,7 @@ struct FunctionMember {
                 default: recordableCall = "action(" + (parameters.map { "arguments.\($0.local)" } + ephemeralCalls).joined(separator: ", ") + ")"
             }
             body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, ephemeral in \(recordableCall) }"
-            let actionTypes = parameters.map(\.type) + ephemeralParameters.map(\.type)
+            let actionTypes = parameters.map(\.deliveredType) + ephemeralParameters.map(\.type)
             let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
             return method(fluentSignature(arguments: "\(leading)_ action: @escaping \(actionType)"), body: body)
         }

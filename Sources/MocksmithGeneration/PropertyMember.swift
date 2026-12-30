@@ -444,10 +444,10 @@ struct PropertyMember {
                     body: "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: { _ in true }, specificity: 0) { _, _ in action() }"
                 )
             case .set:
-                let ownership = isTransient ? "borrowing " : ""
+                let actionType = isTransient ? "(borrowing \(type)) -> Void" : "_MocksmithSetterAction<\(type)>"
                 let outcomes = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                 return declaration(
-                    "func \(name)(set matching: Parameter<\(type)>, _ action: @escaping (\(ownership)\(type)) -> Void)",
+                    "func \(name)(set matching: Parameter<\(type)>, _ action: @escaping \(actionType))",
                     body: "\(registryResolution)\(channelReference).addAction(matching: { matching.matches($0) }, specificity: matching.specificity, outcomes: \(outcomes), action: action)"
                 )
         }

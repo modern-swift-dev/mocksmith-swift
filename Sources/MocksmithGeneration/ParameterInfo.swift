@@ -12,9 +12,12 @@ struct ParameterInfo {
     let type: String
     let matcher: String
     let position: Int
-    /// An `@autoclosure` parameter is evaluated when the call is recorded, so
-    /// its value is matched and recorded like any other argument.
-    let isAutoclosure: Bool
+    /// The effects of an `@autoclosure` parameter, which is evaluated when the call
+    /// is recorded, so its value is matched and recorded like any other argument.
+    let autoclosureEffects: DeclaredEffects?
+    /// The type that actions and answers receive. A closure that the requirement
+    /// lets escape is `@escaping` there too, so a test can keep it.
+    let deliveredType: String
     /// A `borrowing` binding is not implicitly copyable, so packing it into the
     /// recorded arguments aggregate needs an explicit copy.
     let isBorrowing: Bool
@@ -39,14 +42,20 @@ struct ParameterInfo {
         self.type = type
         matcher = "matching\(position)"
         self.position = position
-        isAutoclosure = isAutoclosureType(parameter.type)
+        let autoclosure = autoclosureType(parameter.type)
+        autoclosureEffects = autoclosure.map { DeclaredEffects($0.effectSpecifiers) }
+        // A recorded alias can only be recognized as a closure by its `@escaping`.
+        let isEscapingAlias = autoclosure == nil
+            && parameter.type.as(AttributedTypeSyntax.self).map { hasAttribute(named: "escaping", in: $0.attributes) } == true
+        let isEscapingClosure = parameter.ellipsis == nil && (isEscapingAlias || isFunctionType(recordedParameterType(parameter.type)))
+        deliveredType = (isEscapingClosure ? "@escaping " : "") + type
         isBorrowing = hasSpecifier(.borrowing, in: parameter.type)
         isInout = hasSpecifier(.inout, in: parameter.type)
     }
 
     /// The expression a witness records for this parameter.
     var argument: String {
-        isAutoclosure ? "\(local)()" : local
+        autoclosureEffects == nil ? local : "\(local)()"
     }
 
     /// The labeled element a witness stores in a multi-parameter arguments aggregate.

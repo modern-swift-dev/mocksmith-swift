@@ -417,7 +417,16 @@ Perform(mock).load(.value(4)) { key, completion in completion(key + 1) }
 mock.load(4) { value in print(value) }
 ```
 
-This applies to `rethrows` too. Multiple ordinary nonescaping closure parameters are supported. Nonescaping initializer and subscript closures remain unsupported because an initializer or subscript cannot safely retain or replay them. An `@autoclosure` parameter is evaluated once when the call is recorded, then matched and verified as its value.
+This applies to `rethrows` too. Multiple ordinary nonescaping closure parameters are supported. Nonescaping initializer and subscript closures remain unsupported because an initializer or subscript cannot safely retain or replay them. An `@autoclosure` parameter is evaluated once when the call is recorded, then matched and verified as its value. An error it throws reaches the caller when the requirement can throw it, including on `rethrows` members.
+
+An `@escaping` callback stays escaping in `Perform` and `willAnswer`, so a test can keep it and complete it later. Variadic and `inout` closures are recorded like other arguments:
+
+```swift
+var completions: [(Int) -> Void] = []
+Perform(api).fetch(completion: .any) { completions.append($0) }
+```
+
+Generation reads source syntax and cannot see through type aliases. Spell out the type of a nonescaping closure parameter: with `typealias Handler = (Int) -> Void`, `func run(_ body: Handler)` generates code that does not compile, while `func run(_ body: (Int) -> Void)` works. `@escaping Handler` and `Handler?` parameters work as they are.
 
 ## Inherited protocols and composition aliases
 

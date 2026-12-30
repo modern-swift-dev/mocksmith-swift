@@ -207,6 +207,25 @@ struct InitializerMember {
         isObjectiveC ? "super.init()\n        " : ""
     }
 
+    /// Records the call, evaluating any `@autoclosure` argument. Its error is thrown
+    /// when the initializer can throw it.
+    private var recording: String {
+        let channel = usesRegistry ? "_mocksmithMember" : channelName
+        guard !isTransient else {
+            return "\(channel).record()"
+        }
+        let evaluated = parameters.compactMap(\.autoclosureEffects)
+        let throwing = evaluated.filter(\.isThrowing)
+        let record = (throwing.isEmpty ? "" : "try ") + (evaluated.contains(where: \.isAsync) ? "await " : "")
+            + "\(channel).record(\(argumentsExpression))"
+        let effects = DeclaredEffects(declaration.signature.effectSpecifiers)
+        if throwing.isEmpty || effects.isThrowing && throwing.allSatisfy({ effects.typedError == nil || $0.typedError == effects.typedError }) {
+            return record
+        }
+        let rethrowing = effects.typedError.map { "catch let error as \($0) { throw error }\n        " } ?? ""
+        return "do { \(record) }\n        \(rethrowing)catch { preconditionFailure(\"\(displayName) cannot throw an autoclosure's error: \\(error)\") }"
+    }
+
     var witness: String {
         let required = isActor ? "" : "required "
         let override = isObjectiveC && parameters.isEmpty && declaration.optionalMark == nil
@@ -220,7 +239,6 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
@@ -248,7 +266,6 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
@@ -277,7 +294,6 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private", "optional"])
         let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        let recording = isTransient ? "\(usesRegistry ? "_mocksmithMember" : channelName).record()" : "\(usesRegistry ? "_mocksmithMember" : channelName).record(\(argumentsExpression))"
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
     }
 

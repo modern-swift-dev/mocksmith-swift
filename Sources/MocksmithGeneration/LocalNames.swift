@@ -47,7 +47,8 @@ func localParameterNames(
 }
 
 /// The declared parameters as a witness declares them: with the local names that
-/// its body uses and unchanged argument labels.
+/// its body uses and unchanged argument labels. A nonescaping closure loses its
+/// `borrowing`, which a witness may omit and the body could not forward.
 func witnessParameterClause(
     _ clause: FunctionParameterClauseSyntax,
     localNames: [String],
@@ -56,6 +57,9 @@ func witnessParameterClause(
     var clause = clause
     clause.parameters = FunctionParameterListSyntax(zip(clause.parameters, localNames).map { parameter, localName in
         var parameter = parameter
+        if isNonescapingClosure(parameter), hasSpecifier(.borrowing, in: parameter.type) {
+            parameter.type = forwardedClosureType(parameter.type)
+        }
         guard plainName((parameter.secondName ?? parameter.firstName).text) != plainName(localName) else {
             return parameter
         }
