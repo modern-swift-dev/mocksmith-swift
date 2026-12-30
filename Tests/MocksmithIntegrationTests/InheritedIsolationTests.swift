@@ -174,3 +174,30 @@ protocol PartlyIsolated {
     #expect(await mock.isolated() == 1)
     #expect(mock.restated() == 2)
 }
+
+protocol IsolatedRequirements {
+    @MainActor var count: Int { get }
+    @MainActor func refresh() -> Int
+}
+
+protocol PlainIsolationRequirements {
+    var count: Int { get }
+    func refresh() -> Int
+}
+
+@Mockable protocol IsolatedThenPlain: IsolatedRequirements, PlainIsolationRequirements {}
+@Mockable protocol PlainThenIsolated: PlainIsolationRequirements, IsolatedRequirements {}
+
+@Test private func `a requirement isolated by one parent has a nonisolated witness in any parent order`() {
+    let first = IsolatedThenPlainMock()
+    Given(first).count.willReturn(1)
+    Given(first).refresh().willReturn(2)
+    #expect(first.count == 1)
+    #expect(first.refresh() == 2)
+
+    let second = PlainThenIsolatedMock()
+    Given(second).count.willReturn(3)
+    Given(second).refresh().willReturn(4)
+    #expect(second.count == 3)
+    #expect(second.refresh() == 4)
+}

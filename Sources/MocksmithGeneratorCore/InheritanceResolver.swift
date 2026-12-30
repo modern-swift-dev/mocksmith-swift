@@ -868,6 +868,7 @@ final class Scanner {
         var whereRequirements: [String] = []
         var seenRequirements = Set<String>()
         var nonisolatedKeys = Set<String>()
+        var isolatedKeys = Set<String>()
         var mergedKeys = Set<String>()
         var isGlobalActorIsolated = closure.isGlobalActorIsolated
         var rootDeclaration = root.declaration
@@ -895,6 +896,9 @@ final class Scanner {
                 }
                 if requiresNonisolatedWitness(member.decl, inIsolatedProtocol: isIsolated) {
                     nonisolatedKeys.insert(key)
+                }
+                if hasGlobalActor(member.decl) {
+                    isolatedKeys.insert(key)
                 }
                 let requirement = ScopedRequirement(member: member, types: boundTypes ?? contributing.types)
                 if let inherited = membersByKey[key] {
@@ -930,9 +934,9 @@ final class Scanner {
             guard let member = membersByKey[key]?.member else {
                 return nil
             }
-            // A witness takes the isolation of the mock or of the declaration it
-            // comes from, which only some of the inherited protocols may share.
-            if nonisolatedKeys.contains(key), isActor || isGlobalActorIsolated || hasGlobalActor(member.decl) {
+            // A witness takes the isolation of the mock or of any declaration it
+            // satisfies, which only some of the inherited protocols may share.
+            if nonisolatedKeys.contains(key), isActor || isGlobalActorIsolated || isolatedKeys.contains(key) {
                 return memberText(nonisolatedRequirement(member.decl, inActor: isActor))
             }
             return mergedKeys.contains(key) ? memberText(member.decl) : cachedMemberText(member)
