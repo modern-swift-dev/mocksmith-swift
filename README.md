@@ -437,6 +437,12 @@ Given(mock).load(.any).willReturn("text")
 Given(mock).load(returning: String.self, .any).willThrow(error)
 ```
 
+The same goes for a parameter that only a closure or a typed error determines, as in `func run<R, E: Error>(_ body: () throws(E) -> R) throws(E) -> R`:
+
+```swift
+Given(mock).run(eType: Never.self).willReturn(1)
+```
+
 Overloads whose helpers would still be identical are diagnosed: overloads that differ only in `async`, in nonescaping closure parameters, or in the argument types of noncopyable members, whose count-only helpers do not record them, and a property and a method sharing a name.
 
 Nonescaping callback values are forwarded synchronously to `Perform` and are never retained; remaining arguments stay matchable and verifiable:

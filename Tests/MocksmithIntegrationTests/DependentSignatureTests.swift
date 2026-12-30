@@ -252,3 +252,39 @@ private protocol TypeTokenMacro {
     #expect(plugin["a"].raw == 1)
     Verify(plugin, 1).subscriptGet(_MockOpaque0Type: String.self)
 }
+
+private struct TypeTokenError: Error, Equatable {}
+
+@Mockable
+protocol HandleTokenPlugin {
+    func run<Output, Failure: Error>(_ body: (Int) throws(Failure) -> Output) throws(Failure) -> Output
+    func visit<Element>(_ id: Int, body: (Element) -> Void) -> Int
+    func attempt<Failure: Error>(_ id: Int, body: () throws(Failure) -> Void) throws(Failure)
+}
+
+@Mockable(.macro)
+private protocol HandleTokenMacro {
+    func visit<Element>(_ id: Int, body: (Element) -> Void) -> Int
+}
+
+@Test private func `generic parameters of a closure or a typed error can be given when stubbing`() {
+    let plugin = HandleTokenPluginMock()
+    Given(plugin).run(failureType: Never.self).willReturn(1)
+    Given(plugin).run(returning: Bool.self).willThrow(TypeTokenError())
+    Given(plugin).visit(elementType: String.self, .value(2)).willReturn(3)
+    Given(plugin).attempt(failureType: Never.self, .any)
+    Given(plugin).attempt(.any).willThrow(TypeTokenError())
+    #expect(plugin.run { $0 } == 1)
+    #expect(throws: TypeTokenError()) {
+        try plugin.run { (_: Int) throws(TypeTokenError) -> Bool in true }
+    }
+    #expect(plugin.visit(2) { (_: String) in } == 3)
+    plugin.attempt(4) {}
+    #expect(throws: TypeTokenError()) {
+        try plugin.attempt(5) { () throws(TypeTokenError) in }
+    }
+
+    let macro = HandleTokenMacroMock()
+    Given(macro).visit(elementType: Bool.self, .any).willReturn(5)
+    #expect(macro.visit(1) { (_: Bool) in } == 5)
+}

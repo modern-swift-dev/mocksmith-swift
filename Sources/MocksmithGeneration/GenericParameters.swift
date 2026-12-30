@@ -29,8 +29,8 @@ struct GenericParameters {
     /// Metatype parameters for the generic parameters that the rest of a helper's
     /// signature cannot determine. The first one that the requirement's result
     /// mentions is labeled `returning`, unless the helper already uses that label.
-    /// A stubbed value can determine a parameter in `handle`, but an error cannot,
-    /// so such a parameter that the result mentions keeps an optional metatype.
+    /// A stubbed value or error can determine a parameter in `handle`, but not every
+    /// stub has both, so such a parameter keeps an optional metatype.
     func typeTokens(
         inferred: Set<String>,
         handle: Set<String>,
@@ -40,8 +40,7 @@ struct GenericParameters {
         var usesReturningLabel = usesReturningLabel
         return names.compactMap { name in
             let plainName = plainName(name)
-            let isOptional = handle.contains(plainName)
-            guard !inferred.contains(plainName), !isOptional || result.contains(plainName) else {
+            guard !inferred.contains(plainName) else {
                 return nil
             }
             let label: String
@@ -51,7 +50,7 @@ struct GenericParameters {
             } else {
                 label = typeTokenLabel(for: name)
             }
-            return "\(label) _: \(name).Type" + (isOptional ? " = \(name).self" : "")
+            return "\(label) _: \(name).Type" + (handle.contains(plainName) ? " = \(name).self" : "")
         }
     }
 }
