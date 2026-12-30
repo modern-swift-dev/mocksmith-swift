@@ -18,18 +18,23 @@ MODULES = {
     "MocksmithTesting": "Sources/MocksmithTesting",
     "MocksmithXCTest": "Sources/MocksmithXCTest",
     "MocksmithInheritanceFixture": "Sources/MocksmithInheritanceFixture",
-    "ExternalBaseProtocols": "Tests/Fixtures/external-protocols/Sources/ExternalBaseProtocols",
-    "ExternalChildProtocols": "Tests/Fixtures/external-protocols/Sources/ExternalChildProtocols",
+    "MocksmithDefaultIsolationTests": "Tests/MocksmithDefaultIsolationTests",
     "MocksmithIntegrationTests": "Tests/MocksmithIntegrationTests",
+    "MocksmithInternalImportsTests": "Tests/MocksmithInternalImportsTests",
+    "MocksmithObjectiveCTests": "Tests/MocksmithObjectiveCTests",
     "MocksmithSamples": "samples/Tests",
 }
-TARGETS = ["MocksmithInheritanceFixture", "MocksmithIntegrationTests", "MocksmithSamples"]
+EXTERNAL_MODULES = "Tests/Fixtures/external-protocols/Sources"
+TARGETS = ["MocksmithInheritanceFixture", "MocksmithDefaultIsolationTests", "MocksmithIntegrationTests",
+           "MocksmithInternalImportsTests", "MocksmithObjectiveCTests", "MocksmithSamples"]
 
 
 def generate(generator, root, directory):
     """Returns each target's generated files by name, and the generator's diagnostics."""
+    modules = MODULES | {path.name: path for path in sorted((root / EXTERNAL_MODULES).iterdir()) if path.is_dir()}
+
     def sources(module):
-        return sorted(str(path) for path in (root / MODULES[module]).rglob("*.swift"))
+        return sorted(str(path) for path in (root / modules[module]).rglob("*.swift"))
 
     results = {}
     for target in TARGETS:
@@ -38,7 +43,7 @@ def generate(generator, root, directory):
                      "--target-module", target]
         for index, source in enumerate(sources(target)):
             arguments += ["--output", source, f"{index}.generated.swift"]
-        for module in MODULES:
+        for module in modules:
             arguments += ["--module", module, *sources(module)]
         response = directory / f"{target}.arguments.txt"
         response.write_text("\n".join(arguments))
