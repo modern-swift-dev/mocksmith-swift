@@ -363,11 +363,19 @@ Overloads that differ only in argument types are diagnosed, because count-only h
 - `AnyObject`, `Sendable`, `Actor`, `~Copyable`, protocol/member availability, and global-actor isolation;
 - targets that set `MainActor` default isolation, including parents from modules that don't.
 
-Overloads that differ only in their return type take a leading `returning:` metatype in every helper:
+Methods and subscripts that differ only in their return type take a leading `returning:` metatype in every helper:
 
 ```swift
 Given(mock).make(returning: Int.self).willReturn(1)
 Verify(mock, 1).make(returning: String.self)
+Given(mock).subscriptGet(returning: Int.self, .value(0)).willReturn(1)
+```
+
+Methods and subscripts whose generic result no argument mentions take the same metatype. `Given` can usually infer it from the stubbed value, but not from an error:
+
+```swift
+Given(mock).load(.any).willReturn("text")
+Given(mock).load(returning: String.self, .any).willThrow(error)
 ```
 
 Overloads whose helpers would still be identical are diagnosed: overloads that differ only in `async`, in nonescaping closure parameters, or in the argument types of noncopyable members, whose count-only helpers do not record them, and a property and a method sharing a name.

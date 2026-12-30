@@ -47,8 +47,26 @@ enum GeneratedMember {
         switch self { case let .function(x): x.index; case let .property(x): x.index; case let .subscriptMember(x): x.index }
     }
 
-    var helperKey: String {
-        switch self { case let .function(x): x.helperKey; case let .property(x): x.helperKey; case let .subscriptMember(x): x.helperKey }
+    var helperKeys: Set<String> {
+        switch self { case let .function(x): x.helperKeys; case let .property(x): [x.helperKey]; case let .subscriptMember(x): x.helperKeys }
+    }
+
+    /// The type `returning:` can name to select an overload; properties have no such helper.
+    var resultKey: String? {
+        switch self { case let .function(x): x.resultKey; case .property: nil; case let .subscriptMember(x): x.resultKey }
+    }
+
+    func disambiguatingReturnType() -> Self {
+        switch self {
+            case var .function(x):
+                x.disambiguatesReturnType = true
+                return .function(x)
+            case var .subscriptMember(x):
+                x.disambiguatesReturnType = true
+                return .subscriptMember(x)
+            case .property:
+                return self
+        }
     }
 
     var isStatic: Bool {

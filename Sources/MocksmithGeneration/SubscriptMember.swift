@@ -45,6 +45,8 @@ struct SubscriptMember {
     let outputType: String
     let channelType: String
     let matcherDeclarations: String
+    /// Set for overloads that differ only in their result type, like `FunctionMember`'s.
+    var disambiguatesReturnType = false
 
     init(
         declaration: SubscriptDeclSyntax,
@@ -149,13 +151,23 @@ struct SubscriptMember {
         Self(declaration: declaration, kind: .set, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: factoryIsolation)
     }
 
-    /// Requirements with equal keys would declare identical helpers.
-    var helperKey: String {
-        let arguments = isTransient
-            ? countOnlyLabels(parameters)
-            : parameters.map { "\($0.external):\($0.type)" } + (kind == .set ? ["value:\(valueType)"] : [])
+    /// Requirements that share a key would declare helpers that differ at most in
+    /// their value type. Count-only helpers record no argument types.
+    var helperKeys: Set<String> {
+        let recorded = parameters.map { "\($0.external):\($0.type)" }
         let name = kind == .get ? "subscriptGet" : "subscriptSet"
-        return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
+        return Set([recorded, isTransient ? countOnlyLabels(parameters) : recorded].map { arguments in
+            canonicalizeGenerics(genericNames, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
+        })
+    }
+
+    /// Overloads with equal helper keys are told apart by this type.
+    var resultKey: String {
+        canonicalizeGenerics(genericNames, in: valueType)
+    }
+
+    private var genericNames: [String] {
+        (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
     }
 
     var registrySetup: String {
@@ -476,27 +488,15 @@ struct SubscriptMember {
     }
 
     private func factoryArguments(_ arguments: String, inferredFrom: String = "") -> String {
-        var usedReturningLabel = false
-        let tokens = declaration.genericParameterClause?.parameters.compactMap { parameter -> String? in
-            let name = parameter.name.text
-            let inferenceSource = arguments + inferredFrom
-            guard inferenceSource.range(of: "\\b\(NSRegularExpression.escapedPattern(for: name))\\b", options: .regularExpression) == nil else {
-                return nil
-            }
-            if parameter.specifier != nil {
-                return "_ types: repeat (each \(name)).Type"
-            }
-            let appearsInOutput = valueType.range(of: "\\b\(NSRegularExpression.escapedPattern(for: name))\\b", options: .regularExpression) != nil
-            let label = appearsInOutput && !usedReturningLabel
-                ? "returning"
-                : name.prefix(1).lowercased() + String(name.dropFirst()) + "Type"
-            if appearsInOutput {
-                usedReturningLabel = true
-            }
-            return "\(label) _: \(name).Type"
-        } ?? []
-        let opaqueTokens = opaqueParameters.map(\.name).filter { !(arguments + inferredFrom).contains($0) }.map { "\($0)Type _: \($0).Type" }
-        return (tokens + opaqueTokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+        let disambiguation = disambiguatesReturnType ? "returning _: (\(valueType)).Type" : nil
+        let tokens = typeTokens(
+            for: genericNames,
+            explicitSource: arguments + (disambiguation ?? ""),
+            inferredFrom: inferredFrom,
+            output: valueType,
+            usesReturningLabel: disambiguatesReturnType
+        )
+        return ([disambiguation].compactMap(\.self) + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
     }
 
     private func declaration(_ signature: String, body: String, attribute: String? = nil) -> String {

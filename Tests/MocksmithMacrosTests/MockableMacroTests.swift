@@ -354,7 +354,7 @@
             XCTAssertFalse(source.contains("EphemeralActionDispatcher"))
             XCTAssertTrue(source.contains("withoutActuallyEscaping(body)"))
             XCTAssertTrue(source.contains("func run<Value>(_ body: () throws -> Value) rethrows -> Value"))
-            XCTAssertTrue(source.contains("func run<Value>() -> _MocksmithReturnStub<Void, () throws -> Value, Value, Never>"))
+            XCTAssertTrue(source.contains("func run<Value>(returning _: Value.Type = Value.self) -> _MocksmithReturnStub<Void, () throws -> Value, Value, Never>"))
             XCTAssertTrue(source.contains("func run<Value>(_ action: @escaping (() throws -> Value) -> Void)"))
             XCTAssertTrue(source.contains("Invalid or unstubbed rethrows member"))
             XCTAssertFalse(source.contains("willThrow"))
@@ -783,6 +783,8 @@
             let message = "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type"
             let countOnlyMessage = "generated helpers for this noncopyable requirement conflict with another requirement; "
                 + "they verify calls without recording arguments, so overloads must differ in argument labels or result type"
+            let nameMessage = "generated helpers for this requirement conflict with a property or method of the same name; rename one of them"
+            let messages = [message, message, message, message, nameMessage, nameMessage, countOnlyMessage, countOnlyMessage]
             assertMacroExpansion(
                 """
                 @Mockable(.macro)
@@ -809,7 +811,7 @@
                     func consume(_ second: borrowing String)
                 }
                 """,
-                diagnostics: (3 ... 10).map { DiagnosticSpec(message: $0 < 9 ? message : countOnlyMessage, line: $0, column: 5) },
+                diagnostics: messages.enumerated().map { DiagnosticSpec(message: $0.element, line: $0.offset + 3, column: 5) },
                 macros: macros
             )
         }
@@ -1005,7 +1007,10 @@
                 }
                 """
             )
-            XCTAssertTrue(source.contains("func subscriptGet<Value>(_ matching0: Parameter<String>) -> _MocksmithReturnStub<String, Void, Value, (String) -> Value>"))
+            XCTAssertTrue(
+                source
+                    .contains("func subscriptGet<Value>(returning _: Value.Type = Value.self, _ matching0: Parameter<String>) -> _MocksmithReturnStub<String, Void, Value, (String) -> Value>")
+            )
             XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Parameter<String>)"))
             XCTAssertTrue(source.contains("func subscriptGet<Value>(returning _: Value.Type, _ matching0: Parameter<String>, _ action: @escaping (String) -> Void)"))
         }

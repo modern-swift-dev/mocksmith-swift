@@ -152,13 +152,22 @@ struct FunctionMember {
         channelType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(argumentsType), \(ephemeralArgumentsType), \(outputType)>"
     }
 
-    /// Requirements with equal keys would declare identical Verify, Calls, and
-    /// InOrder helpers.
-    var helperKey: String {
-        let arguments = isTransient
-            ? countOnlyLabels(parameters)
-            : parameters.map { "\($0.external):\($0.type)" }
-        return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
+    /// Requirements that share a key would declare helpers that differ at most in
+    /// their result type. Count-only helpers record no argument types.
+    var helperKeys: Set<String> {
+        let recorded = parameters.map { "\($0.external):\($0.type)" }
+        return Set([recorded, isTransient ? countOnlyLabels(parameters) : recorded].map { arguments in
+            canonicalizeGenerics(genericNames, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
+        })
+    }
+
+    /// Overloads with equal helper keys are told apart by this type.
+    var resultKey: String {
+        canonicalizeGenerics(genericNames, in: outputType)
+    }
+
+    private var genericNames: [String] {
+        (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
     }
 
     var hasEphemeralDispatcher: Bool {
@@ -542,25 +551,15 @@ struct FunctionMember {
         returning returnType: String? = nil,
         inferredFrom: String = ""
     ) -> String {
-        let genericParameters = (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
-        var usedReturningLabel = false
-        let tokens = genericParameters.compactMap { parameter -> String? in
-            let inferenceSource = arguments + inferredFrom
-            guard inferenceSource.range(of: "\\b\(NSRegularExpression.escapedPattern(for: parameter))\\b", options: .regularExpression) == nil else {
-                return nil
-            }
-            let appearsInOutput = outputType.range(of: "\\b\(NSRegularExpression.escapedPattern(for: parameter))\\b", options: .regularExpression) != nil
-            let label: String
-            if appearsInOutput, !usedReturningLabel {
-                label = "returning"
-                usedReturningLabel = true
-            } else {
-                label = parameter.prefix(1).lowercased() + String(parameter.dropFirst()) + "Type"
-            }
-            return "\(label) _: \(parameter).Type"
-        }
-        let disambiguation = disambiguatesReturnType ? ["returning _: (\(outputType)).Type"] : []
-        let parameters = (disambiguation + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
+        let disambiguation = disambiguatesReturnType ? "returning _: (\(outputType)).Type" : nil
+        let tokens = typeTokens(
+            for: genericNames,
+            explicitSource: arguments + (disambiguation ?? ""),
+            inferredFrom: inferredFrom,
+            output: outputType,
+            usesReturningLabel: disambiguatesReturnType
+        )
+        let parameters = ([disambiguation].compactMap(\.self) + tokens + (arguments.isEmpty ? [] : [arguments])).joined(separator: ", ")
         let result = returnType.map { " -> \($0)" } ?? ""
         return "\(factoryIsolation)func \(name)\(genericClause)(\(parameters))\(result)\(whereClause)"
     }

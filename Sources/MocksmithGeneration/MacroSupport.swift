@@ -281,6 +281,40 @@ func countOnlyLabels(_ parameters: [ParameterInfo]) -> [String] {
     parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }
 }
 
+/// Metatype parameters that name the generic parameters a helper's arguments don't mention. Those that its
+/// returned handle mentions can also be inferred from a later call, so their tokens are optional.
+func typeTokens(
+    for genericNames: [String],
+    explicitSource: String,
+    inferredFrom: String,
+    output: String,
+    usesReturningLabel: Bool
+) -> [String] {
+    var usesReturningLabel = usesReturningLabel
+    return genericNames.compactMap { name in
+        guard !mentions(name, in: explicitSource) else {
+            return nil
+        }
+        let isInferred = mentions(name, in: inferredFrom)
+        let appearsInOutput = mentions(name, in: output)
+        guard !isInferred || appearsInOutput else {
+            return nil
+        }
+        let label: String
+        if appearsInOutput, !usesReturningLabel {
+            label = "returning"
+            usesReturningLabel = true
+        } else {
+            label = name.prefix(1).lowercased() + String(name.dropFirst()) + "Type"
+        }
+        return "\(label) _: \(name).Type" + (isInferred ? " = \(name).self" : "")
+    }
+}
+
+private func mentions(_ name: String, in source: String) -> Bool {
+    source.range(of: "\\b\(NSRegularExpression.escapedPattern(for: name))\\b", options: .regularExpression) != nil
+}
+
 func rewriteType(_ syntax: some SyntaxProtocol, replacements: [String: String], mockType: String) -> String {
     // Only the rewritten text is used; rebuilding the enclosing declaration is unnecessary.
     TypeReferenceRewriter(replacements: replacements, mockType: mockType)

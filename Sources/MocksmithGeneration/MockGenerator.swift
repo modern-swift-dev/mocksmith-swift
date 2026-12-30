@@ -4,6 +4,11 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
+private enum HelperConflict {
+    case overloads
+    case propertyAndMethod
+}
+
 /// Validates a protocol and renders its generated mock implementation.
 package struct MockGenerator {
     let protocolDecl: ProtocolDeclSyntax
@@ -98,33 +103,35 @@ package struct MockGenerator {
     }
 
     /// Finds requirements whose generated helpers would share a signature.
-    /// Functions that differ only in their return type are disambiguated with a
-    /// `returning:` metatype; any other conflict cannot be generated.
+    /// Methods and subscripts with a result type of their own are disambiguated with
+    /// a `returning:` metatype; any other conflict cannot be generated.
     private func helperConflicts(
         _ members: [GeneratedMember],
         _ initializers: [InitializerMember]
-    ) -> (returnTypeOverloads: Set<String>, unresolved: Set<Int>) {
-        var groups: [String: [(index: Int, function: FunctionMember?)]] = [:]
-        for member in members {
-            let function: FunctionMember? = if case let .function(value) = member, !value.isGeneric {
-                value
-            } else {
-                nil
-            }
-            groups[member.helperKey, default: []].append((member.index, function))
-        }
-        for initializer in initializers {
-            groups[initializer.helperKey, default: []].append((initializer.index, nil))
-        }
+    ) -> (returnTypeOverloads: Set<String>, unresolved: [Int: HelperConflict]) {
         var returnTypeOverloads: Set<String> = []
-        var unresolved: Set<Int> = []
-        for group in groups.values where group.count > 1 {
-            let functions = group.compactMap(\.function)
-            if functions.count == group.count, Set(functions.map(\.outputType)).count == functions.count {
-                returnTypeOverloads.formUnion(functions.map(\.channelName))
-            } else {
-                unresolved.formUnion(group.map(\.index))
+        var unresolved: [Int: HelperConflict] = [:]
+        var groups: [String: [GeneratedMember]] = [:]
+        for member in members {
+            for key in member.helperKeys {
+                groups[key, default: []].append(member)
             }
+        }
+        for group in groups.values where group.count > 1 {
+            guard group.allSatisfy({ $0.resultKey != nil }) else {
+                group.forEach { unresolved[$0.index] = .propertyAndMethod }
+                continue
+            }
+            for overloads in Dictionary(grouping: group, by: \.resultKey).values {
+                if overloads.count == 1 {
+                    returnTypeOverloads.formUnion(overloads.map(\.channelName))
+                } else {
+                    overloads.forEach { unresolved[$0.index] = .overloads }
+                }
+            }
+        }
+        for group in Dictionary(grouping: initializers, by: \.helperKey).values where group.count > 1 {
+            group.forEach { unresolved[$0.index] = .overloads }
         }
         return (returnTypeOverloads, unresolved)
     }
@@ -191,19 +198,27 @@ package struct MockGenerator {
             return false
         }
         let unresolved = helperConflicts(members, initializerMembers).unresolved
-        for (index, item) in protocolDecl.memberBlock.members.enumerated() where unresolved.contains(index) {
-            diagnose(helperConflictMessage(for: item.decl), at: item.decl, in: context)
+        for (index, item) in protocolDecl.memberBlock.members.enumerated() {
+            if let conflict = unresolved[index] {
+                diagnose(message(for: conflict, at: item.decl), at: item.decl, in: context)
+            }
         }
         return unresolved.isEmpty
     }
 
-    private func helperConflictMessage(for declaration: DeclSyntax) -> String {
-        if let attributed = declaration.asProtocol(WithAttributesSyntax.self), isTransientRequirement(attributed), !declaration.is(VariableDeclSyntax.self) {
+    private func message(for conflict: HelperConflict, at declaration: DeclSyntax) -> String {
+        guard case .overloads = conflict else {
+            return "generated helpers for this requirement conflict with a property or method of the same name; rename one of them"
+        }
+        // Initializers have no result type to select an overload by.
+        let isInitializer = declaration.is(InitializerDeclSyntax.self)
+        if let attributed = declaration.asProtocol(WithAttributesSyntax.self), isTransientRequirement(attributed) {
             return "generated helpers for this noncopyable requirement conflict with another requirement; "
                 + "they verify calls without recording arguments, so overloads must differ in argument labels"
-                + (declaration.is(FunctionDeclSyntax.self) ? " or result type" : "")
+                + (isInitializer ? "" : " or result type")
         }
-        return "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type"
+        return "generated helpers for this requirement conflict with another requirement; overloads must differ in "
+            + (isInitializer ? "parameter labels or recorded parameter types" : "parameter labels, recorded parameter types, or only in return type")
     }
 
     private static let transientPackMessage =
@@ -330,13 +345,7 @@ package struct MockGenerator {
         let initializers = initializerMembers
         let built = members
         let returnTypeOverloads = helperConflicts(built, initializers).returnTypeOverloads
-        let all = built.map { member -> GeneratedMember in
-            guard case var .function(function) = member, returnTypeOverloads.contains(function.channelName) else {
-                return member
-            }
-            function.disambiguatesReturnType = true
-            return .function(function)
-        }
+        let all = built.map { returnTypeOverloads.contains($0.channelName) ? $0.disambiguatingReturnType() : $0 }
         let instance = all.filter { !$0.isStatic }
         let staticMembers = all.filter(\.isStatic)
         let genericMembers = instance.filter(\.usesRegistry)

@@ -68,6 +68,39 @@
             #expect(try pluginMessage(for: value.requirement) == value.message)
         }
 
+        static let overloads = [
+            Case(
+                requirement: "init(value: Int); init(value: inout Int)",
+                message: "generated helpers for this requirement conflict with another requirement; "
+                    + "overloads must differ in parameter labels or recorded parameter types"
+            ),
+            Case(
+                requirement: "var value: Int { get }; func value() -> String",
+                message: "generated helpers for this requirement conflict with a property or method of the same name; rename one of them"
+            ),
+            Case(
+                requirement: "func load<T>(_ value: T) -> Int; func load<U>(_ value: U) async -> Int",
+                message: overloadsMessage
+            ),
+            Case(
+                requirement: "subscript(_ value: Int) -> Int { get }; subscript<T>(_ value: Int) -> T { get }; subscript(_ value: Int) -> Int { get throws }",
+                message: overloadsMessage
+            )
+        ]
+
+        private static let overloadsMessage = "generated helpers for this requirement conflict with another requirement; "
+            + "overloads must differ in parameter labels, recorded parameter types, or only in return type"
+
+        @Test(arguments: overloads) func `diagnoses overloads whose helpers would be identical`(_ value: Case) throws {
+            #expect(try macroMessages(for: value.requirement) == [value.message, value.message])
+            #expect(try pluginMessage(for: value.requirement) == value.message)
+        }
+
+        /// Only the overloads that share a result type conflict; `returning:` selects the third.
+        @Test func `leaves overloads with their own result type out of a conflict`() throws {
+            #expect(try macroMessages(for: "func load() -> Int; func load() async -> Int; func load() -> String").count == 2)
+        }
+
         private func macroMessages(for requirement: String) throws -> [String] {
             let source = Parser.parse(source: "protocol Service: ~Copyable {\n    \(requirement)\n}")
             let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
