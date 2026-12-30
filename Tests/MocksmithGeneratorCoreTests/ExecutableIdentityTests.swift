@@ -10,7 +10,7 @@ struct ExecutableIdentityTests {
         #expect(ExecutableIdentity.current() == identity)
     }
 
-    /// The plugin's import cache and the generator's cache both store this shape.
+    /// The generator's cache stores this shape.
     @Test func `round trips through JSON`() throws {
         let identity = try #require(ExecutableIdentity.current())
         let decoded = try JSONDecoder().decode(ExecutableIdentity.self, from: JSONEncoder().encode(identity))
