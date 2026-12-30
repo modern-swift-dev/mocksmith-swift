@@ -421,8 +421,14 @@ final class Scanner {
             let recordClosure = try inheritanceClosure(of: record)
             isGlobalActorIsolated = isGlobalActorIsolated || recordClosure.isGlobalActorIsolated
             let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains("Actor")
-            for member in record.declaration.memberBlock.members {
-                let key = cachedMemberKey(member)
+            let recordMembers = record.declaration.memberBlock.members
+            let synchronousKeys = Set(recordMembers.lazy.filter { !isAsyncFunction($0.decl) }.map(cachedMemberKey))
+            for member in recordMembers {
+                var key = cachedMemberKey(member)
+                // One protocol cannot restate its own requirement, so this is an overload.
+                if isAsyncFunction(member.decl), synchronousKeys.contains(key) {
+                    key += " async"
+                }
                 if requiresNonisolatedWitness(member.decl, inIsolatedProtocol: isIsolated) {
                     nonisolatedKeys.insert(key)
                 }

@@ -473,7 +473,7 @@ protocol Child: Parent {
 }
 ```
 
-`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. Composition aliases work through an annotated protocol:
+`ChildMock` includes parent and child methods, properties, subscripts, initializers, typed DSL builders, channels, and resets. A requirement stated by several of these protocols gets one member, which is synchronous, nonthrowing, or nonfailable if any declaration is. Composition aliases work through an annotated protocol:
 
 ```swift
 typealias Combined = ParentA & ParentB
