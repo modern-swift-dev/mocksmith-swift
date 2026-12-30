@@ -189,6 +189,7 @@ final class Scanner {
     let usesDependencySources: Bool
     private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
     private var aliases: [DeclarationID: [AliasRecord]] = [:]
+    private var classes = Set<DeclarationID>()
     /// Sources not parsed as candidates, by module, read when resolution first
     /// consults the module and parsed on demand. The modules read are the only
     /// dependencies whose sources can affect the generated mocks.
@@ -225,7 +226,7 @@ final class Scanner {
         let sources = if !usesDependencySources {
             [SourceInput]()
         } else if module == targetModule {
-            target.contents
+            target.contents + target.typeSources
         } else {
             try SourceSnapshot.read(modules.filter { $0.name == module })
         }
@@ -302,6 +303,8 @@ final class Scanner {
                         unit: unitIndex
                     )
                     aliases[record.id, default: []].append(record)
+                } else if let declaration = item.item.as(ClassDeclSyntax.self) {
+                    classes.insert(.init(module: unit.module, name: plainName(declaration.name.text)))
                 }
             }
         }
@@ -317,8 +320,6 @@ final class Scanner {
                 guard containsText("Mockable", in: input.source) else {
                     continue
                 }
-            } else if !["protocol", "typealias", "@_exported"].contains(where: { containsText($0, in: input.source) }) {
-                continue
             }
             if traceParsing {
                 FileHandle.standardError.write(Data("MocksmithGenerator: parsed \(input.path)\n".utf8))
@@ -380,11 +381,9 @@ final class Scanner {
             files[path] = GeneratedFile(input: input, source: source, warnings: warnings)
         }
         let dependencies = remainingSources.keys.filter { $0 != targetModule }.sorted()
-        let snapshot = SourceSnapshot(
-            modules: target.modules,
-            dependencies: dependencies,
-            contents: target.contents + dependencies.flatMap { remainingSources[$0] ?? [] }
-        )
+        let snapshot = usesDependencySources
+            ? target.including(dependencies, contents: dependencies.flatMap { remainingSources[$0] ?? [] })
+            : target
         return GenerationCache(
             generator: identity, targetModule: targetModule, snapshot: snapshot,
             usesDependencySources: usesDependencySources, files: files
@@ -451,7 +450,7 @@ final class Scanner {
                     attributes.append(attribute)
                 }
             }
-            for requirement in record.declaration.genericWhereClause?.requirements ?? [] {
+            for requirement in record.declaration.genericWhereClause?.requirements ?? [] where typeInheritedBySelf(requirement) == nil {
                 // The element's own text would include its trailing comma.
                 let text = requirement.requirement.trimmedDescription
                 if seenRequirements.insert(text).inserted {
@@ -494,14 +493,38 @@ final class Scanner {
         defer { resolving.remove(node) }
 
         var closure = InheritanceClosure()
-        for inherited in record.declaration.inheritanceClause?.inheritedTypes ?? [] {
-            for reference in try references(in: inherited.type, unit: record.unit) {
+        for inherited in inheritedTypes(of: record.declaration) {
+            for reference in try references(in: inherited, unit: record.unit) {
+                try rejectSuperclass(reference, of: record)
                 try closure.append(inheritanceClosure(of: reference, from: record.unit))
             }
         }
         closure.append(record)
         closures[node] = closure
         return closure
+    }
+
+    private func rejectSuperclass(_ reference: TypeReference, of record: ProtocolRecord) throws {
+        guard !markerNames.contains(reference.name), try isClass(reference, from: record.unit) else {
+            return
+        }
+        throw sourceError(at: record, "superclass constraint '\(reference.name)' of protocol '\(record.id.name)' is not supported")
+    }
+
+    /// Whether a reference names `NSObject` or a class in the modules it can reach.
+    private func isClass(_ reference: TypeReference, from unit: Int) throws -> Bool {
+        let modules = reference.module.map { [$0] } ?? [units[unit].module] + units[unit].importedModules.sorted()
+        for module in modules where availableSourceModules.contains(module) {
+            try loadDeclarations(named: reference.name, in: module)
+            let id = DeclarationID(module: module, name: reference.name)
+            if protocols[id] != nil || aliases[id] != nil {
+                return false
+            }
+            if classes.contains(id) {
+                return true
+            }
+        }
+        return reference.name == "NSObject"
     }
 
     private func inheritanceClosure(of record: AliasRecord) throws -> InheritanceClosure {

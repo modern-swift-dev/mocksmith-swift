@@ -4,6 +4,8 @@ struct SourceInput {
     let module: String
     let path: String
     let source: String
+    /// Whether the file can matter to mocks without inherited requirements.
+    let mayDeclareProtocols: Bool
     /// Computed from the bytes read from disk, so each file is read only once.
     let digest: String
 
@@ -29,6 +31,9 @@ struct SourceSnapshot: Codable, Equatable {
     let sources: [SourceFingerprint]
     /// The texts behind `sources`, kept in memory for parsing but never cached.
     let contents: [SourceInput]
+    /// Target sources that only declare types. Only inherited requirements can
+    /// depend on them, so they are left out of `sources` until dependencies are included.
+    let typeSources: [SourceInput]
 
     private enum CodingKeys: String, CodingKey {
         case modules
@@ -37,17 +42,20 @@ struct SourceSnapshot: Codable, Equatable {
     }
 
     init(targetOf arguments: Arguments) throws {
+        let inputs = try Self.read(arguments.modules.filter { $0.name == arguments.targetModule })
         self.init(
             modules: Set(arguments.modules.map(\.name)).sorted(),
             dependencies: [],
-            contents: try Self.read(arguments.modules.filter { $0.name == arguments.targetModule })
+            contents: inputs.filter(\.mayDeclareProtocols),
+            typeSources: inputs.filter { !$0.mayDeclareProtocols }
         )
     }
 
-    init(modules: [String], dependencies: [String], contents: [SourceInput]) {
+    private init(modules: [String], dependencies: [String], contents: [SourceInput], typeSources: [SourceInput]) {
         self.modules = modules
         self.dependencies = dependencies
         self.contents = contents
+        self.typeSources = typeSources
         sources = contents.map(\.fingerprint)
     }
 
@@ -57,6 +65,7 @@ struct SourceSnapshot: Codable, Equatable {
         dependencies = try container.decode([String].self, forKey: .dependencies)
         sources = try container.decode([SourceFingerprint].self, forKey: .sources)
         contents = []
+        typeSources = []
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -66,11 +75,14 @@ struct SourceSnapshot: Codable, Equatable {
     /// Adds the current sources of `dependencies`, which equal a cached
     /// snapshot's only when nothing resolution read has changed.
     func including(_ dependencies: [String], from arguments: Arguments) throws -> Self {
-        var contents = contents
-        for dependency in dependencies {
-            contents += try Self.read(arguments.modules.filter { $0.name == dependency })
-        }
-        return Self(modules: modules, dependencies: dependencies, contents: contents)
+        try including(dependencies, contents: dependencies.flatMap { dependency in
+            try Self.read(arguments.modules.filter { $0.name == dependency })
+        })
+    }
+
+    /// Adds sources already read from `dependencies`, and the target's types.
+    func including(_ dependencies: [String], contents dependencyContents: [SourceInput]) -> Self {
+        Self(modules: modules, dependencies: dependencies, contents: contents + typeSources + dependencyContents, typeSources: [])
     }
 
     static func read(_ modules: [ModuleInput]) throws -> [SourceInput] {
@@ -88,34 +100,45 @@ struct SourceSnapshot: Codable, Equatable {
                 }
                 // Read every input in the relevant modules: a previously irrelevant
                 // file may gain a declaration, even with unchanged size and mtime.
-                let isRelevant = data.withUnsafeBytes { bytes in
+                let mayDeclareProtocols = data.withUnsafeBytes { bytes in
                     ["Mockable", "protocol", "typealias", "@_exported"].contains { containsText($0, in: bytes) }
                 }
-                guard isRelevant else {
+                let mayDeclareTypes = data.withUnsafeBytes { bytes in
+                    typeKeywords.contains { containsText($0, in: bytes) }
+                }
+                guard mayDeclareProtocols || mayDeclareTypes else {
                     continue
                 }
-                guard let source = String(data: data, encoding: .utf8) else {
+                // Text that declares only types may contain anything outside their names.
+                let encodings: [String.Encoding] = mayDeclareProtocols ? [.utf8] : [.utf8, .isoLatin1]
+                guard let source = encodings.lazy.compactMap({ String(data: data, encoding: $0) }).first else {
                     throw GeneratorError.source(
                         .init(path: path, line: 1, column: 1),
                         "cannot read source: the file is not valid UTF-8"
                     )
                 }
-                sources.append(SourceInput(module: module.name, path: path, source: source, digest: SHA256.hexDigest(of: data)))
+                sources.append(SourceInput(
+                    module: module.name, path: path, source: source,
+                    mayDeclareProtocols: mayDeclareProtocols, digest: SHA256.hexDigest(of: data)
+                ))
             }
         }
         return sources
     }
 }
 
-/// Names, without backticks, that follow a `protocol` or `typealias` keyword anywhere in `source`,
-/// a superset of its top-level protocol and alias declarations found without
-/// parsing. Returns nil when a comment follows a keyword, since the declared
-/// name cannot then be read lexically.
+/// The keywords that declare types besides protocols and their aliases.
+let typeKeywords = ["class", "struct", "enum", "actor"]
+
+/// Names, without backticks, that follow a type declaration keyword anywhere in
+/// `source`, a superset of its top-level protocol, alias, and type declarations
+/// found without parsing. Returns nil when a comment follows a keyword, since the
+/// declared name cannot then be read lexically.
 func declaredNames(in source: String) -> Set<String>? {
     var source = source
     return source.withUTF8 { bytes -> Set<String>? in
         var names = Set<String>()
-        for keyword in ["protocol", "typealias"] {
+        for keyword in ["protocol", "typealias"] + typeKeywords {
             let keyword = Array(keyword.utf8)
             var index = 0
             while let start = firstIndex(of: keyword, in: bytes, from: index) {

@@ -74,9 +74,7 @@ func requiresDependencySources(_ unit: SourceUnit) -> Bool {
 }
 
 func hasCustomInheritance(_ declaration: ProtocolDeclSyntax) -> Bool {
-    declaration.inheritanceClause?.inheritedTypes.contains {
-        !markerNames.contains(simpleName($0.type.trimmedDescription))
-    } == true
+    inheritedTypes(of: declaration).contains { !markerNames.contains(simpleName($0.trimmedDescription)) }
 }
 
 func requestsBuildPlugin(_ declaration: ProtocolDeclSyntax) -> Bool {

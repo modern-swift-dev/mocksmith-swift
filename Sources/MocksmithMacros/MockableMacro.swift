@@ -40,9 +40,9 @@ public struct MockableMacro: PeerMacro {
             return []
         }
 
-        let inherited = protocolDecl.inheritanceClause?.inheritedTypes.map {
-            $0.type.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
-        } ?? []
+        let inherited = inheritedTypes(of: protocolDecl).map {
+            $0.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
+        }
         let markers = Set(["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProtocol"])
         if inherited.contains(where: { !markers.contains($0) }) {
             // The build plugin resolves inherited requirements and generates this

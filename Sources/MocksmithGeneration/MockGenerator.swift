@@ -46,7 +46,7 @@ package struct MockGenerator {
         self.mockType = mockType ?? mockName(for: protocolDecl.name.text)
         self.conformanceType = conformanceType ?? protocolDecl.name.text
         isObjectiveC = hasAttribute(named: "objc", in: protocolDecl.attributes)
-            || protocolDecl.inheritanceClause?.inheritedTypes.contains(where: { $0.type.trimmedDescription.hasSuffix("NSObjectProtocol") }) == true
+            || inheritedTypes(of: protocolDecl).contains { $0.trimmedDescription.hasSuffix("NSObjectProtocol") }
         // A conforming class infers any global actor of the protocol, whatever its
         // attribute is named, so generated storage and DSL entry points always opt
         // out of isolation; the runtime protocols they witness are nonisolated.
@@ -108,6 +108,12 @@ package struct MockGenerator {
             : nil
     }
 
+    /// The requirements of every `where` clause, without those that state inheritance.
+    private var genericRequirements: [GenericRequirementSyntax] {
+        associatedTypes.flatMap { Array($0.genericWhereClause?.requirements ?? []) }
+            + (protocolDecl.genericWhereClause?.requirements ?? []).filter { typeInheritedBySelf($0) == nil }
+    }
+
     private var initializerMembers: [InitializerMember] {
         protocolDecl.memberBlock.members.enumerated().compactMap { index, item in
             item.decl.as(InitializerDeclSyntax.self).map {
@@ -159,8 +165,20 @@ package struct MockGenerator {
         return (returnTypeOverloads, unresolved)
     }
 
+    private func validateGenericRequirements(in context: some MacroExpansionContext) -> Bool {
+        let unsupported = genericRequirements.filter { mentionsSelf($0.requirement) }
+        for requirement in unsupported {
+            diagnose(
+                "'\(requirement.requirement.trimmedDescription)' is not supported: the mock cannot refer to itself in a generic requirement",
+                at: requirement,
+                in: context
+            )
+        }
+        return unsupported.isEmpty
+    }
+
     package func validate(in context: some MacroExpansionContext) -> Bool {
-        var valid = true
+        var valid = validateGenericRequirements(in: context)
         if let whereClause = protocolDecl.genericWhereClause, containsNoncopyableSuppression(whereClause) {
             diagnose("noncopyable associated-type constraints are not supported yet", at: protocolDecl, in: context)
             valid = false
@@ -390,10 +408,8 @@ package struct MockGenerator {
             return Self.genericName(of: declaration) + (inherited.map { ": \($0)" } ?? "")
         }
         let generics = genericParts.isEmpty ? "" : "<\(genericParts.joined(separator: ", "))>"
-        let whereRequirements = associatedTypes.compactMap(\.genericWhereClause?.requirements)
-            + [protocolDecl.genericWhereClause?.requirements].compactMap(\.self)
-        let combinedWhere = whereRequirements.map {
-            rewriteType($0, replacements: replacements, mockType: mockType)
+        let combinedWhere = genericRequirements.map {
+            rewriteType($0.requirement, replacements: replacements, mockType: mockType)
         }.joined(separator: ", ")
         let mockWhere = combinedWhere.isEmpty ? "" : " where " + combinedWhere
         let typealiases = associatedTypes.map { "    \(access)typealias \($0.name.text) = \(Self.genericName(of: $0))" }.joined(separator: "\n")

@@ -43,6 +43,41 @@ func witnessAttributePrefix(_ attributes: AttributeListSyntax, indentation: Stri
     return values.isEmpty ? "" : values.joined(separator: "\n") + "\n"
 }
 
+/// The types a protocol inherits, written in its inheritance clause or, with the
+/// same meaning, as `where Self: P`.
+package func inheritedTypes(of protocolDecl: ProtocolDeclSyntax) -> [TypeSyntax] {
+    let inherited = protocolDecl.inheritanceClause?.inheritedTypes.map(\.type) ?? []
+    return inherited + (protocolDecl.genericWhereClause?.requirements ?? []).compactMap(typeInheritedBySelf)
+}
+
+/// The type `P` of a `Self: P` requirement, or nil for any other requirement.
+package func typeInheritedBySelf(_ requirement: GenericRequirementSyntax) -> TypeSyntax? {
+    guard let conformance = requirement.requirement.as(ConformanceRequirementSyntax.self),
+          conformance.leftType.as(IdentifierTypeSyntax.self)?.name.tokenKind == .keyword(.Self) else {
+        return nil
+    }
+    return conformance.rightType
+}
+
+/// Whether a node mentions `Self` itself, rather than as the base of an
+/// associated type such as `Self.Element`.
+func mentionsSelf(_ node: some SyntaxProtocol) -> Bool {
+    let finder = SelfReferenceFinder(viewMode: .sourceAccurate)
+    finder.walk(node)
+    return finder.found
+}
+
+private final class SelfReferenceFinder: SyntaxVisitor {
+    var found = false
+
+    override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
+        if node.name.tokenKind == .keyword(.Self), node.parent?.is(MemberTypeSyntax.self) != true {
+            found = true
+        }
+        return .visitChildren
+    }
+}
+
 /// Detects a `set` requirement by token, so a getter effect such as
 /// `throws(OffsetError)` cannot be mistaken for a setter.
 package func hasSetter(_ block: AccessorBlockSyntax?) -> Bool {
