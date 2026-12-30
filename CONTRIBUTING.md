@@ -20,7 +20,7 @@ python3 Scripts/compare-generators.py Tools/MocksmithGenerator.artifactbundle/bi
 
 The packaging script bootstraps from source even when the bundle does not exist.
 
-`make test-scripts` runs the Python scripts above, along with the other generator, installation, and build plugin tests; it does not rebuild or check the artifact. The pre-commit hook installed by `make setup` runs `Scripts/build-generator-artifact.sh --check` when a commit changes the artifact's fingerprinted inputs.
+`make test-scripts` runs the Python scripts above, along with the other generator, installation, build plugin, and documentation tests; it does not rebuild or check the artifact. The pre-commit hook installed by `make setup` runs `Scripts/build-generator-artifact.sh --check` when a commit changes the artifact's fingerprinted inputs.
 
 For generator development without rebuilding the artifact, use `MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator` and pass that executable to `Scripts/test-generator.py`. This opt-in also uses the original build-command plugin path; do not set it for normal Xcode builds when checking cache performance. Linux builds continue to build the tool from source automatically.
 
