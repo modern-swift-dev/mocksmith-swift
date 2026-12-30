@@ -43,7 +43,6 @@ struct FunctionMember {
     let channelType: String
     let matcherDeclarations: String
     private let returnsVoid: Bool
-    private let returnsOptional: Bool
     /// Set for overloads that differ only in their return type: every helper then
     /// takes a leading `returning:` metatype that selects the overload.
     var disambiguatesReturnType = false
@@ -129,7 +128,6 @@ struct FunctionMember {
         let returnType = signature.returnClause?.type
         outputType = returnType.map { rewriteType(recordedType($0), replacements: replacements, mockType: mockType) } ?? "Void"
         returnsVoid = returnType.map { isVoidType($0) } ?? true
-        returnsOptional = returnType.map { isOptionalType($0) } ?? false
 
         isStatic = declaration.modifiers.contains { ["static", "class"].contains($0.name.text) }
         isGeneric = declaration.genericParameterClause != nil || !opaqueParameters.isEmpty
@@ -181,18 +179,8 @@ struct FunctionMember {
         }
     }
 
-    var defaultFallback: String? {
-        guard !isStatic, !isThrowing, !isRethrows else {
-            return nil
-        }
-        let policy = isAsync ? "_mocksmithDefaultPolicy" : "self._mocksmithDefaultPolicy"
-        if returnsVoid {
-            return "{ switch \(policy) { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        if returnsOptional {
-            return "{ switch \(policy) { case .voidAndOptional: nil; case .strict, .void: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        return nil
+    var defaultFallback: String {
+        isStatic || isThrowing ? "" : defaultResultArgument(channel: usesRegistry ? "_mocksmithMember" : channelName)
     }
 
     var registrySetup: String {
@@ -358,11 +346,7 @@ struct FunctionMember {
             ? "_ephemeral0"
             : "(" + ephemeralParameters.enumerated().map { "\($0.element.local): _ephemeral\($0.offset)" }.joined(separator: ", ") + ")"
         let invokeName = isAsync ? "invokeAsync" : "invoke"
-        let fallback = defaultFallback.map { ", unstubbed: \($0)" } ?? ""
-        let defaultPolicySnapshot = isAsync && defaultFallback != nil
-            ? "let _mocksmithDefaultPolicy = self._mocksmithDefaultPolicy\n        "
-            : ""
-        var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(argumentsExpression)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(fallback))"
+        var invocation = "try \(awaitPrefix)\(channel).\(invokeName)(\(argumentsExpression)\(hasEphemeralDispatcher ? ", ephemeral: \(ephemeralValue)" : "")\(defaultFallback))"
         for (offset, parameter) in ephemeralParameters.enumerated().reversed() {
             invocation = "try \(awaitPrefix)withoutActuallyEscaping(\(parameter.local)) { _ephemeral\(offset) in \(invocation) }"
         }
@@ -391,7 +375,7 @@ struct FunctionMember {
         }
         return availabilityPrefix(indentation: "    ") + attributes + """
             \(signature) {
-                \(witnessRegistryResolution)\(defaultPolicySnapshot)do { return \(invocation) }
+                \(witnessRegistryResolution)do { return \(invocation) }
                 catch { preconditionFailure("Unstubbed nonthrowing member \(displayName): \\(error)") }
             }
         """.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n")
@@ -524,11 +508,6 @@ struct FunctionMember {
 
     var performFactory: String {
         let leading = matcherDeclarations.isEmpty ? "" : matcherDeclarations + ", "
-        let outcomes: String = if returnsVoid {
-            isTransient ? ", outcomes: [.producing { () }]" : ", outcomes: [.returnValue(())]"
-        } else {
-            ""
-        }
         let body: String
         if hasEphemeralDispatcher {
             let recordableCall: String
@@ -538,12 +517,12 @@ struct FunctionMember {
                 case 1: recordableCall = "action(" + (["arguments"] + ephemeralCalls).joined(separator: ", ") + ")"
                 default: recordableCall = "action(" + (parameters.map { "arguments.\($0.local)" } + ephemeralCalls).joined(separator: ", ") + ")"
             }
-            body = "\(registryResolution)\(channelReference).addAction(matching: \(matcherClosure), specificity: \(specificity)\(outcomes)) { arguments, ephemeral in \(recordableCall) }"
+            body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, ephemeral in \(recordableCall) }"
             let actionTypes = parameters.map(\.type) + ephemeralParameters.map(\.type)
             let actionType = "(" + actionTypes.joined(separator: ", ") + ") -> Void"
             return method(fluentSignature(arguments: "\(leading)_ action: @escaping \(actionType)"), body: body)
         }
-        body = "\(registryResolution)\(channelReference).addAction(matching: \(matcherClosure), specificity: \(specificity)\(outcomes)) { arguments in \(actionCall) }"
+        body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, _ in \(actionCall) }"
         let actionLabel = parameters.contains(where: \.isPack) ? "perform action" : "_ action"
         return method(fluentSignature(arguments: "\(leading)\(actionLabel): @escaping \(actionType)"), body: body)
     }

@@ -174,7 +174,7 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     public nonisolated(nonsending) func invokeAsync(
         _ arguments: Arguments,
         ephemeral: borrowing Ephemeral,
-        unstubbed: (@Sendable () -> Output)? = nil
+        unstubbed: (() -> Output)? = nil
     ) async throws -> Output {
         guard let outcome = selectOutcome(for: arguments, ephemeral: ephemeral) else {
             if let unstubbed {
@@ -200,7 +200,7 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     /// a channel without unrecorded values.
     public nonisolated(nonsending) func invokeAsync(
         _ arguments: Arguments,
-        unstubbed: (@Sendable () -> Output)?
+        unstubbed: (() -> Output)?
     ) async throws -> Output where Ephemeral == Void {
         try await invokeAsync(arguments, ephemeral: (), unstubbed: unstubbed)
     }

@@ -22,7 +22,6 @@ struct PropertyMember {
     let availability: String
     let witnessAttributes: String
     let isTransient: Bool
-    let isOptionalResult: Bool
     let isVoidResult: Bool
     let isAsync: Bool
     let isThrowing: Bool
@@ -61,7 +60,6 @@ struct PropertyMember {
         let availability = availabilityAttributes(declaration.attributes)
         let witnessAttributes = witnessAttributePrefix(declaration.attributes, indentation: "    ")
         let isTransient = isTransientRequirement(declaration)
-        let isOptionalResult = isOptionalType(annotation.type)
         let isVoidResult = isVoidType(annotation.type)
         var result = [Self(
             name: pattern.identifier.text,
@@ -78,7 +76,6 @@ struct PropertyMember {
             availability: availability,
             witnessAttributes: witnessAttributes,
             isTransient: isTransient,
-            isOptionalResult: isOptionalResult,
             isVoidResult: isVoidResult,
             isAsync: effects.isAsync,
             isThrowing: effects.isThrowing,
@@ -100,7 +97,6 @@ struct PropertyMember {
                 availability: availability,
                 witnessAttributes: witnessAttributes,
                 isTransient: isTransient,
-                isOptionalResult: isOptionalResult,
                 isVoidResult: isVoidResult,
                 isAsync: effects.isAsync,
                 isThrowing: effects.isThrowing,
@@ -141,18 +137,8 @@ struct PropertyMember {
         kind == .get ? type : "Void"
     }
 
-    var defaultFallback: String? {
-        guard !isStatic, !isThrowing else {
-            return nil
-        }
-        let policy = isAsync ? "_mocksmithDefaultPolicy" : "self._mocksmithDefaultPolicy"
-        if kind == .set || isVoidResult {
-            return "{ switch \(policy) { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        if isOptionalResult {
-            return "{ switch \(policy) { case .voidAndOptional: nil; case .strict, .void: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        return nil
+    var defaultFallback: String {
+        isStatic || isThrowing ? "" : defaultResultArgument(channel: witnessChannelReference)
     }
 
     var answerType: String {
@@ -206,17 +192,13 @@ struct PropertyMember {
         guard kind == .get else {
             return ""
         }
-        let fallback = defaultFallback.map { ", unstubbed: \($0)" } ?? ""
-        let defaultPolicySnapshot = isAsync && defaultFallback != nil
-            ? "let _mocksmithDefaultPolicy = self._mocksmithDefaultPolicy\n            "
-            : ""
-        let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(kind == .get ? "()" : "newValue")\(fallback))"
+        let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(kind == .get ? "()" : "newValue")\(defaultFallback))"
         let getterBody = if let typedError {
             "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(name).get: \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)\(defaultPolicySnapshot)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).get: \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterChannel = usesRegistry ? "_mocksmithMember" : "\(channelPrefix)_set_\(index)"
@@ -232,8 +214,7 @@ struct PropertyMember {
         } else {
             setterResolution = ""
         }
-        let setterFallback = !isStatic ?
-            ", unstubbed: { switch self._mocksmithDefaultPolicy { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member \(name).set\") } }" : ""
+        let setterFallback = isStatic ? "" : defaultResultArgument(channel: setterChannel)
         let setter = isReadWrite ?
             "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).set: \\(error)\") }\n        }" :
             ""
@@ -452,7 +433,7 @@ struct PropertyMember {
             case .get:
                 return declaration(
                     "func \(name)(_ action: @escaping () -> Void)",
-                    body: "\(registryResolution)\(channelReference).addAction(matching: { _ in true }, specificity: 0) { _ in action() }"
+                    body: "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: { _ in true }, specificity: 0) { _, _ in action() }"
                 )
             case .set:
                 let ownership = isTransient ? "borrowing " : ""

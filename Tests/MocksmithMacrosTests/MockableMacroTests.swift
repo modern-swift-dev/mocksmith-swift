@@ -490,10 +490,10 @@
             XCTAssertTrue(source.contains("init(_ defaults: Int, defaults _mocksmithDefaults: MockDefaultPolicy)"))
             XCTAssertTrue(source.contains("var done: Swift.Void"))
             XCTAssertTrue(source.contains(".invoke((), unstubbed:"))
-            XCTAssertGreaterThanOrEqual(source.components(separatedBy: "case .void, .voidAndOptional").count - 1, 2)
+            XCTAssertGreaterThanOrEqual(source.components(separatedBy: "._mocksmithDefaultResult(self._mocksmithDefaultPolicy)").count - 1, 2)
         }
 
-        func testAsyncDefaultPolicySnapshotsActorIsolatedStateForSendableFallback() throws {
+        func testAsyncMembersFallBackToTheDefaultPolicy() throws {
             let source = try peerSource(
                 """
                 protocol Service {
@@ -506,11 +506,10 @@
             )
 
             XCTAssertEqual(
-                source.components(separatedBy: "let _mocksmithDefaultPolicy = self._mocksmithDefaultPolicy").count - 1,
+                source.components(separatedBy: "._mocksmithDefaultResult(self._mocksmithDefaultPolicy)").count - 1,
                 4
             )
-            XCTAssertTrue(source.contains("invokeAsync((), unstubbed: { switch _mocksmithDefaultPolicy"))
-            XCTAssertFalse(source.contains("invokeAsync((), unstubbed: { switch self._mocksmithDefaultPolicy"))
+            XCTAssertTrue(source.contains("invokeAsync((), unstubbed: _mock_save_0._mocksmithDefaultResult(self._mocksmithDefaultPolicy))"))
         }
 
         func testConfigurationInitializersMirrorRequiredInitializerEffects() throws {
@@ -978,7 +977,8 @@
             )
             let setter = try XCTUnwrap(source.range(of: "        set {").map { String(source[$0.lowerBound...]) })
             let setterBody = try XCTUnwrap(setter.components(separatedBy: "\n        }").first)
-            XCTAssertTrue(setterBody.contains("case .strict: preconditionFailure(\"Unstubbed nonthrowing member subscript.set\")"))
+            XCTAssertTrue(setterBody.contains("preconditionFailure(\"Unstubbed nonthrowing member subscript.set: "))
+            XCTAssertTrue(setterBody.contains("._mocksmithDefaultResult(self._mocksmithDefaultPolicy)"))
             XCTAssertFalse(setterBody.contains("subscript.get"))
         }
 

@@ -24,7 +24,6 @@ struct SubscriptMember {
     let getterHeader: String
     let availability: String
     let witnessAttributes: String
-    let isOptionalResult: Bool
     let isVoidResult: Bool
     let isStatic: Bool
     let isTransient: Bool
@@ -84,7 +83,6 @@ struct SubscriptMember {
 
         isReadWrite = hasSetter(declaration.accessorBlock)
         valueType = rewriteType(recordedType(declaration.returnClause.type), replacements: replacements, mockType: mockType)
-        isOptionalResult = isOptionalType(declaration.returnClause.type)
         isVoidResult = isVoidType(declaration.returnClause.type)
         let getter: AccessorDeclSyntax? = {
             guard let block = declaration.accessorBlock, case let .accessors(list) = block.accessors else {
@@ -186,18 +184,8 @@ struct SubscriptMember {
         return getter.isReadWrite ? [getter, getter.setterMember] : [getter]
     }
 
-    var defaultFallback: String? {
-        guard !isStatic, !isThrowing else {
-            return nil
-        }
-        let policy = isAsync ? "_mocksmithDefaultPolicy" : "self._mocksmithDefaultPolicy"
-        if kind == .set || isVoidResult {
-            return "{ switch \(policy) { case .void, .voidAndOptional: (); case .strict: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        if isOptionalResult {
-            return "{ switch \(policy) { case .voidAndOptional: nil; case .strict, .void: preconditionFailure(\"Unstubbed nonthrowing member \(displayName)\") } }"
-        }
-        return nil
+    var defaultFallback: String {
+        isStatic || isThrowing ? "" : defaultResultArgument(channel: witnessChannelReference)
     }
 
     var channelConstructor: String {
@@ -316,24 +304,19 @@ struct SubscriptMember {
         }
         let generics = genericClause
         let whereClause = declaration.genericWhereClause.map { rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
-        let fallback = defaultFallback.map { ", unstubbed: \($0)" } ?? ""
-        let defaultPolicySnapshot = isAsync && defaultFallback != nil
-            ? "let _mocksmithDefaultPolicy = self._mocksmithDefaultPolicy\n            "
-            : ""
-        let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(invocationArguments)\(fallback))"
+        let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(invocationArguments)\(defaultFallback))"
         let getterBody = if let typedError {
             "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member subscript.get: \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)\(defaultPolicySnapshot)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.get: \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterMember = self.setterMember
         let setterArgs = setterMember.invocationArguments
-        let setterFallback = setterMember.defaultFallback.map { ", unstubbed: \($0)" } ?? ""
         let setter = isReadWrite ?
-            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.set: \\(error)\") }\n        }" :
+            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.set: \\(error)\") }\n        }" :
             ""
         var parameterClause = rewriteType(declaration.parameterClause, replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
@@ -481,8 +464,7 @@ struct SubscriptMember {
             ? ["repeat each arguments"]
             : parameters.map { argumentsFieldCount == 1 ? "arguments" : "arguments.\($0.local)" } + (kind == .set ? [newValueAccess] : [])
         let leading = matcherDeclarations.isEmpty ? "" : matcherDeclarations + ", "
-        let outcomes = kind == .set ? (isTransient ? ", outcomes: [.producing { () }]" : ", outcomes: [.returnValue(())]") : ""
-        let body = "\(registryResolution)\(channelReference).addAction(matching: \(matcherClosure), specificity: \(specificity)\(outcomes)) { arguments in action(\(actionArgs.joined(separator: ", "))) }"
+        let body = "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: \(matcherClosure), specificity: \(specificity)) { arguments, _ in action(\(actionArgs.joined(separator: ", "))) }"
         let actionLabel = parameters.contains(where: \.isPack) ? "perform action" : "_ action"
         return declaration(
             "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)(\(factoryArguments(leading + "\(actionLabel): @escaping \(actionType)")))\(whereClause)",

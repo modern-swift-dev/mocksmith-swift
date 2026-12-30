@@ -151,7 +151,7 @@ public final class TransientMockMember<
     public nonisolated(nonsending) func invokeAsync(
         _ arguments: borrowing Arguments,
         ephemeral: borrowing Ephemeral,
-        unstubbed: (@Sendable () -> Output)? = nil
+        unstubbed: (() -> Output)? = nil
     ) async throws -> Output {
         guard let outcome = selectOutcome(for: arguments, ephemeral: ephemeral) else {
             if let unstubbed {
@@ -177,7 +177,7 @@ public final class TransientMockMember<
     /// a channel without `Ephemeral` values.
     public nonisolated(nonsending) func invokeAsync(
         _ arguments: borrowing Arguments,
-        unstubbed: (@Sendable () -> Output)?
+        unstubbed: (() -> Output)?
     ) async throws -> Output where Ephemeral == Void {
         try await invokeAsync(arguments, ephemeral: (), unstubbed: unstubbed)
     }

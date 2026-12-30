@@ -118,6 +118,12 @@ func answerIsolation(isAsync: Bool) -> String {
     isAsync ? "nonisolated(nonsending) " : ""
 }
 
+/// The argument that lets a nonthrowing instance witness fall back to the mock's default policy. The
+/// runtime decides from the member's real result type, which type aliases and associated types hide here.
+func defaultResultArgument(channel: String) -> String {
+    ", unstubbed: \(channel)._mocksmithDefaultResult(self._mocksmithDefaultPolicy)"
+}
+
 /// The capture list of an in-order closure that reads a channel. Without it the closure would capture the
 /// whole expectation value, including the `InOrder` that stores the closure. A registry channel is a local
 /// constant and needs no capture list.
@@ -184,31 +190,6 @@ func recordedType(_ type: TypeSyntax) -> TypeSyntax {
         return type
     }
     return TypeSyntax(OptionalTypeSyntax(wrappedType: unwrapped.wrappedType))
-}
-
-/// Returns whether a type is structurally an optional, without confusing a
-/// function that returns an optional or an optional metatype for an optional
-/// result itself.
-func isOptionalType(_ type: TypeSyntax) -> Bool {
-    if type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-        return true
-    }
-    if let attributed = type.as(AttributedTypeSyntax.self) {
-        return isOptionalType(attributed.baseType)
-    }
-    if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-       let element = tuple.elements.first {
-        return isOptionalType(element.type)
-    }
-    if let identifier = type.as(IdentifierTypeSyntax.self) {
-        return identifier.name.text == "Optional"
-    }
-    if let member = type.as(MemberTypeSyntax.self),
-       member.name.text == "Optional",
-       let base = member.baseType.as(IdentifierTypeSyntax.self) {
-        return base.name.text == "Swift"
-    }
-    return false
 }
 
 func isVoidType(_ type: TypeSyntax) -> Bool {
