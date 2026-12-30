@@ -474,8 +474,47 @@ protocol FixedCallback {
     #expect(state.value(2) == "changed 2")
 }
 
+protocol FixedFailure {
+    associatedtype Failure: Error
+    var count: Int { get throws(Failure) }
+    func load(_ value: @autoclosure () throws(Failure) -> Int) throws(Failure) -> Int
+}
+
+@Mockable protocol FixedToNever: FixedFailure where Failure == (Swift::Never) {}
+@Mockable protocol FixedToAnyError: FixedFailure where Failure == any Error {}
+
+@Mockable(.macro) private protocol FixedErrorMacro {
+    associatedtype Failure where Failure == any Swift::Error
+    func load() throws(Failure) -> Int
+    func never() throws(Swift::Never) -> Int
+}
+
+private struct FixedError: Error, Equatable {}
+
 @Test private func `a typed error fixed to Never makes a requirement nonthrowing`() {
     let mock = FixedCallbackChildMock()
     Given(mock).run().willReturn { "ran \($0)" }
     #expect(mock.run()(1) == "ran 1")
+
+    let never = FixedToNeverMock()
+    Given(never).count.willReturn(1)
+    Given(never).load(.value(2)).willReturn(3)
+    #expect(never.count == 1)
+    #expect(never.load(2) == 3)
+}
+
+@Test private func `a typed error fixed to any error makes a requirement throw any error`() {
+    let mock = FixedToAnyErrorMock()
+    Given(mock).load(.any).willThrow(FixedError())
+    #expect(throws: FixedError()) {
+        try mock.load(1)
+    }
+
+    let macro = FixedErrorMacroMock()
+    Given(macro).load().willThrow(FixedError())
+    Given(macro).never().willReturn(1)
+    #expect(throws: FixedError()) {
+        try macro.load()
+    }
+    #expect(macro.never() == 1)
 }

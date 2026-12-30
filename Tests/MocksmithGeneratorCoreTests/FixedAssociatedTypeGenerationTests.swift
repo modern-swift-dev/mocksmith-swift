@@ -106,6 +106,17 @@ struct FixedAssociatedTypeGenerationTests {
         #expect(!generated.contains("Core.Users"))
     }
 
+    /// Swift would warn about a cast to `any Error`, which always succeeds.
+    @Test(arguments: ["any Error", "(any Error)", "any Swift.Error", "any Swift::Error"])
+    func `a typed error fixed to any error is rethrown without a cast`(error: String) throws {
+        let fixture = GeneratorFixture(["App/Child.swift": """
+        protocol Parent { associatedtype Failure: Error; func load() throws(Failure) -> Int }
+        @Mockable protocol Child: Parent where Failure == \(error) {}
+        """])
+
+        #expect(try !fixture.generate().contains("error as"))
+    }
+
     @Test(arguments: ["Measure", "[Measure]"])
     func `a property whose alias cannot be read is left to the compiler`(type: String) throws {
         let fixture = GeneratorFixture(["App/Child.swift": """

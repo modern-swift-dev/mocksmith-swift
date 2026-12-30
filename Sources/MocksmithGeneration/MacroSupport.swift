@@ -216,7 +216,7 @@ struct DeclaredEffects {
         let throwsClause = effects?.throwsClause
         let error = throwsClause?.type.map { rewriteType($0, replacements: replacements, mockType: mockType) }
         isAsync = effects?.asyncSpecifier != nil
-        isThrowing = throwsClause != nil && error != "Never" && error != "Swift.Never"
+        isThrowing = throwsClause != nil && error.map(isNever) != true
         isRethrows = throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
         typedError = isThrowing ? typedErrorName(error) : nil
     }
@@ -253,7 +253,21 @@ private func typedErrorName(_ type: String?) -> String? {
     guard let type else {
         return nil
     }
-    return ["any Error", "any Swift.Error"].contains(type) ? nil : type
+    let existential = unparenthesized(TypeSyntax("\(raw: type)")).as(SomeOrAnyTypeSyntax.self)
+    return existential.map { isSwiftType("Error", $0.constraint) } == true ? nil : type
+}
+
+private func isNever(_ type: String) -> Bool {
+    isSwiftType("Never", unparenthesized(TypeSyntax("\(raw: type)")))
+}
+
+/// Whether a type is spelled as the one of Swift with this name, with or without its module.
+private func isSwiftType(_ name: String, _ type: TypeSyntax) -> Bool {
+    if let identifier = type.as(IdentifierTypeSyntax.self) {
+        return identifier.name.text == name && (identifier.moduleSelector.map { $0.moduleName.text == "Swift" } ?? true)
+    }
+    let member = type.as(MemberTypeSyntax.self)
+    return member?.name.text == name && member?.baseType.as(IdentifierTypeSyntax.self)?.name.text == "Swift"
 }
 
 /// The clause that rethrows an error of the type a witness declares. Swift warns about a cast
@@ -335,15 +349,7 @@ private func isVoidType(_ type: TypeSyntax) -> Bool {
         }
         return false
     }
-    if let identifier = type.as(IdentifierTypeSyntax.self) {
-        return identifier.name.text == "Void" && (identifier.moduleSelector.map { $0.moduleName.text == "Swift" } ?? true)
-    }
-    if let member = type.as(MemberTypeSyntax.self),
-       member.name.text == "Void",
-       let base = member.baseType.as(IdentifierTypeSyntax.self) {
-        return base.name.text == "Swift"
-    }
-    return false
+    return isSwiftType("Void", type)
 }
 
 /// Whether a parameter spells `some` anywhere but as its whole type, such as
