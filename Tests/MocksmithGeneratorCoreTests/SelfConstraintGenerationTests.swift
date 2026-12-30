@@ -56,4 +56,16 @@ struct SelfConstraintGenerationTests {
             message: "'Item.Element == Self' is not supported: the mock cannot refer to itself in a generic requirement"
         ))
     }
+
+    @Test func `an associated type constrained by Self is diagnosed`() throws {
+        let fixture = GeneratorFixture(["App/Tree.swift": "@Mockable protocol Tree { associatedtype Children: Collection<Self> }"])
+        #expect(try fixture.failure() == .init(
+            location: "App/Tree.swift:1:52",
+            message: "'Children: Collection<Self>' is not supported: the mock cannot refer to itself in a generic requirement"
+        ))
+
+        // A path that starts from Self is an associated type.
+        fixture.sources["App/Tree.swift"] = "@Mockable protocol Tree { associatedtype Leaf; associatedtype Children: Collection<Self.Leaf> }"
+        #expect(try fixture.generate().contains("class TreeMock<_Mock_Leaf, _Mock_Children: Collection<_Mock_Leaf>>: Tree"))
+    }
 }

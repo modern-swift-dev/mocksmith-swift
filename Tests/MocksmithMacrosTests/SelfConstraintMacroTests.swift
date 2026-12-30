@@ -29,6 +29,27 @@
             }
         }
 
+        func testRejectsAssociatedTypeConstrainedBySelf() {
+            assertMacroExpansion(
+                """
+                @Mockable(.macro)
+                protocol Tree {
+                    associatedtype Children: Sendable, Collection<Self>
+                }
+                """,
+                expandedSource: """
+                protocol Tree {
+                    associatedtype Children: Sendable, Collection<Self>
+                }
+                """,
+                diagnostics: [DiagnosticSpec(
+                    message: "'Children: Collection<Self>' is not supported: the mock cannot refer to itself in a generic requirement",
+                    line: 3, column: 40
+                )],
+                macros: macros
+            )
+        }
+
         func testRejectsOtherRequirementsThatMentionSelf() {
             assertMacroExpansion(
                 """

@@ -203,11 +203,19 @@ package struct MockGenerator {
     }
 
     private func validateGenericRequirements(in context: some MacroExpansionContext) -> Bool {
-        let unsupported = genericRequirements.filter { mentionsSelf($0.requirement) }
+        let inherited = protocolDecl.memberBlock.members.compactMap { $0.decl.as(AssociatedTypeDeclSyntax.self) }.flatMap { associatedType in
+            // Filtering the syntax list itself would lose the locations of its elements.
+            Array(associatedType.inheritanceClause?.inheritedTypes ?? []).filter { mentionsSelf($0.type) }.map {
+                (text: "\(associatedType.name.text): \($0.type.trimmedDescription)", node: Syntax($0))
+            }
+        }
+        let unsupported = inherited + genericRequirements.filter { mentionsSelf($0.requirement) }.map {
+            (text: $0.requirement.trimmedDescription, node: Syntax($0))
+        }
         for requirement in unsupported {
             diagnose(
-                "'\(requirement.requirement.trimmedDescription)' is not supported: the mock cannot refer to itself in a generic requirement",
-                at: requirement,
+                "'\(requirement.text)' is not supported: the mock cannot refer to itself in a generic requirement",
+                at: requirement.node,
                 in: context
             )
         }
