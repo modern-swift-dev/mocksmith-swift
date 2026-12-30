@@ -22,7 +22,7 @@ public struct Parameter<Value: ~Copyable> {
     /// The predicate can run several times for one call: when stubs and actions are selected, and again
     /// during verification and history reads. Keep it free of side effects.
     public static func matching(_ predicate: @escaping (borrowing Value) -> Bool) -> Self {
-        .init(specificity: 1, matcher: predicate)
+        .init(specificity: 1) { value in ArgumentCapture.pausing { predicate(value) } }
     }
 
     /// Returns whether `value` satisfies this matcher.
@@ -35,7 +35,7 @@ public extension Parameter where Value: Copyable {
     /// Matches arguments equal to `value` according to `areEqual`, which receives the call's argument
     /// first and `value` second.
     static func value(_ value: Value, by areEqual: @escaping (Value, Value) -> Bool) -> Self {
-        .init(specificity: 1) { areEqual($0, value) }
+        .init(specificity: 1) { argument in ArgumentCapture.pausing { areEqual(argument, value) } }
     }
 
     /// Matches any value. The captor records the argument only when a `Verify` or `VerifyInOrder`

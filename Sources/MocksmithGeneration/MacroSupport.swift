@@ -118,6 +118,13 @@ func answerIsolation(isAsync: Bool) -> String {
     isAsync ? "nonisolated(nonsending) " : ""
 }
 
+/// The capture list of an in-order closure that reads a channel. Without it the closure would capture the
+/// whole expectation value, including the `InOrder` that stores the closure. A registry channel is a local
+/// constant and needs no capture list.
+func orderCapture(usesRegistry: Bool) -> String {
+    usesRegistry ? "" : "[_mocksmithMock] "
+}
+
 /// The explicit error type of a `throws(E)` clause, or nil for untyped throws.
 func typedErrorName(_ type: TypeSyntax?) -> String? {
     guard let type = type?.trimmedDescription else {

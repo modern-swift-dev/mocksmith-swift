@@ -455,8 +455,8 @@ struct SubscriptMember {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         let arguments = isTransient ? "" : matcherDeclarations
         let source = isStatic
-            ? "sourceType: _mocksmithMock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
-            : "source: _mocksmithMock, invocations: { _mocksmithMock._mocksmithOrderedInvocations }"
+            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
         let matches = isTransient
             ? "\(channelReference).matchesInvocation(sequence: sequence)"
             : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
@@ -466,8 +466,8 @@ struct SubscriptMember {
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
-                matches: { sequence in \(matches) },
-                markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
+                matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
+                markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )
             """
         )

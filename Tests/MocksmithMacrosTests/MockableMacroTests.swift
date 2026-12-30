@@ -465,9 +465,9 @@
             XCTAssertTrue(source.contains("public nonisolated var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("public nonisolated static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation]"))
             XCTAssertTrue(source.contains("StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_subscript_get_"))
+            XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_load_0._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_value_get_1._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_subscript_get_"))
         }
 
         func testDefaultPolicyGenerationUsesStructuralVoidAndAvoidsInitializerCollisions() throws {
@@ -626,7 +626,7 @@
             XCTAssertTrue(source.contains("func initializer(seed matching0: Parameter<Int>, labels matching1: Parameter<[String]>)"))
             XCTAssertTrue(source.contains("func initializer(name matching0: Parameter<String>)"))
             XCTAssertTrue(source.contains("func initializer()"))
-            XCTAssertTrue(source.contains("markVerified: { sequence in _mocksmithMock._mock_initializer_0._mocksmithMarkVerified(sequence: sequence) }"))
+            XCTAssertTrue(source.contains("markVerified: { [_mocksmithMock] sequence in _mocksmithMock._mock_initializer_0._mocksmithMarkVerified(sequence: sequence) }"))
         }
 
         func testGenericInitializerUsesSpecializationRegistry() throws {

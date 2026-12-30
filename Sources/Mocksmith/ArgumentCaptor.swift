@@ -9,6 +9,12 @@ enum ArgumentCapture {
     static func record(_ replay: () -> Void) {
         $isRecording.withValue(true, operation: replay)
     }
+
+    /// Runs a predicate supplied by the test with captors not recording: a mock it calls may select stubs or
+    /// actions, or read a history, whose captors aren't part of the verification being replayed.
+    static func pausing(_ predicate: () -> Bool) -> Bool {
+        isRecording ? $isRecording.withValue(false, operation: predicate) : predicate()
+    }
 }
 
 /// Thread-safe collector for argument values matched by a capturing parameter.

@@ -317,10 +317,10 @@ struct InitializerMember {
                     \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientTypeTokens))\(whereClause) {
                         \(registryResolution)_mocksmithOrder._append(
                             source: _mocksmithMock,
-                            invocations: { _mocksmithMock._mocksmithOrderedInvocations },
+                            invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
                             member: "\(displayName)",
-                            matches: { sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                            markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
+                            matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
+                            markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
                         )
                     }
             """
@@ -329,10 +329,10 @@ struct InitializerMember {
                 \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
                     \(registryResolution)_mocksmithOrder._append(
                         source: _mocksmithMock,
-                        invocations: { _mocksmithMock._mocksmithOrderedInvocations },
+                        invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
                         member: "\(displayName)",
-                        matches: { sequence in \(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure)) },
-                        markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
+                        matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure)) },
+                        markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
                     )
                 }
         """

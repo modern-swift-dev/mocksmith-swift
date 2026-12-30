@@ -432,16 +432,16 @@ struct PropertyMember {
                     : "\(channelReference).matchesInvocation(sequence: sequence, matching: { matching.matches($0) })"
         }
         let source = isStatic
-            ? "sourceType: _mocksmithMock, invocations: { StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
-            : "source: _mocksmithMock, invocations: { _mocksmithMock._mocksmithOrderedInvocations }"
+            ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
+            : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
         return declaration(
             signature,
             body: """
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
-                matches: { sequence in \(matches) },
-                markVerified: { sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
+                matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
+                markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )
             """
         )
