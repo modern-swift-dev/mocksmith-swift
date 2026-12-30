@@ -157,7 +157,7 @@ struct PropertyMember {
 
     var answerType: String {
         let effects = (isAsync ? " async" : "") + (isThrowing ? " throws" : "")
-        return "()\(effects) -> \(type)"
+        return "\(answerIsolation(isAsync: isAsync))()\(effects) -> \(type)"
     }
 
     var answerAdapter: String {

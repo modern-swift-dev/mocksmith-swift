@@ -314,9 +314,9 @@
             XCTAssertTrue(source.contains("answer(arguments, ephemeral)"))
             XCTAssertTrue(source.contains("answer()"))
             XCTAssertTrue(source.contains("_MocksmithThrowingVoidStub<Void, Void, ServiceError, () throws -> Void>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<String, Void, Int, ServiceError, (String) async throws -> Int>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Void, Void, String, () async -> String>"))
-            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<Void, Void, Void, ServiceError, () async throws -> Void>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<String, Void, Int, ServiceError, nonisolated(nonsending) (String) async throws -> Int>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Void, Void, String, nonisolated(nonsending) () async -> String>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<Void, Void, Void, ServiceError, nonisolated(nonsending) () async throws -> Void>"))
             XCTAssertTrue(source.contains("member: \"subscript.get\""))
         }
 
@@ -330,7 +330,7 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Value, Void, Value, (Value) async -> Value>"))
+            XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Value, Void, Value, nonisolated(nonsending) (Value) async -> Value>"))
             XCTAssertTrue(source.contains("StaticMockRegistry.shared.member"))
             XCTAssertTrue(source.contains("_MocksmithProduceStub<Token, Void, Int"))
             XCTAssertFalse(source.contains("_MocksmithAsyncReturnStub<Token"))

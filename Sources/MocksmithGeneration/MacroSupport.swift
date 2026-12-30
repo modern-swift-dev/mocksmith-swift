@@ -113,6 +113,11 @@ struct DeclaredEffects {
     }
 }
 
+/// Async answers start on the caller's actor, so arguments that aren't `Sendable` never leave it.
+func answerIsolation(isAsync: Bool) -> String {
+    isAsync ? "nonisolated(nonsending) " : ""
+}
+
 /// The explicit error type of a `throws(E)` clause, or nil for untyped throws.
 func typedErrorName(_ type: TypeSyntax?) -> String? {
     guard let type = type?.trimmedDescription else {

@@ -56,8 +56,9 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     /// Registers an action for calls whose arguments satisfy `matching`. It does not stub a result.
     ///
     /// At most one action runs per call: the one with the highest `specificity`, then the newest. It runs
-    /// on the calling thread, before the stubbed outcome is produced. `action` receives the recorded
-    /// arguments and the nonescaping values that are not recorded.
+    /// on the calling thread, and on the caller's actor if there is one, before the stubbed outcome is
+    /// produced. `action` receives the recorded arguments and the nonescaping values that are not
+    /// recorded.
     public func addAction(
         matching: @escaping (Arguments) -> Bool,
         specificity: Int = 0,
@@ -149,6 +150,9 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     /// The asynchronous form of `invoke`, which can also await asynchronous answers and suspended
     /// calls.
     ///
+    /// It stays on the caller's actor, so matchers and actions run there and calls started in order
+    /// from one actor are recorded in that order.
+    ///
     /// - Parameters:
     ///   - arguments: The values to record and match.
     ///   - ephemeral: Values passed to actions and synchronous answers but not recorded.
@@ -156,7 +160,7 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
     /// - Returns: The stubbed, answered, or fallback result.
     /// - Throws: ``MockError/unstubbed(_:)`` when no stub matches and `unstubbed` is `nil`, otherwise the
     ///   stubbed error or the error thrown by the answer.
-    public func invokeAsync(
+    public nonisolated(nonsending) func invokeAsync(
         _ arguments: Arguments,
         ephemeral: borrowing Ephemeral,
         unstubbed: (@Sendable () -> Output)? = nil
@@ -177,13 +181,13 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
 
     /// Records a call and awaits its stubbed outcome, for a channel without unrecorded values. Throws
     /// ``MockError/unstubbed(_:)`` when no stub matches.
-    public func invokeAsync(_ arguments: Arguments) async throws -> Output where Ephemeral == Void {
+    public nonisolated(nonsending) func invokeAsync(_ arguments: Arguments) async throws -> Output where Ephemeral == Void {
         try await invokeAsync(arguments, ephemeral: ())
     }
 
     /// Records a call and awaits its stubbed outcome, returning `unstubbed()` when no stub matches. For
     /// a channel without unrecorded values.
-    public func invokeAsync(
+    public nonisolated(nonsending) func invokeAsync(
         _ arguments: Arguments,
         unstubbed: (@Sendable () -> Output)?
     ) async throws -> Output where Ephemeral == Void {

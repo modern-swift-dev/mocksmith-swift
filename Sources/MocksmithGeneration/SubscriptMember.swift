@@ -291,7 +291,7 @@ struct SubscriptMember {
         }
         let ownership = isTransient ? "borrowing " : ""
         let effects = (isAsync ? " async" : "") + (isThrowing ? " throws" : "")
-        return "(" + parameters.map { ownership + $0.type }.joined(separator: ", ") + ")\(effects) -> \(valueType)"
+        return answerIsolation(isAsync: isAsync) + "(" + parameters.map { ownership + $0.type }.joined(separator: ", ") + ")\(effects) -> \(valueType)"
     }
 
     var answerAdapter: String {

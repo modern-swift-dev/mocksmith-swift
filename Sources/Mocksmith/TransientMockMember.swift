@@ -51,7 +51,8 @@ public final class TransientMockMember<
     /// Registers an action for calls whose arguments satisfy `matching`. It does not stub a result.
     ///
     /// At most one action runs per call: the one with the highest `specificity`, then the newest. It
-    /// borrows the arguments on the calling thread, before the stubbed outcome is produced.
+    /// borrows the arguments on the calling thread, and on the caller's actor if there is one, before the
+    /// stubbed outcome is produced.
     public func addAction(
         matching: @escaping (borrowing Arguments) -> Bool,
         specificity: Int = 0,
@@ -137,7 +138,8 @@ public final class TransientMockMember<
         try invoke(arguments, ephemeral: (), unstubbed: unstubbed)
     }
 
-    /// The asynchronous form of `invoke`, which can also await asynchronous answers.
+    /// The asynchronous form of `invoke`, which can also await asynchronous answers. It stays on the
+    /// caller's actor, so matchers and actions run there.
     ///
     /// - Parameters:
     ///   - arguments: The values that matchers, actions, and answers borrow. They are not stored.
@@ -146,7 +148,7 @@ public final class TransientMockMember<
     /// - Returns: The produced, answered, or fallback result.
     /// - Throws: ``MockError/unstubbed(_:)`` when no stub matches and `unstubbed` is `nil`, otherwise the
     ///   stubbed error or the error thrown by the answer.
-    public func invokeAsync(
+    public nonisolated(nonsending) func invokeAsync(
         _ arguments: borrowing Arguments,
         ephemeral: borrowing Ephemeral,
         unstubbed: (@Sendable () -> Output)? = nil
@@ -167,13 +169,13 @@ public final class TransientMockMember<
 
     /// Counts a call and awaits its stubbed outcome, for a channel without `Ephemeral` values. Throws
     /// ``MockError/unstubbed(_:)`` when no stub matches.
-    public func invokeAsync(_ arguments: borrowing Arguments) async throws -> Output where Ephemeral == Void {
+    public nonisolated(nonsending) func invokeAsync(_ arguments: borrowing Arguments) async throws -> Output where Ephemeral == Void {
         try await invokeAsync(arguments, ephemeral: ())
     }
 
     /// Counts a call and awaits its stubbed outcome, returning `unstubbed()` when no stub matches. For
     /// a channel without `Ephemeral` values.
-    public func invokeAsync(
+    public nonisolated(nonsending) func invokeAsync(
         _ arguments: borrowing Arguments,
         unstubbed: (@Sendable () -> Output)?
     ) async throws -> Output where Ephemeral == Void {

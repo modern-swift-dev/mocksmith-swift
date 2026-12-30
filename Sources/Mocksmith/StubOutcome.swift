@@ -4,6 +4,9 @@ public func _mocksmithNoAnswer<Outcome>(_ answer: Never) -> Outcome {}
 
 /// Represents a value, error, or argument-dependent answer produced by a mock stub.
 public enum StubOutcome<Arguments, Ephemeral, Output> {
+    /// An asynchronous answer. It starts on the actor that called the mock.
+    public typealias AsyncAnswer = nonisolated(nonsending) (Arguments) async throws -> Output
+
     /// Returns this value.
     case returnValue(Output)
     /// Throws this error.
@@ -13,7 +16,7 @@ public enum StubOutcome<Arguments, Ephemeral, Output> {
     case answer((Arguments, borrowing Ephemeral) throws -> Output)
     /// Awaits a result computed from the arguments. Selecting it in a synchronous invocation is a
     /// precondition failure.
-    case asyncAnswer((Arguments) async throws -> Output)
+    case asyncAnswer(AsyncAnswer)
 
     /// Creates a ``returnValue(_:)`` outcome.
     public static func returning(_ value: Output) -> Self {
@@ -34,7 +37,7 @@ public enum StubOutcome<Arguments, Ephemeral, Output> {
 
     /// Creates an ``asyncAnswer(_:)`` outcome from an asynchronous closure.
     public static func answering(
-        _ answer: @escaping (Arguments) async throws -> Output
+        _ answer: @escaping AsyncAnswer
     ) -> Self {
         .asyncAnswer(answer)
     }

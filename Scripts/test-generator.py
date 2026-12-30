@@ -595,6 +595,32 @@ import Foundation
                 "-I", str(modules),
                 "-load-plugin-executable", f"{macro_plugin}#MocksmithMacros",
             ], cwd=root, check=True)
+
+            # Async requirements that stay on the caller's actor accept arguments that aren't Sendable.
+            # Region isolation is checked while lowering to SIL, which -typecheck skips.
+            nonsending = directory / "Nonsending.swift"
+            nonsending.write_text("""import Mocksmith
+final class Draft {}
+@Mockable protocol NonsendingService {
+    subscript(_ draft: Draft) -> Int { get async throws }
+    func save(_ draft: Draft) async -> Int
+    func encode<Value: Encodable>(_ value: Value) async throws
+    func send(_ options: [String: Any], completion: @escaping () -> Void) async
+}
+""")
+            nonsending_output = directory / "NonsendingOutput"
+            subprocess.run([
+                str(generator), "--output-directory", str(nonsending_output), "--target-module", "Nonsending",
+                *output_arguments(nonsending), "--module", "Nonsending", str(nonsending),
+            ], cwd=root, check=True)
+            subprocess.run([
+                "swiftc", "-emit-sil", "-wmo", "-o", str(directory / "Nonsending.sil"), str(nonsending),
+                *map(str, nonsending_output.glob("*.generated.swift")),
+                "-module-name", "Nonsending", "-swift-version", "6",
+                "-enable-upcoming-feature", "NonisolatedNonsendingByDefault",
+                "-I", str(modules),
+                "-load-plugin-executable", f"{macro_plugin}#MocksmithMacros",
+            ], cwd=root, check=True)
         elif os.environ.get("CI"):
             raise RuntimeError(f"Cannot typecheck generated mocks: {products} has no built Mocksmith target.")
         else:

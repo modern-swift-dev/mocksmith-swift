@@ -75,7 +75,8 @@ public func MockState<M: _MocksmithStaticStateControllable>(_ type: M.Type) -> M
 }
 
 /// Returns the selectors that add actions to the members of `mock`. An action runs on each matching
-/// call. A member that returns a value still needs a stub.
+/// call, where the requirement itself runs: on the mock's actor for an actor-isolated requirement, even
+/// an async one. A member that returns a value still needs a stub.
 public func Perform<M: Mock>(_ mock: M) -> M.Perform {
     mock.perform()
 }

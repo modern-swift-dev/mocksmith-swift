@@ -98,7 +98,7 @@ public final class PendingCall<Arguments, Output, Failure: Error>: Sendable {
         return true
     }
 
-    func suspend(_ arguments: Arguments, cancellationFailure: Failure?) async throws -> Output {
+    nonisolated(nonsending) func suspend(_ arguments: Arguments, cancellationFailure: Failure?) async throws -> Output {
         let id = state.withLock { state in
             state.nextInvocationID &+= 1
             return state.nextInvocationID

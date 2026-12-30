@@ -6,6 +6,9 @@ public enum TransientStubOutcome<
     Ephemeral: ~Copyable,
     Output: ~Copyable
 > {
+    /// An asynchronous answer. It starts on the actor that called the mock.
+    public typealias AsyncAnswer = nonisolated(nonsending) (borrowing Arguments) async throws -> Output
+
     /// Calls the closure for a new result each time the outcome is used, since a noncopyable result
     /// cannot be stored and returned again.
     case produce(() -> Output)
@@ -15,7 +18,7 @@ public enum TransientStubOutcome<
     case answer((borrowing Arguments, borrowing Ephemeral) throws -> Output)
     /// Awaits a result computed from the borrowed arguments. Selecting it in a synchronous invocation is
     /// a precondition failure.
-    case asyncAnswer((borrowing Arguments) async throws -> Output)
+    case asyncAnswer(AsyncAnswer)
 
     /// Creates a ``produce(_:)`` outcome.
     public static func producing(_ producer: @escaping () -> Output) -> Self {
@@ -36,7 +39,7 @@ public enum TransientStubOutcome<
 
     /// Creates an ``asyncAnswer(_:)`` outcome from an asynchronous closure.
     public static func answering(
-        _ answer: @escaping (borrowing Arguments) async throws -> Output
+        _ answer: @escaping AsyncAnswer
     ) -> Self {
         .asyncAnswer(answer)
     }

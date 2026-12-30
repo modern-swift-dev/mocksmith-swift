@@ -313,7 +313,7 @@ struct FunctionMember {
         } else {
             ""
         }
-        return "(" + types.joined(separator: ", ") + ")\(effects) -> \(outputType)"
+        return answerIsolation(isAsync: isAsync) + "(" + types.joined(separator: ", ") + ")\(effects) -> \(outputType)"
     }
 
     var answerAdapter: String {
