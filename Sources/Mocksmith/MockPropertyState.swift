@@ -59,3 +59,19 @@ public extension MockPropertyState where Failure == Never {
         set { result = .success(newValue) }
     }
 }
+
+/// Installs and returns a property's controller when called as `member(initial:)`.
+///
+/// A parameter declared with a function type is nonescaping, even behind a type alias. Taking the initial
+/// value as the generic `Initial` instead lets a closure property's value be stored.
+public struct _MocksmithStateInitializer<Initial, State> {
+    private let install: (Initial) -> State
+
+    public init(_ install: @escaping (Initial) -> State) {
+        self.install = install
+    }
+
+    public func callAsFunction(initial: Initial) -> State {
+        install(initial)
+    }
+}

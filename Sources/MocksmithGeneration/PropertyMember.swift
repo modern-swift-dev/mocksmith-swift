@@ -392,11 +392,13 @@ struct PropertyMember {
         }
 
         return declaration(
-            "func \(name)(initial: \(initialType)) -> \(controllerType)",
+            "var \(name): _MocksmithStateInitializer<\(initialType), \(controllerType)>",
             body: """
+            _MocksmithStateInitializer { initial in
             \(controller)
             \(getterRegistration)\(setterRegistration)
             return state
+            }
             """
         )
     }
