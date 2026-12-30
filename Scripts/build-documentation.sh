@@ -71,14 +71,16 @@ if [[ "$archive_count" -ne 4 ]]; then
     exit 1
 fi
 
+# A here-string instead of a pipe: grep -q exits at the first match, and under
+# pipefail the broken pipe would turn that match into a failure.
 for scheme in "${schemes[@]}"; do
     archive_entry="$bundle_name/$scheme.doccarchive/"
     metadata_entry="$archive_entry"'metadata.json'
-    if ! printf '%s\n' "$zip_listing" | grep -Fqx "$archive_entry"; then
+    if ! grep -Fqx "$archive_entry" <<< "$zip_listing"; then
         echo "Documentation ZIP is missing $archive_entry" >&2
         exit 1
     fi
-    if ! printf '%s\n' "$zip_listing" | grep -Fqx "$metadata_entry"; then
+    if ! grep -Fqx "$metadata_entry" <<< "$zip_listing"; then
         echo "Documentation ZIP is missing $metadata_entry" >&2
         exit 1
     fi

@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 
 def main():
     root = Path(__file__).resolve().parent.parent
+    # SwiftPM identifies a path dependency by its folder name.
+    identity = json.dumps(root.name)
     scratch = root / ".build"
     scratch.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="xcode-cache-test-", dir=scratch) as temporary:
@@ -25,8 +27,8 @@ let package = Package(
     targets: ["First", "Second"].map {{ name in
         .target(
             name: name,
-            dependencies: [.product(name: "Mocksmith", package: "mocksmith-swift")],
-            plugins: [.plugin(name: "MocksmithBuildPlugin", package: "mocksmith-swift")]
+            dependencies: [.product(name: "Mocksmith", package: {identity})],
+            plugins: [.plugin(name: "MocksmithBuildPlugin", package: {identity})]
         )
     }}
 )

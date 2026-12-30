@@ -30,9 +30,22 @@ def read_generated(directory):
     return "".join(path.read_text() for path in sorted(directory.glob("*.generated.swift")))
 
 
+def typecheck_inputs(products):
+    """Finds the Mocksmith module's directory and its macro tool in a build's products.
+
+    The native build system puts modules in a subdirectory and names the macro tool
+    `MocksmithMacros-tool`; the default one does neither. Missing inputs are None.
+    """
+    modules = (path for path in (products, products / "Modules") if (path / "Mocksmith.swiftmodule").exists())
+    tools = (path for path in (products / "MocksmithMacros", products / "MocksmithMacros-tool") if path.is_file())
+    return next(modules, None), next(tools, None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("generator", nargs="?", type=Path)
+    parser.add_argument("--products", type=Path,
+                        help="directory with the built Mocksmith module; defaults to the generator's own")
     arguments = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     if arguments.generator is None:
@@ -44,6 +57,7 @@ def main():
         generator = arguments.generator.resolve()
     if not generator.is_file():
         raise FileNotFoundError(generator)
+    products = arguments.products or generator.parent
 
     with TemporaryDirectory(prefix="mocksmith-generator-tests-") as directory:
         directory = Path(directory)
@@ -573,15 +587,16 @@ import Foundation
 
         # Compile in isolation so imports from other test files cannot hide a
         # lost condition or an omitted import in the generated source.
-        modules = generator.parent / "Modules"
-        macro_plugin = generator.parent / "MocksmithMacros-tool"
-        if (modules / "Mocksmith.swiftmodule").exists() and macro_plugin.is_file():
+        modules, macro_plugin = typecheck_inputs(products)
+        if modules and macro_plugin:
             subprocess.run([
                 "swiftc", "-typecheck", str(declarations), *map(str, sorted(output.glob("*.generated.swift"))),
                 "-module-name", "Fixture", "-swift-version", "6",
                 "-I", str(modules),
                 "-load-plugin-executable", f"{macro_plugin}#MocksmithMacros",
             ], cwd=root, check=True)
+        elif os.environ.get("CI"):
+            raise RuntimeError(f"Cannot typecheck generated mocks: {products} has no built Mocksmith target.")
         else:
             print("Skipped isolated typecheck: build the Mocksmith target first.")
 

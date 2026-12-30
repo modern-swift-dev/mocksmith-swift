@@ -70,10 +70,12 @@ test-watchos:
 # The generator, build plugin, and prebuilt artifact tests; the last one needs Xcode.
 test-scripts:
 	MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator
-	generator="$$(MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --show-bin-path)/MocksmithGenerator" && \
-	python3 Scripts/test-generator.py "$$generator" && \
-	python3 Scripts/compare-generators.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator "$$generator"
-	python3 Scripts/test-generator.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator
+	MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --target Mocksmith
+	products="$$(MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --show-bin-path)" && \
+	bundled=Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator && \
+	CI=1 python3 Scripts/test-generator.py "$$products/MocksmithGenerator" && \
+	python3 Scripts/compare-generators.py "$$bundled" "$$products/MocksmithGenerator" && \
+	CI=1 python3 Scripts/test-generator.py "$$bundled" --products "$$products"
 	python3 Scripts/test-generator-fingerprint.py
 	python3 Scripts/test-plugin-imports.py
 	python3 Scripts/test-plugin-tool.py
