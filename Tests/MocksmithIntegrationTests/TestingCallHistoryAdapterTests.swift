@@ -63,7 +63,7 @@ import Testing
     let location = SourceLocation(fileID: #fileID, filePath: #filePath, line: 5253, column: 5)
 
     withKnownIssue {
-        #expect(throws: CallHistoryError.expectedAtLeastOne(member: "save(_:)")) {
+        #expect(throws: ExpectationFailedError.self) {
             try history.requireLastArgument(sourceLocation: location)
         }
     } matching: { issue in

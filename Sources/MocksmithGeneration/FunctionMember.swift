@@ -66,7 +66,7 @@ struct FunctionMember {
         let declaredParameters = Array(signature.parameterClause.parameters)
         name = declaration.name.text
         channelName = "_mock_\(name.replacingOccurrences(of: "`", with: ""))_\(index)"
-        displayName = name + declaredParameters.map { "\($0.firstName.text):" }.joined()
+        displayName = memberDisplayName(name, labels: declaredParameters.map(\.firstName.text))
 
         var opaqueNamesByPosition: [Int: String] = [:]
         opaqueParameters = declaredParameters.enumerated().compactMap { position, parameter in
@@ -499,6 +499,7 @@ struct FunctionMember {
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
+                isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                 matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
                 markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )

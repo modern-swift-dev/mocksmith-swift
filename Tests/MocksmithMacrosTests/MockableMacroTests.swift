@@ -317,7 +317,7 @@
             XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<String, Void, Int, ServiceError, nonisolated(nonsending) (String) async throws -> Int>"))
             XCTAssertTrue(source.contains("_MocksmithAsyncReturnStub<Void, Void, String, nonisolated(nonsending) () async -> String>"))
             XCTAssertTrue(source.contains("_MocksmithAsyncThrowingReturnStub<Void, Void, Void, ServiceError, nonisolated(nonsending) () async throws -> Void>"))
-            XCTAssertTrue(source.contains("member: \"subscript.get\""))
+            XCTAssertTrue(source.contains("member: \"subscript(_:).get\""))
         }
 
         func testSuspensionFactoriesCoverStaticGenericAndExcludeTransientMembers() throws {
@@ -615,7 +615,7 @@
                 """
             )
 
-            XCTAssertTrue(source.contains("MockMember<(seed: Int, labels: [String]), Void, Void>(name: \"initseed:labels:\")"))
+            XCTAssertTrue(source.contains("MockMember<(seed: Int, labels: [String]), Void, Void>(name: \"init(seed:labels:)\")"))
             XCTAssertTrue(source.contains("required init(seed: Int, labels: String...)"))
             XCTAssertTrue(source.contains("_mock_initializer_0.record((seed: seed, labels: labels))"))
             XCTAssertTrue(source.contains("required init?(name: String)"))
@@ -977,9 +977,9 @@
             )
             let setter = try XCTUnwrap(source.range(of: "        set {").map { String(source[$0.lowerBound...]) })
             let setterBody = try XCTUnwrap(setter.components(separatedBy: "\n        }").first)
-            XCTAssertTrue(setterBody.contains("preconditionFailure(\"Unstubbed nonthrowing member subscript.set: "))
+            XCTAssertTrue(setterBody.contains("preconditionFailure(\"Unstubbed nonthrowing member subscript(_:).set: "))
             XCTAssertTrue(setterBody.contains("._mocksmithDefaultResult(self._mocksmithDefaultPolicy)"))
-            XCTAssertFalse(setterBody.contains("subscript.get"))
+            XCTAssertFalse(setterBody.contains("subscript(_:).get"))
         }
 
         func testInitializerAvailabilityPropagatesToVerifyFactory() throws {

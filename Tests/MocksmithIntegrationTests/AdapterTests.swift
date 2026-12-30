@@ -77,7 +77,7 @@ final class AdapterTests: XCTestCase {
                     MocksmithXCTest.VerifyNoMoreInteractions(FailingMock(), file: #filePath, line: expectedLine)
                 },
                 issueMatcher: { issue in
-                    issue.compactDescription.contains("Unverified interactions: load(*:) ×2, save(*:) ×1")
+                    issue.compactDescription.contains("Unverified interactions: load(_:) ×2, save(_:) ×1")
                         && issue.sourceCodeContext.location?.lineNumber == Int(expectedLine)
                 }
             )
@@ -92,7 +92,7 @@ final class AdapterTests: XCTestCase {
                     MocksmithXCTest.VerifyNoMoreInteractions(FailingStaticMock.self, file: #filePath, line: expectedLine)
                 },
                 issueMatcher: { issue in
-                    issue.compactDescription.contains("Unverified interactions: load(*:) ×2, save(*:) ×1")
+                    issue.compactDescription.contains("Unverified interactions: load(_:) ×2, save(_:) ×1")
                         && issue.sourceCodeContext.location?.lineNumber == Int(expectedLine)
                 }
             )
@@ -134,7 +134,7 @@ final class AdapterTests: XCTestCase {
         MocksmithTesting.VerifyNoMoreInteractions(FailingMock(), sourceLocation: location)
     } matching: { issue in
         issue.sourceLocation == location
-            && issue.comments.contains(Comment(rawValue: "Unverified interactions: load(*:) ×2, save(*:) ×1"))
+            && issue.comments.contains(Comment(rawValue: "Unverified interactions: load(_:) ×2, save(_:) ×1"))
     }
 }
 
@@ -145,7 +145,7 @@ final class AdapterTests: XCTestCase {
         MocksmithTesting.VerifyNoMoreInteractions(FailingStaticMock.self, sourceLocation: location)
     } matching: { issue in
         issue.sourceLocation == location
-            && issue.comments.contains(Comment(rawValue: "Unverified interactions: load(*:) ×2, save(*:) ×1"))
+            && issue.comments.contains(Comment(rawValue: "Unverified interactions: load(_:) ×2, save(_:) ×1"))
     }
 }
 

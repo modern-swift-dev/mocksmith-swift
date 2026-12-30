@@ -47,10 +47,44 @@ public final class InOrder {
         case type(ObjectIdentifier)
     }
 
-    private struct Expectation {
+    /// A recorded call and the mock or mock type that received it.
+    private struct Call {
+        let source: SourceID
+        let sequence: UInt64
         let member: String
+    }
+
+    /// Why a call does not satisfy an expectation.
+    private enum Mismatch {
+        case otherArguments
+        case otherOverload
+        case otherMember
+    }
+
+    private struct Expectation {
+        let source: SourceID
+        let member: String
+        /// Whether the member's own channel holds a call. Overloads and generic specializations share the
+        /// member's name but not its channel.
+        let isRecorded: (UInt64) -> Bool
         let matches: (UInt64) -> Bool
         let markVerified: (UInt64) -> Void
+
+        func mismatch(of call: Call) -> Mismatch {
+            guard call.source == source, call.member == member else {
+                return .otherMember
+            }
+            return isRecorded(call.sequence) ? .otherArguments : .otherOverload
+        }
+
+        /// Explains why none of `calls` satisfies the expectation.
+        func absence(in calls: some Sequence<Call>) -> String {
+            let mismatches = calls.map(mismatch)
+            if mismatches.contains(.otherArguments) {
+                return "it was only called with other arguments"
+            }
+            return mismatches.contains(.otherOverload) ? "only a different overload or specialization was called" : "it was not called"
+        }
     }
 
     private var sources: [SourceID: () -> [_MocksmithInvocation]] = [:]
@@ -67,22 +101,26 @@ public final class InOrder {
         source: AnyObject,
         invocations: @escaping () -> [_MocksmithInvocation],
         member: String,
+        isRecorded: @escaping (UInt64) -> Bool = { _ in true },
         matches: @escaping (UInt64) -> Bool,
         markVerified: @escaping (UInt64) -> Void = { _ in }
     ) {
-        sources[.instance(ObjectIdentifier(source))] = invocations
-        expectations.append(.init(member: member, matches: matches, markVerified: markVerified))
+        let id = SourceID.instance(ObjectIdentifier(source))
+        sources[id] = invocations
+        expectations.append(.init(source: id, member: member, isRecorded: isRecorded, matches: matches, markVerified: markVerified))
     }
 
     public func _append(
         sourceType: Any.Type,
         invocations: @escaping () -> [_MocksmithInvocation],
         member: String,
+        isRecorded: @escaping (UInt64) -> Bool = { _ in true },
         matches: @escaping (UInt64) -> Bool,
         markVerified: @escaping (UInt64) -> Void = { _ in }
     ) {
-        sources[.type(ObjectIdentifier(sourceType))] = invocations
-        expectations.append(.init(member: member, matches: matches, markVerified: markVerified))
+        let id = SourceID.type(ObjectIdentifier(sourceType))
+        sources[id] = invocations
+        expectations.append(.init(source: id, member: member, isRecorded: isRecorded, matches: matches, markVerified: markVerified))
     }
 
     /// Checks the expectations against the calls recorded so far.
@@ -100,10 +138,12 @@ public final class InOrder {
             return .init(success: false, message: "In-order verification needs at least one expected invocation")
         }
 
-        let invocations = sources.values.flatMap { $0() }.sorted { $0.sequence < $1.sequence }
+        let invocations = sources.flatMap { source, invocations in
+            invocations().map { Call(source: source, sequence: $0.sequence, member: $0.member) }
+        }.sorted { $0.sequence < $1.sequence }
         let starts = invocations.indices.filter { first.matches(invocations[$0].sequence) }
         guard !starts.isEmpty else {
-            return .init(success: false, message: "Expected first in-order invocation \(first.member), but it was not called")
+            return .init(success: false, message: "Expected first in-order invocation \(first.member), but \(first.absence(in: invocations))")
         }
 
         // The first expectation may match anywhere, so try every occurrence as a start and keep
@@ -131,7 +171,7 @@ public final class InOrder {
         case failed(matchedCount: Int, message: String)
     }
 
-    private func attempt(from start: Int, in invocations: [_MocksmithInvocation]) -> Attempt {
+    private func attempt(from start: Int, in invocations: [Call]) -> Attempt {
         var index = start
         var matched = [(expectation: expectations[0], sequence: invocations[start].sequence)]
 
@@ -148,7 +188,11 @@ public final class InOrder {
                     }
                     let actual = invocations[index]
                     guard expectation.matches(actual.sequence) else {
-                        let got = actual.member == expectation.member ? "\(actual.member) with non-matching arguments" : actual.member
+                        let got = switch expectation.mismatch(of: actual) {
+                            case .otherArguments: "\(actual.member) with non-matching arguments"
+                            case .otherOverload: "a different overload or specialization of \(actual.member)"
+                            case .otherMember: actual.member == expectation.member ? "\(actual.member) of another mock" : actual.member
+                        }
                         return .failed(
                             matchedCount: matched.count,
                             message: "Expected \(expectation.member) after \(previous.member), got \(got)"
@@ -158,7 +202,7 @@ public final class InOrder {
                     guard let next = invocations[(index + 1)...].firstIndex(where: { expectation.matches($0.sequence) }) else {
                         return .failed(
                             matchedCount: matched.count,
-                            message: "Expected \(expectation.member) after \(previous.member), but no matching invocation followed"
+                            message: "Expected \(expectation.member) after \(previous.member), but \(expectation.absence(in: invocations[(index + 1)...])) after that"
                         )
                     }
                     index = next

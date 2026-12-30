@@ -120,7 +120,8 @@ public extension CallHistory {
         }
     }
 
-    /// Returns the sole matching argument, reporting a test failure otherwise.
+    /// Returns the sole matching argument. Otherwise it reports one test failure at `file` and `line` and
+    /// throws the error `XCTUnwrap` throws, which XCTest does not report again.
     func requireOnlyArgument(
         file: StaticString = #filePath,
         line: UInt = #line
@@ -128,22 +129,19 @@ public extension CallHistory {
         do {
             return try onlyArgument
         } catch let error as CallHistoryError {
-            XCTFail(mocksmithAdapterMessage(for: error), file: file, line: line)
-            throw error
+            let onlyMatch: Arguments? = nil
+            return try XCTUnwrap(onlyMatch, mocksmithAdapterMessage(for: error), file: file, line: line)
         }
     }
 
-    /// Returns the last matching argument, reporting a test failure if none exists.
+    /// Returns the last matching argument. If none exists, it reports one test failure at `file` and `line`
+    /// and throws the error `XCTUnwrap` throws, which XCTest does not report again.
     func requireLastArgument(
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws -> Arguments {
-        guard let argument = lastArgument else {
-            let error = CallHistoryError.expectedAtLeastOne(member: _mocksmithMemberName)
-            XCTFail(mocksmithAdapterMessage(for: error), file: file, line: line)
-            throw error
-        }
-        return argument
+        let error = CallHistoryError.expectedAtLeastOne(member: _mocksmithMemberName)
+        return try XCTUnwrap(lastArgument, mocksmithAdapterMessage(for: error), file: file, line: line)
     }
 }
 

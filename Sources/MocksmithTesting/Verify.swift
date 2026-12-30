@@ -110,28 +110,26 @@ public extension CallHistory {
         }
     }
 
-    /// Returns the sole matching argument, recording a test failure at `sourceLocation` otherwise.
+    /// Returns the sole matching argument. Otherwise it records one test failure at `sourceLocation` and
+    /// throws the error `#require` throws, which Swift Testing does not report again.
     func requireOnlyArgument(
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Arguments {
         do {
             return try onlyArgument
         } catch let error as CallHistoryError {
-            Issue.record(Comment(rawValue: mocksmithAdapterMessage(for: error)), sourceLocation: sourceLocation)
-            throw error
+            let onlyMatch: Arguments? = nil
+            return try #require(onlyMatch, Comment(rawValue: mocksmithAdapterMessage(for: error)), sourceLocation: sourceLocation)
         }
     }
 
-    /// Returns the last matching argument, recording a test failure at `sourceLocation` if none exists.
+    /// Returns the last matching argument. If none exists, it records one test failure at `sourceLocation`
+    /// and throws the error `#require` throws, which Swift Testing does not report again.
     func requireLastArgument(
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Arguments {
-        guard let argument = lastArgument else {
-            let error = CallHistoryError.expectedAtLeastOne(member: _mocksmithMemberName)
-            Issue.record(Comment(rawValue: mocksmithAdapterMessage(for: error)), sourceLocation: sourceLocation)
-            throw error
-        }
-        return argument
+        let error = CallHistoryError.expectedAtLeastOne(member: _mocksmithMemberName)
+        return try #require(lastArgument, Comment(rawValue: mocksmithAdapterMessage(for: error)), sourceLocation: sourceLocation)
     }
 }
 

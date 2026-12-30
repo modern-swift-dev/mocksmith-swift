@@ -37,7 +37,7 @@ private func makeInterleavedService() -> OrderModeServiceMock {
             order.expect(service).record(.value(2))
         }
     } matching: { issue in
-        issue.comments.contains(Comment(rawValue: "Expected record_: after record_:, got record_: with non-matching arguments"))
+        issue.comments.contains(Comment(rawValue: "Expected record(_:) after record(_:), got record(_:) with non-matching arguments"))
     }
 }
 

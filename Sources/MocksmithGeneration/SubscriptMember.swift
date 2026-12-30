@@ -123,7 +123,8 @@ struct SubscriptMember {
 
         let kindName = kind == .get ? "get" : "set"
         channelName = "_mock_subscript_\(kindName)_\(stableIdentifier(signatureIdentifierSource))"
-        displayName = "subscript.\(kindName)"
+        // A subscript parameter has an argument label only when it is written before its name.
+        displayName = memberDisplayName("subscript", labels: declaredParameters.map { $0.secondName == nil ? "_" : $0.firstName.text }) + ".\(kindName)"
         argumentsFieldCount = parameters.count + (kind == .set ? 1 : 0)
         outputType = kind == .get ? valueType : "Void"
         matcherDeclarations = (parameters.map(\.declaration) + (kind == .set ? ["value: Parameter<\(valueType)>"] : [])).joined(separator: ", ")
@@ -306,17 +307,17 @@ struct SubscriptMember {
         let whereClause = declaration.genericWhereClause.map { rewriteType($0, replacements: replacements, mockType: mockType) } ?? ""
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(invocationArguments)\(defaultFallback))"
         let getterBody = if let typedError {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member subscript.get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName): \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(displayName): \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterMember = self.setterMember
         let setterArgs = setterMember.invocationArguments
         let setter = isReadWrite ?
-            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member subscript.set: \\(error)\") }\n        }" :
+            "\n        set {\n            \(setterMember.witnessRegistryResolution)do { return try \(setterMember.witnessChannelReference).invoke(\(setterArgs)\(setterMember.defaultFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(setterMember.displayName): \\(error)\") }\n        }" :
             ""
         var parameterClause = rewriteType(declaration.parameterClause, replacements: replacements, mockType: mockType)
         for opaque in opaqueParameters {
@@ -449,6 +450,7 @@ struct SubscriptMember {
             \(registryResolution)_mocksmithOrder._append(
                 \(source),
                 member: "\(displayName)",
+                isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                 matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
                 markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
             )

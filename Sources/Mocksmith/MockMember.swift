@@ -253,6 +253,11 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         markVerified([sequence])
     }
 
+    /// Returns whether this channel holds the call numbered `sequence`, whatever its arguments were.
+    public func matchesInvocation(sequence: UInt64) -> Bool {
+        state.withLock { $0.log.sequences.sortedIndex(of: sequence) != nil }
+    }
+
     /// Returns whether the recorded call numbered `sequence` satisfies `matching`. Returns `false` when
     /// this channel holds no such call, for example after a reset.
     public func matchesInvocation(

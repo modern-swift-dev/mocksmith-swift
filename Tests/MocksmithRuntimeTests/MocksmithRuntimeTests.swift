@@ -400,7 +400,7 @@ import Testing
     load.record(3)
 
     let staticResult = _mocksmithNoMoreInteractionsResult(staticRegistry.unverifiedInvocations(owner: Owner.self))
-    #expect(staticResult.message == "Unverified interactions: load(*:) ×2, save(*:) ×1")
+    #expect(staticResult.message == "Unverified interactions: load(_:) ×2, save(_:) ×1")
 
     let genericRegistry = GenericMockRegistry()
     let strings: MockMember<String, Void, Void> = genericRegistry.member(key: "load", types: [String.self]) { .init(name: "load(_:)") }

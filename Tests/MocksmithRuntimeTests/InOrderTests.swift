@@ -136,7 +136,7 @@ private func expect(_ member: MockMember<Int, Void, Void>, _ name: String, _ arg
 
     let result = order.verification()
     #expect(!result.success)
-    #expect(result.message == "Expected second after first, but no matching invocation followed")
+    #expect(result.message == "Expected second after first, but it was not called after that")
     #expect(first._mocksmithUnverifiedInvocations.count == 1)
     #expect(second._mocksmithUnverifiedInvocations.count == 1)
 }

@@ -118,6 +118,13 @@ func answerIsolation(isAsync: Bool) -> String {
     isAsync ? "nonisolated(nonsending) " : ""
 }
 
+/// Names a member in errors and messages as Swift does, such as `fetch(id:)`, without backticks. A member
+/// without parameters keeps its plain name.
+func memberDisplayName(_ name: String, labels: [String]) -> String {
+    let arguments = labels.isEmpty ? "" : "(" + labels.map { "\($0):" }.joined() + ")"
+    return (name + arguments).replacingOccurrences(of: "`", with: "")
+}
+
 /// The argument that lets a nonthrowing instance witness fall back to the mock's default policy. The
 /// runtime decides from the member's real result type, which type aliases and associated types hide here.
 func defaultResultArgument(channel: String) -> String {

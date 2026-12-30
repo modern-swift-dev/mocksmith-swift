@@ -110,9 +110,13 @@ struct PropertyMember {
         kind == .get ? "get" : "set"
     }
 
-    /// Backticks are valid around a property name but not inside a generated identifier.
+    /// Backticks are valid around a property name but not inside a generated identifier or a message.
+    private var plainName: String {
+        name.replacingOccurrences(of: "`", with: "")
+    }
+
     private var channelPrefix: String {
-        "_mock_" + name.replacingOccurrences(of: "`", with: "")
+        "_mock_" + plainName
     }
 
     /// Requirements with equal keys would declare identical helpers.
@@ -126,7 +130,7 @@ struct PropertyMember {
     }
 
     var displayName: String {
-        "\(name).\(suffix)"
+        "\(plainName).\(suffix)"
     }
 
     var argumentsType: String {
@@ -194,11 +198,11 @@ struct PropertyMember {
         }
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(kind == .get ? "()" : "newValue")\(defaultFallback))"
         let getterBody = if let typedError {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(name).get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch let error as \(typedError) { throw error }\n            catch { preconditionFailure(\"Invalid or unstubbed typed-throws member \(plainName).get: \\(error)\") }"
         } else if isThrowing {
             "\(witnessRegistryResolution)return \(call)"
         } else {
-            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).get: \\(error)\") }"
+            "\(witnessRegistryResolution)do { return \(call) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(plainName).get: \\(error)\") }"
         }
         let getter = "\(getterHeader) {\n            \(getterBody)\n        }"
         let setterChannel = usesRegistry ? "_mocksmithMember" : "\(channelPrefix)_set_\(index)"
@@ -207,16 +211,16 @@ struct PropertyMember {
             let setterType = "\(isTransient ? "TransientMockMember" : "MockMember")<\(type), Void, Void>"
             if isStatic {
                 setterResolution =
-                    "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                    "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: Self.self, key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(plainName).set\") }\n            "
             } else {
-                setterResolution = "let _mocksmithMember: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(name).set\") }\n            "
+                setterResolution = "let _mocksmithMember: \(setterType) = _genericMockRegistry.member(key: \"\(channelPrefix)_set_\(index)\", types: []) { \(setterType)(name: \"\(plainName).set\") }\n            "
             }
         } else {
             setterResolution = ""
         }
         let setterFallback = isStatic ? "" : defaultResultArgument(channel: setterChannel)
         let setter = isReadWrite ?
-            "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(name).set: \\(error)\") }\n        }" :
+            "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { preconditionFailure(\"Unstubbed nonthrowing member \(plainName).set: \\(error)\") }\n        }" :
             ""
         let prefix = availability.isEmpty ? "" : availability + "\n"
         return prefix + witnessAttributes + "    \(access)\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
@@ -365,9 +369,9 @@ struct PropertyMember {
             let reference: String
             if usesRegistry {
                 if isStatic {
-                    resolution = "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let _mocksmithMember: \(setterType) = StaticMockRegistry.shared.member(owner: _mocksmithMock, key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(plainName).set\") }\n                "
                 } else {
-                    resolution = "let _mocksmithMember: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(name).set\") }\n                "
+                    resolution = "let _mocksmithMember: \(setterType) = _mocksmithMock._genericMockRegistry.member(key: \"\(setterName)\", types: []) { \(setterType)(name: \"\(plainName).set\") }\n                "
                 }
                 reference = "_mocksmithMember"
             } else {

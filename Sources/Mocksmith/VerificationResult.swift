@@ -30,7 +30,7 @@ public func _mocksmithNoMoreInteractionsResult(
     var counts: [String: Int] = [:]
     var members: [String] = []
     for invocation in invocations {
-        let member = invocation.member.replacingOccurrences(of: "_:", with: "*:")
+        let member = invocation.member
         if counts[member] == nil {
             members.append(member)
         }

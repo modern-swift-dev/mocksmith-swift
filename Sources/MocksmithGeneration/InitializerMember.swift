@@ -79,7 +79,7 @@ struct InitializerMember {
         self.parameters = parameters
         matcherDeclarations = parameters.map(\.declaration).joined(separator: ", ")
         channelName = "_mock_initializer_\(index)"
-        displayName = "init" + declaredParameters.map { "\($0.firstName.text):" }.joined()
+        displayName = memberDisplayName("init", labels: declaredParameters.map(\.firstName.text))
 
         isTransient = isTransientRequirement(declaration)
         if isTransient {
@@ -319,6 +319,7 @@ struct InitializerMember {
                             source: _mocksmithMock,
                             invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
                             member: "\(displayName)",
+                            isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                             matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                             markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
                         )
@@ -331,6 +332,7 @@ struct InitializerMember {
                         source: _mocksmithMock,
                         invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
                         member: "\(displayName)",
+                        isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
                         matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure)) },
                         markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
                     )

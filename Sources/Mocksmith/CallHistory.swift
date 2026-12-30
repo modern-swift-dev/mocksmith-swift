@@ -21,7 +21,7 @@ public enum CallHistoryError: Error, Sendable, Equatable, CustomStringConvertibl
     /// number of matching calls.
     case expectedExactlyOne(member: String, actualCount: Int)
     /// A matching call to `member` was required, but none was recorded. The test adapters'
-    /// `requireLastArgument` throws this.
+    /// `requireLastArgument` reports its description.
     case expectedAtLeastOne(member: String)
 
     /// A sentence naming the member and the number of matching calls that was expected.
