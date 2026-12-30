@@ -233,7 +233,7 @@ struct InitializerMember {
         let attributes = declaration.attributes.map(\.trimmedDescription).joined(separator: "\n    ")
         let attributePrefix = attributes.isEmpty ? "" : "    " + attributes + "\n"
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
-        let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
+        let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
@@ -257,7 +257,7 @@ struct InitializerMember {
         }.joined(separator: "\n    ")
         let attributePrefix = attributes.isEmpty ? "" : "    " + attributes + "\n"
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
-        let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
+        let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
@@ -282,7 +282,7 @@ struct InitializerMember {
         }.joined(separator: "\n    ")
         let attributePrefix = attributes.isEmpty ? "" : "    " + attributes + "\n"
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private", "optional"])
-        let modifiers = declaration.modifiers.map(\.name.text).filter { !ignored.contains($0) }.joined(separator: " ")
+        let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
         return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
     }

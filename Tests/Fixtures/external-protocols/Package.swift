@@ -6,6 +6,7 @@ let package = Package(
     name: "external-protocols",
     products: [
         .library(name: "ExternalProtocols", targets: [
+            "ExternalAsyncProtocols",
             "ExternalChildProtocols",
             "ExternalHiddenProtocols",
             "ExternalPayloadTypes",
@@ -16,6 +17,10 @@ let package = Package(
         ])
     ],
     targets: [
+        .target(
+            name: "ExternalAsyncProtocols",
+            swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault")]
+        ),
         .target(name: "ExternalBaseProtocols"),
         .target(
             name: "ExternalChildProtocols",

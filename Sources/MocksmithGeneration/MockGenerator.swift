@@ -108,7 +108,8 @@ package struct MockGenerator {
     private var members: [GeneratedMember] {
         var result: [GeneratedMember] = []
         for (index, item) in protocolDecl.memberBlock.members.enumerated() {
-            if let function = item.decl.as(FunctionDeclSyntax.self) {
+            let declaration = runningOnCallersActor(item.decl, inNonisolatedMock: isNonisolated)
+            if let function = declaration.as(FunctionDeclSyntax.self) {
                 var member = FunctionMember(
                     declaration: function,
                     index: index,
@@ -119,13 +120,13 @@ package struct MockGenerator {
                 )
                 member.overridesSuperclass = superclassMember(for: item.decl) == .overridden
                 result.append(.function(member))
-            } else if let variable = item.decl.as(VariableDeclSyntax.self) {
+            } else if let variable = declaration.as(VariableDeclSyntax.self) {
                 let overridesSuperclass = superclassMember(for: item.decl) == .overridden
                 for var member in PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation) {
                     member.overridesSuperclass = overridesSuperclass
                     result.append(.property(member))
                 }
-            } else if let subscriptDecl = item.decl.as(SubscriptDeclSyntax.self) {
+            } else if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
                 result
                     .append(
                         contentsOf: SubscriptMember.make(
@@ -152,7 +153,7 @@ package struct MockGenerator {
 
     private var initializerMembers: [InitializerMember] {
         protocolDecl.memberBlock.members.enumerated().compactMap { index, item in
-            item.decl.as(InitializerDeclSyntax.self).map {
+            runningOnCallersActor(item.decl, inNonisolatedMock: isNonisolated).as(InitializerDeclSyntax.self).map {
                 InitializerMember(
                     declaration: $0,
                     index: index,
@@ -344,19 +345,6 @@ package struct MockGenerator {
 
     private func hasOpaqueParameter(_ clause: FunctionParameterClauseSyntax) -> Bool {
         clause.parameters.contains { opaqueParameterType($0.type, position: 0, replacements: [:], mockType: "") != nil }
-    }
-
-    private func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {
-        if let function = declaration.as(FunctionDeclSyntax.self) {
-            return Array(function.signature.parameterClause.parameters)
-        }
-        if let initializer = declaration.as(InitializerDeclSyntax.self) {
-            return Array(initializer.signature.parameterClause.parameters)
-        }
-        if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
-            return Array(subscriptDecl.parameterClause.parameters)
-        }
-        return []
     }
 
     /// Names a shape that no generated mock can implement, whatever the rest of the requirement looks like.

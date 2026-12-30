@@ -183,7 +183,7 @@ Given(service).fetch(.any).willAnswer { key in
 
 Synchronous answers receive normal arguments plus any nonescaping callbacks. Async answers receive only recordable arguments, and execute outside the mock's lock. Throwing answers use Swift's ordinary `throws` closure type; typed-throws witnesses still reject errors outside their declared failure type. Noncopyable answer arguments are borrowed.
 
-Recording, matchers, and `Perform` actions run where the requirement itself runs, before the call returns or suspends. For async requirements of `@MainActor`, other global-actor, and `Actor` protocols that is the mock's actor, so calls started in order from it are recorded in order. An async requirement without isolation leaves the caller's actor, as Swift does for any such function, unless it is `nonisolated(nonsending)`.
+Recording, matchers, and `Perform` actions run where the requirement itself runs, before the call returns or suspends. For async requirements of `@MainActor`, other global-actor, and `Actor` protocols that is the mock's actor, so calls started in order from it are recorded in order. The same is true of an async requirement that is `nonisolated`, or that comes from a parent without isolation: calls on the mock itself then run on the caller's actor, unless the requirement is `@concurrent`. Any other async requirement without isolation leaves the caller's actor, as Swift does for any such function.
 
 Retained async methods, getters, and subscripts can defer completion with `willSuspend()`. The returned controller records calls and resumes them FIFO:
 

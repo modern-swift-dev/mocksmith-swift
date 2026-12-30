@@ -135,34 +135,14 @@ func isRelevant(_ attribute: AttributeSyntax) -> Bool {
     return name == "available" || name == "objc" || (name.hasSuffix("Actor") && name != "Mockable")
 }
 
-/// Whether an attribute names a global actor. Global actors have type names and
-/// take no arguments; the generator cannot see where the attribute is declared.
-func isGlobalActor(_ attribute: AttributeSyntax) -> Bool {
-    let name = simpleName(attribute.attributeName.trimmedDescription)
-    return attribute.arguments == nil && name.first?.isUppercase == true
-        && !["Mockable", "MockNoncopyable"].contains(name) && !name.hasSuffix("Builder")
-}
-
-/// An attribute inside `#if` could name one too.
-func hasGlobalActor(_ attributes: AttributeListSyntax) -> Bool {
-    attributes.contains { $0.as(AttributeSyntax.self).map(isGlobalActor) ?? true }
-}
-
-func hasGlobalActor(_ declaration: DeclSyntax) -> Bool {
-    declaration.asProtocol(WithAttributesSyntax.self).map { hasGlobalActor($0.attributes) } ?? false
-}
-
-func isNonisolated(_ modifiers: DeclModifierListSyntax) -> Bool {
-    modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
-}
-
 /// Whether a requirement of a nonisolated protocol, or one that opts out of its
-/// protocol's isolation, must have a witness without isolation.
+/// protocol's isolation, must have a witness without isolation. An `isolated`
+/// parameter decides the isolation of both.
 func requiresNonisolatedWitness(_ declaration: DeclSyntax, inIsolatedProtocol: Bool) -> Bool {
     guard let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers else {
         return false
     }
-    return isNonisolated(modifiers) || !inIsolatedProtocol && !hasGlobalActor(declaration)
+    return isNonisolated(modifiers) || !inIsolatedProtocol && !hasGlobalActor(declaration) && !hasIsolatedParameter(declaration)
 }
 
 /// Declares a requirement `nonisolated`, so that its witness does not take the
@@ -191,11 +171,6 @@ func nonisolatedRequirement(_ declaration: DeclSyntax, inActor: Bool) -> DeclSyn
         return nonisolated(initializer)
     }
     return declaration
-}
-
-func simpleName(_ text: String) -> String {
-    // `Core.Name` and `Core::Name` both name a member of a module.
-    text.split { $0 == "." || $0 == ":" }.last.map(String.init) ?? text
 }
 
 func sanitize(_ value: String) -> String {

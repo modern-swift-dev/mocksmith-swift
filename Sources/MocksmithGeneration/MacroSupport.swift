@@ -43,6 +43,25 @@ func witnessAttributePrefix(_ attributes: AttributeListSyntax, indentation: Stri
     return values.isEmpty ? "" : values.joined(separator: "\n") + "\n"
 }
 
+/// The name of a type without the module or type before it, as in `Core.Name` and `Core::Name`.
+package func simpleName(_ text: String) -> String {
+    text.split { $0 == "." || $0 == ":" }.last.map(String.init) ?? text
+}
+
+/// The parameters of a function, initializer, or subscript.
+func declaredParameters(of declaration: DeclSyntax) -> [FunctionParameterSyntax] {
+    if let function = declaration.as(FunctionDeclSyntax.self) {
+        return Array(function.signature.parameterClause.parameters)
+    }
+    if let initializer = declaration.as(InitializerDeclSyntax.self) {
+        return Array(initializer.signature.parameterClause.parameters)
+    }
+    if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
+        return Array(subscriptDecl.parameterClause.parameters)
+    }
+    return []
+}
+
 /// The types a protocol inherits, written in its inheritance clause or, with the
 /// same meaning, as `where Self: P`.
 package func inheritedTypes(of protocolDecl: ProtocolDeclSyntax) -> [TypeSyntax] {
