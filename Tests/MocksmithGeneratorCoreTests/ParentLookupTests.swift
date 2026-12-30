@@ -44,6 +44,18 @@ struct ParentLookupTests {
         #expect(try fixture.generate().contains("func facade()"))
     }
 
+    @Test func `a declaration is found when comments surround its name`() throws {
+        let fixture = GeneratorFixture([
+            "App/Child.swift": "@Mockable protocol Child: P, Q {}",
+            "App/P.swift": "// A protocol\n// or class\nprotocol /* a /* nested */ comment */ P { func commented() }",
+            "App/Q.swift": "protocol // comment\n    Q { func nextLine() }"
+        ])
+
+        let generated = try fixture.generate()
+        #expect(generated.contains("func commented()"))
+        #expect(generated.contains("func nextLine()"))
+    }
+
     @Test func `internal protocols of other modules are not candidates`() throws {
         let fixture = GeneratorFixture([
             "App/Child.swift": "import Core\nimport Other\n@Mockable protocol Child: P {}",

@@ -319,8 +319,7 @@ import Dependency
         lazy_parent = lazy / "LazyParent.swift"
         lazy_parent.write_text("public protocol LazyParent: LazyGrandparent { func parent() }\n")
         lazy_grandparent = lazy / "LazyGrandparent.swift"
-        # A comment hides the declared name from the lexical index, so the file is
-        # parsed regardless of the name being resolved.
+        # A comment does not hide the declared name from the lexical index.
         lazy_grandparent.write_text("public protocol /* opaque */ LazyGrandparent { func grandparent() }\n")
         lazy_unrelated = []
         for index in range(3):

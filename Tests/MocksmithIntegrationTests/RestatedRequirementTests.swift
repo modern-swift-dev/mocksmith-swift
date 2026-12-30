@@ -1,3 +1,4 @@
+import Foundation
 import Mocksmith
 import MocksmithTesting
 import Testing
@@ -85,7 +86,8 @@ protocol PlainRequirements {
     Given(restated).property.willReturn(1)
     Given(restated).throwing().willReturn(2)
     Given(restated).asynchronous().willReturn(3)
-    #expect([restated.property, restated.throwing(), restated.asynchronous()] == [1, 2, 3])
+    let restatedValues: [Int] = [restated.property, restated.throwing(), restated.asynchronous()]
+    #expect(restatedValues == [1, 2, 3])
     Verify(restated, 1).throwing()
 }
 
@@ -130,6 +132,8 @@ private func typedFailure(of mock: TypedThenUntypedMock) -> RestatedError? {
 }
 
 // MARK: - Equivalent spellings
+
+struct SugaredValue {}
 
 protocol SugaredSpellings {
     associatedtype Item

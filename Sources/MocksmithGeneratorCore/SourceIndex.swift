@@ -132,8 +132,7 @@ let typeKeywords = ["class", "struct", "enum", "actor"]
 
 /// Names, without backticks, that follow a type declaration keyword anywhere in
 /// `source`, a superset of its top-level protocol, alias, and type declarations
-/// found without parsing. Returns nil when a comment follows a keyword, since the
-/// declared name cannot then be read lexically.
+/// found without parsing. Returns nil when a name cannot be read lexically.
 func declaredNames(in source: String) -> Set<String>? {
     var source = source
     return source.withUTF8 { bytes -> Set<String>? in
@@ -146,15 +145,9 @@ func declaredNames(in source: String) -> Set<String>? {
                 if start > 0, isIdentifierByte(bytes[start - 1]) {
                     continue
                 }
-                var position = index
-                while position < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[position]) {
-                    position += 1
-                }
+                let position = skipTrivia(in: bytes, from: index)
                 guard position < bytes.count else {
                     continue
-                }
-                if bytes[position] == UInt8(ascii: "/") {
-                    return nil
                 }
                 let isEscaped = bytes[position] == UInt8(ascii: "`")
                 // Other text right after the keyword makes it part of a longer token.
@@ -178,6 +171,50 @@ func declaredNames(in source: String) -> Set<String>? {
         }
         return names
     }
+}
+
+/// The position after any whitespace and comments that start at `start`.
+private func skipTrivia(in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+    var position = start
+    while position < bytes.count {
+        let next = position + 1 < bytes.count ? bytes[position + 1] : 0
+        switch (bytes[position], next) {
+            case (0x20, _),
+                 (0x09, _),
+                 (0x0A, _),
+                 (0x0D, _):
+                position += 1
+            case (UInt8(ascii: "/"), UInt8(ascii: "/")):
+                while position < bytes.count, bytes[position] != 0x0A, bytes[position] != 0x0D {
+                    position += 1
+                }
+            case (UInt8(ascii: "/"), UInt8(ascii: "*")):
+                position = skipBlockComment(in: bytes, from: position)
+            default:
+                return position
+        }
+    }
+    return position
+}
+
+/// The position after a block comment, which may contain other block comments.
+private func skipBlockComment(in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+    var position = start
+    var depth = 0
+    repeat {
+        let next = position + 1 < bytes.count ? bytes[position + 1] : 0
+        switch (bytes[position], next) {
+            case (UInt8(ascii: "/"), UInt8(ascii: "*")):
+                depth += 1
+                position += 2
+            case (UInt8(ascii: "*"), UInt8(ascii: "/")):
+                depth -= 1
+                position += 2
+            default:
+                position += 1
+        }
+    } while depth > 0 && position < bytes.count
+    return position
 }
 
 /// Byte-wise substring search; `String.contains` compares `Character`s, which

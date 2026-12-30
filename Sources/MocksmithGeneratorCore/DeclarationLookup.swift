@@ -20,6 +20,13 @@ struct ImportedModule: Hashable {
         isExported = hasAttribute(named: "_exported", in: declaration.attributes)
         isTestable = hasAttribute(named: "testable", in: declaration.attributes)
     }
+
+    init(module: String) {
+        self.module = module
+        declaration = nil
+        isExported = false
+        isTestable = false
+    }
 }
 
 func importedModules(in statements: CodeBlockItemListSyntax) -> [ImportedModule] {
@@ -80,5 +87,17 @@ struct DeclaredType: Hashable {
         self.kind = kind
         visibility = DeclarationVisibility(modifiers)
         self.unit = unit
+    }
+}
+
+/// The names of the types declared at the top level of a file inside `#if`.
+func declaredTypeNames(in conditional: IfConfigDeclSyntax) -> [String] {
+    conditional.clauses.flatMap { clause in
+        (clause.elements?.as(CodeBlockItemListSyntax.self) ?? []).flatMap { item -> [String] in
+            if let nested = item.item.as(IfConfigDeclSyntax.self) {
+                return declaredTypeNames(in: nested)
+            }
+            return DeclaredType(item, module: "", unit: 0).map { [$0.id.name] } ?? []
+        }
     }
 }

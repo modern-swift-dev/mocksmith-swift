@@ -493,7 +493,7 @@ protocol LocalService: ExternalServices.Service {}
 
 A parent file's `#if` around an `import` is evaluated with the child target's compilation flags. If only the parent's target defines the flag, the mock can't see the module, so import it in the child's file.
 
-Inherited mocks must be unconditional, top-level `internal`, `package`, or `public` protocols, and their requirement types must be visible from generated source. Parent protocols from another package must be `public`. Use `@Mockable(.macro)` for `private`, `fileprivate`, nested, or conditional direct protocols.
+Inherited mocks must be unconditional, top-level `internal`, `package`, or `public` protocols, and their requirement types must be visible from generated source. Parent protocols from another package must be `public`. Types keep the meaning they have where the requirement is declared: when another type of the same name is visible in the generated source, the mock names the type with its module. If the plugin can't tell which module declares it, because that module has no readable source, it reports an error; write the module name in the requirement then. Use `@Mockable(.macro)` for `private`, `fileprivate`, nested, or conditional direct protocols.
 
 ## Objective-C protocols
 

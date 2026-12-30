@@ -167,7 +167,25 @@ struct InheritanceClosure {
     }
 }
 
+/// A type that a protocol declares for its requirements.
+enum MemberType {
+    case associatedType(DeclarationID)
+    case alias
+}
+
+/// How names are looked up in a generated file, which has the imports of every
+/// file that its mocks take requirements from.
+struct GeneratedScope {
+    let path: String
+    let imports: [ImportedModule]
+    /// Whether every contributing file is in the target and has the same imports,
+    /// so that unqualified names mean the same in all of them.
+    let isUniform: Bool
+}
+
 struct FlattenedProtocol {
+    /// The annotated protocol as the generated file must spell it.
+    let root: ProtocolDeclSyntax
     let records: [ProtocolRecord]
     let aliases: [AliasRecord]
     /// The source text of each requirement.
@@ -205,6 +223,13 @@ final class Scanner {
     private var closures: [ResolvedDeclaration: InheritanceClosure] = [:]
     private var resolving = Set<ResolvedDeclaration>()
     private var memberKeys: [SyntaxIdentifier: String] = [:]
+    private var canonicalTypes: [SyntaxIdentifier: CanonicalTypes] = [:]
+    /// Keeps rewritten declarations alive, because syntax identifiers are only
+    /// unique among existing nodes.
+    private var qualifiedDeclarations: [ProtocolDeclSyntax] = []
+    private var typeNames: [DeclarationID: TypeNames] = [:]
+    /// Names of types that a module declares inside `#if`.
+    private var conditionalTypes = Set<DeclarationID>()
     private var memberTexts: [SyntaxIdentifier: String] = [:]
 
     /// Parses only the target module's candidates; other sources are read
@@ -284,12 +309,19 @@ final class Scanner {
     /// What an unqualified name means in a file: a declaration of its module, or
     /// else of its imports. More than one result is ambiguous.
     private func lookUp(_ name: String, from unit: Int) throws -> [DeclaredType] {
-        let module = units[unit].module
+        try lookUp(name, in: units[unit].module, unit: unit, imports: units[unit].importedModules)
+    }
+
+    private func lookUp(_ name: String, in scope: GeneratedScope) throws -> [DeclaredType] {
+        try lookUp(name, in: targetModule, unit: nil, imports: scope.imports)
+    }
+
+    private func lookUp(_ name: String, in module: String, unit: Int?, imports: [ImportedModule]) throws -> [DeclaredType] {
         let own = try declarations(named: name, in: module, visibleTo: unit, from: .module)
         guard own.isEmpty else {
             return own
         }
-        let imports = try units[unit].importedModules + exportedImports(of: module)
+        let imports = try imports + exportedImports(of: module)
         let scoped = try lookUp(name, through: imports.filter { $0.declaration == name })
         return try scoped.isEmpty ? lookUp(name, through: imports.filter { $0.declaration == nil }) : scoped
     }
@@ -337,6 +369,8 @@ final class Scanner {
             for item in unit.tree.statements {
                 if let declared = DeclaredType(item, module: unit.module, unit: unitIndex) {
                     declaredTypes[declared.id, default: []].append(declared)
+                } else if let conditional = item.item.as(IfConfigDeclSyntax.self) {
+                    conditionalTypes.formUnion(declaredTypeNames(in: conditional).map { .init(module: unit.module, name: $0) })
                 }
                 if let declaration = item.item.as(ProtocolDeclSyntax.self) {
                     let record = ProtocolRecord(
@@ -402,12 +436,20 @@ final class Scanner {
             if protocols[root.id]?.count != 1 {
                 throw sourceError(at: root, "ambiguous top-level protocol '\(root.id.name)' in module '\(root.id.module)'")
             }
-            let access = try AccessLevel.read(from: root, units: units)
-            let flattened = try flatten(root)
+            _ = try AccessLevel.read(from: root, units: units)
+            let closure = try inheritanceClosure(of: root)
+            contributingUnits[units[root.unit].path, default: []].formUnion(closure.protocols.map(\.unit) + closure.aliases.map(\.unit))
+        }
+        let scopes = contributingUnits.reduce(into: [String: GeneratedScope]()) { scopes, contribution in
+            scopes[contribution.key] = generatedScope(of: contribution.key, units: contribution.value)
+        }
+        for root in roots {
             let path = units[root.unit].path
-            try preparedMocks[path, default: []].append(prepareMock(root: root, access: access, flattened: flattened))
-
-            contributingUnits[path, default: []].formUnion(flattened.records.map(\.unit) + flattened.aliases.map(\.unit))
+            guard let scope = scopes[path] else {
+                continue
+            }
+            let access = try AccessLevel.read(from: root, units: units)
+            try preparedMocks[path, default: []].append(prepareMock(root: root, access: access, flattened: flatten(root, in: scope)))
         }
 
         var files: [String: GeneratedFile] = [:]
@@ -470,7 +512,155 @@ final class Scanner {
         return imports.statements
     }
 
-    private func flatten(_ root: ProtocolRecord) throws -> FlattenedProtocol {
+    private func generatedScope(of path: String, units indices: Set<Int>) -> GeneratedScope {
+        let contributing = indices.map { units[$0] }
+        let ownModules = Set(contributing.map(\.module)).subtracting([targetModule]).sorted()
+        let importSets = Set(contributing.map { Set($0.importedModules) })
+        return GeneratedScope(
+            path: path,
+            imports: ownModules.map(ImportedModule.init(module:)) + importSets.flatMap(\.self),
+            isUniform: ownModules.isEmpty && importSets.count == 1
+        )
+    }
+
+    /// The associated types and type aliases that a protocol declares or inherits.
+    private func memberTypes(of record: ProtocolRecord) throws -> [String: MemberType] {
+        try inheritanceClosure(of: record).protocols.reduce(into: [:]) { types, record in
+            for member in record.declaration.memberBlock.members {
+                if let associatedType = member.decl.as(AssociatedTypeDeclSyntax.self) {
+                    types[plainName(associatedType.name.text)] = .associatedType(record.id)
+                } else if let alias = member.decl.as(TypeAliasDeclSyntax.self) {
+                    types[plainName(alias.name.text)] = types[plainName(alias.name.text)] ?? .alias
+                }
+            }
+        }
+    }
+
+    /// The declaration of `record` with the types it names spelled so that they
+    /// mean the same in the mock of `root` as in the file that declares them.
+    private func declaration(of record: ProtocolRecord, in scope: GeneratedScope, mocking root: ProtocolRecord) throws -> ProtocolDeclSyntax {
+        let names = typeNames[record.id] ?? TypeNames(in: record.declaration)
+        typeNames[record.id] = names
+        let ownMemberTypes = try memberTypes(of: record)
+        let mockMemberTypes = try memberTypes(of: root)
+        var bases: [String: String] = [:]
+        for name in names.unqualified.sorted() {
+            switch (ownMemberTypes[name], mockMemberTypes[name]) {
+                case (.alias, _):
+                    // In a class, a type of its scope hides the alias of a protocol it conforms to.
+                    bases[name] = try lookUp(name, in: scope).isEmpty ? nil : "Self"
+                case (.associatedType, _):
+                    continue
+                case let (nil, .associatedType(owner)):
+                    bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: owner)
+                case (nil, _):
+                    guard !scope.isUniform else {
+                        continue
+                    }
+                    bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: nil)
+            }
+        }
+        guard !bases.isEmpty else {
+            return record.declaration
+        }
+        let qualified = TypeQualifier(bases: bases).qualify(record.declaration)
+        qualifiedDeclarations.append(qualified)
+        return qualified
+    }
+
+    /// The module to write before a type name, or nil when the name already
+    /// means the same in the generated file.
+    private func requiredModule(
+        for name: String,
+        of record: ProtocolRecord,
+        in scope: GeneratedScope,
+        mocking root: ProtocolRecord,
+        hiddenBy memberType: DeclarationID?
+    ) throws -> String? {
+        let module = units[record.unit].module
+        let declared = try lookUp(name, from: record.unit)
+        let generated = try lookUp(name, in: scope)
+        let isHiddenConditionally = module != targetModule && conditionalTypes.contains(.init(module: targetModule, name: name))
+        guard memberType != nil || declared != generated || isHiddenConditionally && !declared.isEmpty else {
+            return nil
+        }
+        let conflict = memberType.map { "\($0.name).\(name)" } ?? generated.first?.id.description ?? "\(targetModule).\(name)"
+        let type = record.id == root.id ? "type '\(name)'" : "type '\(name)' of inherited protocol '\(record.id.name)'"
+        let origin: String
+        if let declaration = declared.first {
+            // An ambiguous name is an error in the source, which the compiler reports.
+            guard declared.count == 1 else {
+                return nil
+            }
+            origin = declaration.id.module
+        } else if conditionalTypes.contains(.init(module: module, name: name)) {
+            return nil
+        } else if try importsOnlyReadableModules(module, units[record.unit].importedModules) {
+            origin = "Swift"
+        } else {
+            throw sourceError(
+                at: root,
+                "cannot mock '\(root.id.name)': \(type) comes from a module without readable source and has the same name as '\(conflict)'; "
+                    + "write it with its module name in '\(record.id.name)', or rename '\(conflict)'"
+            )
+        }
+        guard try lookUp(origin, in: scope).isEmpty else {
+            throw sourceError(
+                at: root,
+                "cannot mock '\(root.id.name)': \(type) has the same name as '\(conflict)', "
+                    + "and cannot be written as '\(origin).\(name)' because a type is also named '\(origin)'"
+            )
+        }
+        return origin
+    }
+
+    /// Whether a name that no readable source declares can only be Swift's own.
+    private func importsOnlyReadableModules(_ module: String, _ imports: [ImportedModule]) throws -> Bool {
+        var pending = try imports + exportedImports(of: module)
+        var visited = Set<String>()
+        while let imported = pending.popLast() {
+            guard imported.module != "Mocksmith", visited.insert(imported.module).inserted else {
+                continue
+            }
+            guard availableSourceModules.contains(imported.module) else {
+                return false
+            }
+            pending += try exportedImports(of: imported.module)
+        }
+        return true
+    }
+
+    /// Resolves the type names of a declaration, so that requirements of several
+    /// files are the same only when their types are.
+    private func canonicalTypes(for declaration: ProtocolDeclSyntax, of record: ProtocolRecord) throws -> CanonicalTypes {
+        if let types = canonicalTypes[declaration.id] {
+            return types
+        }
+        let names = TypeNames(in: declaration)
+        let memberTypes = try memberTypes(of: record)
+        var types = CanonicalTypes()
+        for name in names.unqualified where memberTypes[name] == nil {
+            let declared = try lookUp(name, from: record.unit)
+            types.declarations[name] = declared.count == 1 ? declared.first?.id.description : nil
+        }
+        let importedModules = Set(units[record.unit].importedModules.map(\.module))
+        for qualified in names.qualified {
+            let isReadable = availableSourceModules.contains(qualified.base)
+            guard isReadable || importedModules.contains(qualified.base), memberTypes[qualified.base] == nil,
+                  try lookUp(qualified.base, from: record.unit).isEmpty else {
+                continue
+            }
+            var visited = Set<String>()
+            let declared = try lookUp(qualified.name, in: qualified.base, from: .module, visited: &visited)
+            // An unqualified name that no readable source declares is left as it is.
+            types.declarations["\(qualified.base).\(qualified.name)"] = declared.count == 1 ? declared.first?.id.description
+                : isReadable ? nil : qualified.name
+        }
+        canonicalTypes[declaration.id] = types
+        return types
+    }
+
+    private func flatten(_ root: ProtocolRecord, in scope: GeneratedScope) throws -> FlattenedProtocol {
         let closure = try inheritanceClosure(of: root)
         let orderedProtocols = closure.protocols
 
@@ -483,15 +673,22 @@ final class Scanner {
         var nonisolatedKeys = Set<String>()
         var mergedKeys = Set<String>()
         var isGlobalActorIsolated = closure.isGlobalActorIsolated
+        var rootDeclaration = root.declaration
 
         for record in orderedProtocols {
+            let declaration = try declaration(of: record, in: scope, mocking: root)
+            if record.id == root.id {
+                rootDeclaration = declaration
+            }
+            // Requirements of a single protocol are never restated.
+            let types = try orderedProtocols.count == 1 ? nil : canonicalTypes(for: declaration, of: record)
             let recordClosure = try inheritanceClosure(of: record)
             isGlobalActorIsolated = isGlobalActorIsolated || recordClosure.isGlobalActorIsolated
             let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains("Actor")
-            let recordMembers = record.declaration.memberBlock.members
-            let synchronousKeys = Set(recordMembers.lazy.filter { !isAsyncFunction($0.decl) }.map(cachedMemberKey))
+            let recordMembers = declaration.memberBlock.members
+            let synchronousKeys = Set(recordMembers.filter { !isAsyncFunction($0.decl) }.map { cachedMemberKey($0, types: types) })
             for member in recordMembers {
-                var key = cachedMemberKey(member)
+                var key = cachedMemberKey(member, types: types)
                 // One protocol cannot restate its own requirement, so this is an overload.
                 if isAsyncFunction(member.decl), synchronousKeys.contains(key) {
                     key += " async"
@@ -507,7 +704,7 @@ final class Scanner {
                     membersByKey[key] = member
                 }
             }
-            for element in record.declaration.attributes {
+            for element in declaration.attributes {
                 // Only the root's own SPI group applies to its mock.
                 guard let attribute = element.as(AttributeSyntax.self),
                       isRelevant(attribute) || (record.id == root.id && simpleName(attribute.attributeName.trimmedDescription) == "_spi") else {
@@ -518,7 +715,7 @@ final class Scanner {
                     attributes.append(attribute)
                 }
             }
-            for requirement in record.declaration.genericWhereClause?.requirements ?? [] where typeInheritedBySelf(requirement) == nil {
+            for requirement in declaration.genericWhereClause?.requirements ?? [] where typeInheritedBySelf(requirement) == nil {
                 // The element's own text would include its trailing comma.
                 let text = requirement.requirement.trimmedDescription
                 if seenRequirements.insert(text).inserted {
@@ -540,6 +737,7 @@ final class Scanner {
             return mergedKeys.contains(key) ? memberText(member.decl) : cachedMemberText(member)
         }
         return FlattenedProtocol(
+            root: rootDeclaration,
             records: orderedProtocols,
             aliases: closure.aliases,
             members: members,
@@ -601,11 +799,14 @@ final class Scanner {
         }
     }
 
-    private func cachedMemberKey(_ member: MemberBlockItemSyntax) -> String {
+    private func cachedMemberKey(_ member: MemberBlockItemSyntax, types: CanonicalTypes?) -> String {
+        guard let types else {
+            return memberKey(member.decl, types: CanonicalTypes())
+        }
         if let key = memberKeys[member.id] {
             return key
         }
-        let key = memberKey(member.decl)
+        let key = memberKey(member.decl, types: types)
         memberKeys[member.id] = key
         return key
     }
@@ -728,7 +929,7 @@ final class Scanner {
         flattened: FlattenedProtocol
     ) throws -> PreparedMock {
         let isDirect = flattened.records.count == 1 && flattened.aliases.isEmpty
-        let declaration = try isDirect ? root.declaration : resolvedProtocol(root: root, flattened: flattened)
+        let declaration = try isDirect ? flattened.root : resolvedProtocol(root: root, flattened: flattened)
         let input = MockGenerationInput(
             protocolSource: declaration.description,
             mockType: mockName(for: root.id.name),
@@ -736,15 +937,20 @@ final class Scanner {
             access: access == .internalAccess ? "" : access.rawValue + " ",
             isActor: flattened.markers.contains("Actor")
         )
-        let generator = MockGenerator(
-            protocolDecl: declaration,
-            isActor: input.isActor,
-            mockType: input.mockType,
-            conformanceType: input.conformanceType,
-            access: input.access
-        )
+        func generator(for declaration: ProtocolDeclSyntax) -> MockGenerator {
+            MockGenerator(
+                protocolDecl: declaration,
+                isActor: input.isActor,
+                mockType: input.mockType,
+                conformanceType: input.conformanceType,
+                access: input.access
+            )
+        }
+        let mockGenerator = generator(for: declaration)
         let context = BasicMacroExpansionContext(lexicalContext: [])
-        let valid = generator.validate(in: context)
+        // Only the nodes of the parsed declaration have locations in the source.
+        let isRewritten = isDirect && declaration.id != root.declaration.id
+        let valid = (isRewritten ? generator(for: root.declaration) : mockGenerator).validate(in: context)
         var warnings: [SourceDiagnostic] = []
         for diagnostic in context.diagnostics {
             // Resolved requirements may come from several files. Anchor their diagnostics
@@ -760,7 +966,7 @@ final class Scanner {
         guard valid else {
             throw sourceError(at: root, "cannot generate mock for '\(root.id.name)'")
         }
-        return PreparedMock(input: input, generator: generator, warnings: warnings)
+        return PreparedMock(input: input, generator: mockGenerator, warnings: warnings)
     }
 
     private func resolvedProtocol(

@@ -6,6 +6,9 @@ import SwiftSyntax
 struct CanonicalTypes {
     /// Canonical names of the generic parameters in scope, by declared name.
     var genericNames: [String: String] = [:]
+    /// What names refer to, by the name as written, for names that do not mean
+    /// the same everywhere.
+    var declarations: [String: String] = [:]
 
     func text(_ type: TypeSyntax) -> String {
         switch type.as(TypeSyntaxEnum.self) {
@@ -14,10 +17,14 @@ struct CanonicalTypes {
                 if let genericName = genericNames[name] {
                     return genericName
                 }
-                return named(name, identifier.genericArgumentClause)
+                return named(declarations[name] ?? name, identifier.genericArgumentClause)
             case let .memberType(member):
                 if let base = member.baseType.as(IdentifierTypeSyntax.self), ["Self", "Swift"].contains(base.name.text) {
                     return named(plainName(member.name.text), member.genericArgumentClause)
+                }
+                if let base = member.baseType.as(IdentifierTypeSyntax.self), base.genericArgumentClause == nil,
+                   let declaration = declarations["\(plainName(base.name.text)).\(plainName(member.name.text))"] {
+                    return named(declaration, member.genericArgumentClause)
                 }
                 return "\(text(member.baseType)).\(named(plainName(member.name.text), member.genericArgumentClause))"
             case let .optionalType(optional):
@@ -102,7 +109,7 @@ struct CanonicalTypes {
 
 /// Identifies the requirement a declaration states. Effects and failability are
 /// left out: Swift lets one witness satisfy declarations that differ in them.
-func memberKey(_ declaration: DeclSyntax) -> String {
+func memberKey(_ declaration: DeclSyntax, types: CanonicalTypes) -> String {
     if let value = declaration.as(AssociatedTypeDeclSyntax.self) {
         return "associatedtype:\(plainName(value.name.text))"
     }
@@ -118,7 +125,8 @@ func memberKey(_ declaration: DeclSyntax) -> String {
             generics: value.genericParameterClause,
             parameters: value.signature.parameterClause.parameters,
             result: value.signature.returnClause?.type,
-            requirements: value.genericWhereClause
+            requirements: value.genericWhereClause,
+            types: types
         ) { $0.firstName }
         return "function:\(staticPrefix(value.modifiers))\(plainName(value.name.text))\(signature)"
     }
@@ -127,7 +135,8 @@ func memberKey(_ declaration: DeclSyntax) -> String {
             generics: value.genericParameterClause,
             parameters: value.parameterClause.parameters,
             result: value.returnClause.type,
-            requirements: value.genericWhereClause
+            requirements: value.genericWhereClause,
+            types: types
         ) { $0.secondName == nil ? .wildcardToken() : $0.firstName }
         return "subscript:\(staticPrefix(value.modifiers))\(signature)"
     }
@@ -136,7 +145,8 @@ func memberKey(_ declaration: DeclSyntax) -> String {
             generics: value.genericParameterClause,
             parameters: value.signature.parameterClause.parameters,
             result: nil,
-            requirements: value.genericWhereClause
+            requirements: value.genericWhereClause,
+            types: types
         ) { $0.firstName }
         return "initializer:\(signature)"
     }
@@ -154,9 +164,10 @@ private func signatureKey(
     parameters: FunctionParameterListSyntax,
     result: TypeSyntax?,
     requirements: GenericWhereClauseSyntax?,
+    types: CanonicalTypes,
     label: (FunctionParameterSyntax) -> TokenSyntax
 ) -> String {
-    var types = CanonicalTypes()
+    var types = types
     let genericParameters = Array(generics?.parameters ?? [])
     for (position, parameter) in genericParameters.enumerated() {
         types.genericNames[plainName(parameter.name.text)] = "$\(position)"

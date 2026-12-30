@@ -11,7 +11,7 @@ package func plainName(_ identifier: String) -> String {
 }
 
 /// Spells a plain name as an identifier, in backticks when it needs them.
-func escapedIdentifier(_ name: String) -> String {
+package func escapedIdentifier(_ name: String) -> String {
     name.isValidSwiftIdentifier(for: .variableName) ? name : "`\(name)`"
 }
 

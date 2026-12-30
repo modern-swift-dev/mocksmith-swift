@@ -8,6 +8,9 @@ let package = Package(
         .library(name: "ExternalProtocols", targets: [
             "ExternalChildProtocols",
             "ExternalHiddenProtocols",
+            "ExternalPayloadTypes",
+            "ExternalRecordProtocols",
+            "ExternalRecordTypes",
             "ExternalReexportedProtocols",
             "ExternalVisibleProtocols"
         ])
@@ -19,6 +22,9 @@ let package = Package(
             dependencies: ["ExternalBaseProtocols"]
         ),
         .target(name: "ExternalHiddenProtocols"),
+        .target(name: "ExternalPayloadTypes"),
+        .target(name: "ExternalRecordProtocols", dependencies: ["ExternalRecordTypes"]),
+        .target(name: "ExternalRecordTypes"),
         .target(name: "ExternalReexportedProtocols"),
         .target(name: "ExternalVisibleProtocols")
     ],
