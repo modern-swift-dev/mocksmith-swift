@@ -61,6 +61,8 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
     private var stubs: [Stub] = []
     private var actions: [Action] = []
     private var actionStubs: [ActionStub] = []
+    /// Runs on every invocation, just before the winning action. It never competes with actions.
+    var observer: ((borrowing Arguments) -> Void)?
     private var nextID: UInt64 = 0
 
     /// Adds a stub and returns its identifier for `appendOutcomes(_:toStub:)`.
@@ -103,7 +105,8 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
         actionStubs.append(ActionStub(id: nextID, matches: matching, specificity: specificity, outcomes: outcomes, body: body))
     }
 
-    /// Removes stubs and/or actions; coupled action stubs keep whichever side was not reset.
+    /// Removes stubs and/or actions; coupled action stubs keep whichever side was not reset. The observer
+    /// goes with the actions.
     mutating func reset(_ scopes: Set<MockScope>) {
         if scopes.contains(.stubs) {
             stubs.removeAll()
@@ -113,6 +116,7 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
         }
         if scopes.contains(.actions) {
             actions.removeAll()
+            observer = nil
             for index in actionStubs.indices {
                 actionStubs[index].actionEnabled = false
             }
@@ -120,7 +124,7 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
         actionStubs.removeAll { !$0.actionEnabled && !$0.stubEnabled }
     }
 
-    /// Runs the winning action and returns the winning stub's outcomes, if any. Coupled action stubs compete
+    /// Runs the observer and the winning action, and returns the winning stub's outcomes, if any. Coupled action stubs compete
     /// with actions as usual, but their outcomes apply only when no stub matches. Call outside the member lock.
     func select(for arguments: borrowing Arguments, ephemeral: borrowing Ephemeral) -> Selection? {
         // Winners are tracked by index so non-matching candidates are never copied out of the
@@ -143,6 +147,7 @@ struct MockConfiguration<Arguments: ~Copyable, Ephemeral: ~Copyable, Outcome> {
                 action = index
             }
         }
+        observer?(arguments)
         if let actionStubAction,
            action.map({ wins((actionStubs[actionStubAction].specificity, actionStubs[actionStubAction].id), over: (actions[$0].specificity, actions[$0].id)) }) ?? true {
             actionStubs[actionStubAction].body(arguments, ephemeral)

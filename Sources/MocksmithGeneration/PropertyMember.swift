@@ -396,12 +396,8 @@ struct PropertyMember {
             setterRegistration = """
 
             do {
-                \(resolution)\(reference).addAction(
-                    matching: { _ in true },
-                    specificity: 0,
-                    outcomes: [.returnValue(())],
-                    action: { state.succeed(with: $0) }
-                )
+                \(resolution)\(reference).addStub(matching: { _ in true }, specificity: 0, outcomes: [.returnValue(())])
+                \(reference)._mocksmithSetObserver { state.succeed(with: $0) }
             }
             """
         } else {

@@ -240,6 +240,8 @@ status.fail(with: .unavailable)
 let shared = MockState(ServiceMock.self).sharedValue(initial: 1)
 ```
 
+An assignment updates the state first, then runs the matching `Perform` action, whichever was registered first. A newer `MockState` replaces an older one.
+
 Property state supports synchronous, async, throwing, instance, and static getters. Transient noncopyable properties are excluded because their values cannot be retained. Resetting invocations preserves controller values; stub and action resets disconnect the corresponding property behavior.
 
 ## Combine publishers

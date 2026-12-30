@@ -109,6 +109,17 @@ public final class MockMember<Arguments, Ephemeral, Output>: Sendable {
         }
     }
 
+    /// Installs the closure that writes assignments back to a `MockState` property, replacing the previous
+    /// one. It runs on every call, just before the matching action, until the actions are reset.
+    public func _mocksmithSetObserver(_ observer: @escaping (Arguments) -> Void) {
+        let retired = state.withLock { state in
+            let retired = state.configuration.observer
+            state.configuration.observer = observer
+            return retired
+        }
+        withExtendedLifetime(retired) {}
+    }
+
     /// Records a call, runs the matching action, and produces the matching stub's next outcome.
     ///
     /// - Parameters:

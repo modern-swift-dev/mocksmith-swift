@@ -63,7 +63,7 @@ public func Calls<M: _MocksmithStaticCallInspectable>(_ type: M.Type) -> M.Stati
 ///
 /// Each selector takes an initial value, or an initial `Result` for a throwing property, stubs the
 /// getter, and returns a ``MockPropertyState``. For a settable property, assignments also update that
-/// state.
+/// state, before any matching `Perform` action runs.
 public func MockState<M: _MocksmithStateControllable>(_ mock: M) -> M.MockState {
     mock._mocksmithState()
 }
