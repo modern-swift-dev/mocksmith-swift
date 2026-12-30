@@ -13,6 +13,11 @@ struct TypeNames {
     private(set) var unqualified = Set<String>()
     private(set) var qualified = Set<Qualified>()
 
+    /// Names written as members of `Self`.
+    var membersOfSelf: Set<String> {
+        Set(qualified.filter { $0.base == "Self" }.map(\.name))
+    }
+
     init(in declaration: ProtocolDeclSyntax) {
         let collector = TypeNameCollector(genericNames: [])
         collector.walk(declaration.attributes)

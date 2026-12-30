@@ -111,6 +111,13 @@ struct TypeReference {
     }
 }
 
+/// An alias that an extension declares, which could be one of a protocol.
+struct ExtensionAlias {
+    let extendedType: TypeSyntax
+    let declaration: TypeAliasDeclSyntax
+    let unit: Int
+}
+
 enum InheritedDeclaration {
     case protocolDecl(ProtocolRecord)
     case alias(AliasRecord)
@@ -189,7 +196,6 @@ private func associatedTypeNames(in members: [String: MemberType]) -> Set<String
 /// How names are looked up in a generated file, which has the imports of every
 /// file that its mocks take requirements from.
 struct GeneratedScope {
-    let path: String
     let imports: [ImportedModule]
     /// Whether every contributing file is in the target and has the same imports,
     /// so that unqualified names mean the same in all of them.
@@ -224,6 +230,8 @@ final class Scanner {
     let usesDependencySources: Bool
     private var protocols: [DeclarationID: [ProtocolRecord]] = [:]
     private var aliases: [DeclarationID: [AliasRecord]] = [:]
+    /// By the name of the alias.
+    private var extensionAliases: [String: [ExtensionAlias]] = [:]
     private var declaredTypes: [DeclarationID: [DeclaredType]] = [:]
     /// Sources not parsed as candidates, by module, read when resolution first
     /// consults the module and parsed on demand. The modules read are the only
@@ -401,6 +409,11 @@ final class Scanner {
                         unit: unitIndex
                     )
                     aliases[record.id, default: []].append(record)
+                } else if let declaration = item.item.as(ExtensionDeclSyntax.self) {
+                    for alias in declaration.memberBlock.members.compactMap({ $0.decl.as(TypeAliasDeclSyntax.self) }) {
+                        extensionAliases[plainName(alias.name.text), default: []]
+                            .append(.init(extendedType: declaration.extendedType, declaration: alias, unit: unitIndex))
+                    }
                 }
             }
         }
@@ -456,7 +469,7 @@ final class Scanner {
             contributingUnits[units[root.unit].path, default: []].formUnion(closure.protocols.map(\.unit) + closure.aliases.map(\.unit))
         }
         let scopes = contributingUnits.reduce(into: [String: GeneratedScope]()) { scopes, contribution in
-            scopes[contribution.key] = generatedScope(of: contribution.key, units: contribution.value)
+            scopes[contribution.key] = generatedScope(of: contribution.value)
         }
         for root in roots {
             let path = units[root.unit].path
@@ -527,12 +540,11 @@ final class Scanner {
         return imports.statements
     }
 
-    private func generatedScope(of path: String, units indices: Set<Int>) -> GeneratedScope {
+    private func generatedScope(of indices: Set<Int>) -> GeneratedScope {
         let contributing = indices.map { units[$0] }
         let ownModules = Set(contributing.map(\.module)).subtracting([targetModule]).sorted()
         let importSets = Set(contributing.map { Set($0.importedModules) })
         return GeneratedScope(
-            path: path,
             imports: ownModules.map(ImportedModule.init(module:)) + importSets.flatMap(\.self),
             isUniform: ownModules.isEmpty && importSets.count == 1
         )
@@ -555,12 +567,52 @@ final class Scanner {
         }
     }
 
+    /// The same for the names that a declaration uses, which can also be aliases
+    /// in extensions of these protocols.
+    private func memberTypes(of record: ProtocolRecord, naming names: TypeNames) throws -> [String: MemberType] {
+        var types = try memberTypes(of: record)
+        for name in names.unqualified.union(names.membersOfSelf) where types[name] == nil {
+            types[name] = try extensionAlias(named: name, of: record)
+        }
+        return types
+    }
+
+    private func extensionAlias(named name: String, of record: ProtocolRecord) throws -> MemberType? {
+        let protocols = try inheritanceClosure(of: record).protocols
+        var modules = Set(protocols.map(\.id.module))
+        for module in modules {
+            try loadDeclarations(named: name, in: module)
+        }
+        // A name without another declaration was looked up in every import.
+        if try lookUp(name, from: record.unit).isEmpty {
+            modules.formUnion(units[record.unit].importedModules.map(\.module))
+        }
+        for alias in extensionAliases[name] ?? [] where modules.contains(units[alias.unit].module) {
+            let extended = try declaredTypes(namedBy: alias.extendedType, from: alias.unit).map(\.id)
+            if let owner = protocols.first(where: { extended.contains($0.id) }) {
+                return .alias(alias.declaration, unit: alias.unit, owner: owner)
+            }
+        }
+        return nil
+    }
+
+    private func declaredTypes(namedBy type: TypeSyntax, from unit: Int) throws -> [DeclaredType] {
+        if let identifier = type.as(IdentifierTypeSyntax.self) {
+            return try lookUp(plainName(identifier.name.text), from: unit)
+        }
+        guard let member = type.as(MemberTypeSyntax.self), let module = member.baseType.as(IdentifierTypeSyntax.self) else {
+            return []
+        }
+        var visited = Set<String>()
+        return try lookUp(plainName(member.name.text), in: plainName(module.name.text), from: .module, visited: &visited)
+    }
+
     /// The declaration of `record` with the types it names spelled so that they
     /// mean the same in the mock of `root` as in the file that declares them.
     private func declaration(of record: ProtocolRecord, in scope: GeneratedScope, mocking root: ProtocolRecord) throws -> ProtocolDeclSyntax {
         let names = typeNames[record.id] ?? TypeNames(in: record.declaration)
         typeNames[record.id] = names
-        let ownMemberTypes = try memberTypes(of: record)
+        let ownMemberTypes = try memberTypes(of: record, naming: names)
         let mockMemberTypes = try memberTypes(of: root)
         var bases: [String: String] = [:]
         for name in names.unqualified.sorted() {
@@ -577,6 +629,9 @@ final class Scanner {
                         continue
                     }
                     bases[name] = try requiredModule(for: name, of: record, in: scope, mocking: root, hiddenBy: nil)
+                    if bases[name] == nil, let module = try unambiguousModule(for: name, of: record, in: scope), mockMemberTypes[module] == nil {
+                        bases[name] = module
+                    }
             }
         }
         guard !bases.isEmpty else {
@@ -614,7 +669,16 @@ final class Scanner {
             origin = declaration.id.module
         } else if conditionalTypes.contains(.init(module: module, name: name)) {
             return nil
-        } else if try importsOnlyReadableModules(module, units[record.unit].importedModules) {
+        } else if let qualified = typeNames[record.id]?.qualified.filter({ $0.base == name }).min(by: { $0.name < $1.name }),
+                  availableSourceModules.contains(name) || units[record.unit].importedModules.contains(where: { $0.module == name }) {
+            let type = "\(qualified.base).\(qualified.name)"
+            throw sourceError(
+                at: root,
+                "cannot mock '\(root.id.name)': type '\(type)' of inherited protocol '\(record.id.name)' cannot be written in the mock "
+                    + "because '\(conflict)' has the same name as its module; "
+                    + "write it without its module name in '\(record.id.name)', or rename '\(conflict)'"
+            )
+        } else if try modulesWithoutSource(declaring: name, for: module, units[record.unit].importedModules).isEmpty {
             origin = "Swift"
         } else {
             throw sourceError(
@@ -633,20 +697,40 @@ final class Scanner {
         return origin
     }
 
-    /// Whether a name that no readable source declares can only be Swift's own.
-    private func importsOnlyReadableModules(_ module: String, _ imports: [ImportedModule]) throws -> Bool {
+    /// The module to write before a type name that could also come from an import
+    /// that only the generated file has. Nothing is written if that is impossible.
+    private func unambiguousModule(for name: String, of record: ProtocolRecord, in scope: GeneratedScope) throws -> String? {
+        let unit = units[record.unit]
+        let declared = try lookUp(name, from: record.unit)
+        guard declared.count == 1, let module = declared.first?.id.module, module != targetModule else {
+            return nil
+        }
+        var competing = try modulesWithoutSource(declaring: name, for: targetModule, scope.imports)
+        if module != unit.module {
+            // The source compiles, so its own imports do not declare the name.
+            try competing.subtract(modulesWithoutSource(declaring: name, for: unit.module, unit.importedModules))
+        }
+        let isModuleHidden = try !lookUp(module, in: scope).isEmpty || conditionalTypes.contains(.init(module: targetModule, name: module))
+        return competing.isEmpty || isModuleHidden ? nil : module
+    }
+
+    /// The imported modules without readable source that could declare a type.
+    private func modulesWithoutSource(declaring name: String, for module: String, _ imports: [ImportedModule]) throws -> Set<String> {
         var pending = try imports + exportedImports(of: module)
         var visited = Set<String>()
+        var unreadable = Set<String>()
         while let imported = pending.popLast() {
-            guard imported.module != "Mocksmith", visited.insert(imported.module).inserted else {
+            guard imported.module != "Mocksmith", imported.declaration == nil || imported.declaration == name,
+                  visited.insert(imported.module).inserted else {
                 continue
             }
-            guard availableSourceModules.contains(imported.module) else {
-                return false
+            if availableSourceModules.contains(imported.module) {
+                pending += try exportedImports(of: imported.module)
+            } else {
+                unreadable.insert(imported.module)
             }
-            pending += try exportedImports(of: imported.module)
         }
-        return true
+        return unreadable
     }
 
     /// Resolves the type names of a declaration, so that requirements of several
@@ -655,7 +739,8 @@ final class Scanner {
         if let types = canonicalTypes[declaration.id] {
             return types
         }
-        let types = try canonicalTypes(for: TypeNames(in: declaration), from: record.unit, members: memberTypes(of: record))
+        let names = TypeNames(in: declaration)
+        let types = try canonicalTypes(for: names, from: record.unit, members: memberTypes(of: record, naming: names))
         canonicalTypes[declaration.id] = types
         return types
     }
@@ -672,8 +757,7 @@ final class Scanner {
                 types.aliases[path] = try definition(of: alias.declaration, unit: alias.unit, owner: nil)
             }
         }
-        let ownNames = names.qualified.filter { $0.base == "Self" }.map(\.name)
-        for name in names.unqualified.union(ownNames) {
+        for name in names.unqualified.union(names.membersOfSelf) {
             switch members[name] {
                 case .associatedType: continue
                 case let .alias(alias, unit, owner): types.aliases[name] = try definition(of: alias, unit: unit, owner: owner)
@@ -704,11 +788,12 @@ final class Scanner {
             return nil
         }
         defer { resolvingAliases.remove(alias.id) }
-        let members = try owner.map(memberTypes) ?? [:]
+        let names = TypeNames(in: alias)
+        let members = try owner.map { try memberTypes(of: $0, naming: names) } ?? [:]
         let definition = try AliasDefinition(
             parameters: alias.genericParameterClause?.parameters.map { plainName($0.name.text) } ?? [],
             value: alias.initializer.value,
-            types: canonicalTypes(for: TypeNames(in: alias), from: unit, members: members),
+            types: canonicalTypes(for: names, from: unit, members: members),
             associatedTypes: associatedTypeNames(in: members)
         )
         aliasDefinitions[alias.id] = definition

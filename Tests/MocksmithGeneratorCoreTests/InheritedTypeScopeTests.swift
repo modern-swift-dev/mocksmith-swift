@@ -41,6 +41,60 @@ struct InheritedTypeScopeTests {
         #expect(try fixture.generate().contains("func handle(_ event: Event)"))
     }
 
+    @Test func `an import without readable source does not make a type ambiguous`() throws {
+        let fixture = GeneratorFixture([
+            "App/Child.swift": """
+            import Core
+            import Own
+            struct Local {}
+            @Mockable protocol Child: P { func own(_ event: Event, _ local: Local) }
+            """,
+            "Core/P.swift": "import Foundation\npublic struct Token {}\npublic protocol P { func handle(_ token: Token, at date: Date) }",
+            "Own/Event.swift": "public struct Event {}"
+        ])
+
+        let generated = try fixture.generate()
+        #expect(generated.contains("    func own(_ event: Own.Event, _ local: Local)"))
+        #expect(generated.contains("    func handle(_ token: Core.Token, at date: Date)"))
+
+        // The name stays as it is where the module cannot be written.
+        fixture.sources["Own/Event.swift"] = "public enum Own {}\npublic struct Event {}"
+        #expect(try fixture.generate().contains("    func own(_ event: Event, _ local: Local)"))
+    }
+
+    @Test func `an alias in an extension of the parent belongs to the parent`() throws {
+        let fixture = GeneratorFixture([
+            "App/Child.swift": "import Core\nstruct Row {}\n@Mockable protocol Child: P { func own(_ row: Int) }",
+            "Core/P.swift": "public protocol P { func handle(_ row: Row); func own(_ row: Self.Row) }",
+            "Core/Row.swift": "extension Core.P { public typealias Row = Int }\npublic struct Other {}\nextension Other { public typealias Row = String }"
+        ])
+
+        let generated = try fixture.generate()
+        #expect(generated.contains("    func handle(_ row: ChildMock.Row)"))
+        #expect(generated.components(separatedBy: "    func own(").count == 2)
+
+        // The cache notices an extension that changes.
+        fixture.sources["Core/Row.swift"] = "public struct Row {}"
+        #expect(try fixture.generate().contains("    func handle(_ row: Core.Row)"))
+    }
+
+    @Test(arguments: [("Core.Event", ""), ("Foundation.Date", "import Foundation\n")])
+    func `a module name that is also a type is diagnosed`(type: String, imports: String) throws {
+        let module = String(type.prefix { $0 != "." })
+        let fixture = GeneratorFixture([
+            "App/Child.swift": "import Core\nenum \(module) {}\n@Mockable protocol Child: P {}",
+            "Core/P.swift": "\(imports)public struct Event {}\npublic protocol P { func handle(_ value: \(type)) }"
+        ])
+
+        #expect(try fixture.failure() == .init(
+            location: "App/Child.swift:3:1",
+            message: """
+            cannot mock 'Child': type '\(type)' of inherited protocol 'P' cannot be written in the mock \
+            because 'App.\(module)' has the same name as its module; write it without its module name in 'P', or rename 'App.\(module)'
+            """
+        ))
+    }
+
     @Test func `types with backticks are the types they name`() throws {
         let fixture = GeneratorFixture([
             "App/Child.swift": """

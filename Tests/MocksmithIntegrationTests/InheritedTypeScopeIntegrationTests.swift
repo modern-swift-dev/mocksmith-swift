@@ -1,3 +1,4 @@
+import ExternalChildProtocols
 import ExternalPayloadTypes
 import ExternalRecordProtocols
 import func ExternalRecordTypes.makeExternalRecord
@@ -26,6 +27,35 @@ struct ExternalRecord {
     #expect(handler.handle(makeExternalRecord(id: 1)).map(\.id) == [2])
     #expect(mock.rename(ExternalRecord(name: "old")) == "new")
     #expect(mock.send(ExternalPayload(size: 3)) == 4)
+}
+
+/// The parent's file imports Foundation, which declares another `Operation`.
+@Mockable protocol ImportedTypeChild: ExternalSchedule {
+    func run(_ operation: Operation) -> Operation
+}
+
+@Test private func `an import of the parent's file does not make a type ambiguous`() {
+    let mock = ImportedTypeChildMock()
+    Given(mock).run(.value(Operation(step: 1))).willReturn(Operation(step: 2))
+    #expect(mock.run(Operation(step: 1)) == Operation(step: 2))
+}
+
+/// Shares its name with the alias in an extension of `ExternalAliasing`.
+struct ExternalAlias {}
+
+protocol LocalAliasing {
+    func alias(_ value: Int) -> Int
+    func local(_ value: ExternalAlias)
+}
+
+@Mockable protocol AliasingChild: ExternalAliasing, LocalAliasing {}
+
+@Test private func `an alias in an extension of a parent is the parent's`() {
+    let mock = AliasingChildMock()
+    Given(mock).alias(.value(1)).willReturn(2)
+    Given(mock).local(.any)
+    mock.local(ExternalAlias())
+    #expect(mock.alias(1) == 2)
 }
 
 struct ScopedValue: Equatable {
