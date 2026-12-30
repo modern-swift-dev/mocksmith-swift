@@ -4,6 +4,8 @@ import SwiftSyntax
 enum NSObjectMember {
     /// The same member, which the witness must override.
     case overridden
+    /// The same member, which only macOS has.
+    case overriddenOnMacOS
     /// A member the mock cannot replace, or a different one that takes its name or selector.
     case conflicting
 
@@ -12,6 +14,8 @@ enum NSObjectMember {
         /// False for members that the Objective-C runtime and Swift casts call on any object,
         /// which would trap on an unstubbed mock.
         var isMockable = true
+        /// False for members whose Objective-C selector is not their Swift name.
+        var isSelectorName = true
     }
 
     private static let signatures = [
@@ -24,6 +28,10 @@ enum NSObjectMember {
         "mutableCopy()": Signature(type: "() -> Any"),
         "value(forKey:)": Signature(type: "(String) -> Any?"),
         "setValue(_:forKey:)": Signature(type: "(Any?, String) -> Void"),
+        "perform(_:)": Signature(type: "(Selector?) -> Unmanaged<AnyObject>?", isSelectorName: false),
+        "perform(_:with:)": Signature(type: "(Selector?, Any?) -> Unmanaged<AnyObject>?", isSelectorName: false),
+        "perform(_:with:with:)": Signature(type: "(Selector?, Any?, Any?) -> Unmanaged<AnyObject>?", isSelectorName: false),
+        "hashValue": Signature(type: "Int", isMockable: false, isSelectorName: false),
         "superclass": Signature(type: "AnyClass?", isMockable: false),
         "responds(to:)": Signature(type: "(Selector?) -> Bool", isMockable: false),
         "conforms(to:)": Signature(type: "(Protocol) -> Bool", isMockable: false),
@@ -61,14 +69,20 @@ enum NSObjectMember {
         let isProperty = declaration.is(VariableDeclSyntax.self)
         let getterName = name.hasSuffix("()") ? String(name.dropLast(2)) : name
         let sameName = Self.signatures[name]
-        if !isStatic, let sameName, sameName.type == type {
-            self = sameName.isMockable ? .overridden : .conflicting
+        let hasDefaultSelector = inObjectiveCProtocol && !Self.hasCustomSelector(attributes)
+        func isSelector(_ name: String) -> Bool {
+            Self.signatures[name]?.isSelectorName == true
+        }
+        if !isStatic, name == "className", type == "String" {
+            self = .overriddenOnMacOS
+        } else if !isStatic, let sameName, sameName.type == type {
+            // The requirement of an `@objc` protocol must have the selector of the member.
+            self = sameName.isMockable && (sameName.isSelectorName || !hasDefaultSelector) ? .overridden : .conflicting
         } else if !isStatic, isProperty, sameName != nil {
             self = .conflicting
-        } else if isStatic, !isProperty, sameName?.type == type || Self.signatures[getterName].map({ "() -> \($0.type)" }) == type {
+        } else if isStatic, !isProperty, sameName?.type == type || isSelector(getterName) && Self.signatures[getterName].map({ "() -> \($0.type)" }) == type {
             self = .conflicting
-        } else if inObjectiveCProtocol, !Self.hasCustomSelector(attributes),
-                  [name, getterName, name + "()"].contains(where: { Self.signatures[$0] != nil }) {
+        } else if hasDefaultSelector, [name, getterName, name + "()"].contains(where: isSelector) {
             self = .conflicting
         } else {
             return nil

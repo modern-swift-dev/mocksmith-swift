@@ -149,7 +149,10 @@
             "var hash: String { get }",
             "func isEqual(_ number: Int) -> Bool",
             "func description() -> String",
-            "static func hash() -> Int"
+            "static func hash() -> Int",
+            "var hashValue: Int { get }",
+            "func perform(_ selector: Selector!) -> Unmanaged<AnyObject>!",
+            "func perform(_ selector: Selector!, with object: Any!) -> Unmanaged<AnyObject>!"
         ]
 
         @Test(arguments: objectiveCRequirements) func `diagnoses requirements that conflict with NSObject`(_ requirement: String) throws {
@@ -158,15 +161,30 @@
             #expect(try pluginMessage(for: requirement, in: "@objc protocol Service: NSObjectProtocol") == message)
         }
 
-        /// Without `@objc`, requirements have no selectors that could conflict.
-        @Test func `accepts Swift requirements that only share a name with NSObject`() throws {
-            for requirement in ["func isEqual(_ number: Int) -> Bool", "func description() -> String"] {
-                let source = Parser.parse(source: "protocol Service: NSObjectProtocol { \(requirement) }")
-                let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
-                let context = BasicMacroExpansionContext(lexicalContext: [])
-                #expect(try MockableMacro.expansion(of: "@Mockable(.macro)", providingPeersOf: declaration, in: context).count == 1)
-                #expect(context.diagnostics.isEmpty)
-            }
+        /// `NSObject.init()` cannot throw, and Objective-C has another selector for one that can.
+        @Test func `diagnoses a throwing Objective-C initializer without parameters`() throws {
+            let message = "an '@objc' protocol cannot require a throwing 'init()' of an NSObject subclass; add a parameter to it"
+            #expect(try macroMessages(for: "init() throws", in: "@objc protocol Service: NSObjectProtocol") == [message])
+            #expect(try pluginMessage(for: "init() throws", in: "@objc protocol Service: NSObjectProtocol") == message)
+        }
+
+        /// Without `@objc`, requirements have no selectors that could conflict. The others
+        /// have selectors that differ from the names of the `NSObject` members.
+        @Test(arguments: [
+            ("protocol", "func isEqual(_ number: Int) -> Bool"),
+            ("protocol", "func description() -> String"),
+            ("protocol", "static func hashValue() -> Int"),
+            ("@objc protocol", "func perform(_ number: Int)"),
+            ("@objc protocol", "static func hashValue() -> Int"),
+            ("protocol", "init() throws"),
+            ("@objc protocol", "init(id: Int) throws")
+        ])
+        func `accepts requirements that only share a name with NSObject`(kind: String, requirement: String) throws {
+            let source = Parser.parse(source: "\(kind) Service: NSObjectProtocol { \(requirement) }")
+            let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
+            let context = BasicMacroExpansionContext(lexicalContext: [])
+            #expect(try MockableMacro.expansion(of: "@Mockable(.macro)", providingPeersOf: declaration, in: context).count == 1)
+            #expect(context.diagnostics.isEmpty)
         }
 
         static let overloads = [

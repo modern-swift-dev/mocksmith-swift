@@ -505,7 +505,7 @@ Inherited mocks must be unconditional, top-level `internal`, `package`, or `publ
 
 On Apple platforms, `@Mockable` supports `@objc` protocols inheriting `NSObjectProtocol`, including optional methods, properties, and subscripts. Generated mocks subclass `NSObject`, preserve Objective-C attributes/selectors, and provide the normal strict typed DSL. This support is unavailable on Linux.
 
-Required initializers call `super.init()`. Requirements that restate `description`, `debugDescription`, `hash`, or `isEqual(_:)` override the `NSObject` member and are as strict as any other: stub them before anything prints, hashes, or compares the mock. Requirements that conflict with other `NSObject` members, such as `responds(to:)`, are diagnosed.
+Required initializers call `super.init()`. A required `init()` overrides the one of `NSObject`, so it neither fails nor throws, even if the requirement allows it; an `@objc` protocol can't require a throwing `init()` at all. Requirements that restate `description`, `debugDescription`, `hash`, or `isEqual(_:)` override the `NSObject` member and are as strict as any other: stub them before anything prints, hashes, or compares the mock. Requirements that conflict with other `NSObject` members, such as `responds(to:)` or `hashValue`, are diagnosed.
 
 ## Strict behavior
 

@@ -47,6 +47,28 @@ enum ObjectiveCNameScope {
     }
 }
 
+@Mockable @objc protocol FailableObjectService: NSObjectProtocol {
+    init?()
+    var className: String { get }
+    @objc(performSelector:) func perform(_ selector: Selector!) -> Unmanaged<AnyObject>!
+}
+
+@Mockable(.macro) @objc protocol MacroFailableObjectService: NSObjectProtocol {
+    init?()
+    var className: String { get }
+}
+
+@Mockable protocol ThrowingObjectService: NSObjectProtocol {
+    init() throws
+    func perform(_ selector: Selector!) -> Unmanaged<AnyObject>!
+}
+
+@Mockable protocol AsyncObjectService: NSObjectProtocol {
+    init() async throws
+}
+
+@Mockable @MainActor protocol AsyncObjectChild: AsyncObjectService {}
+
 @MainActor protocol ObjectiveCParent: NSObjectProtocol {
     init(seed: Int)
     var description: String { get }
@@ -96,6 +118,43 @@ struct ObjectiveCObjectTests {
         let macroObject: NSObject = macro
         #expect(macroObject.description == "stubbed")
         #expect(macroObject.isEqual(NSObject()))
+    }
+
+    /// `NSObject.init()` cannot fail, so the initializer that overrides it cannot either.
+    @Test func `initializers without parameters that could fail are recorded`() async throws {
+        let failable: any FailableObjectService.Type = FailableObjectServiceMock.self
+        let mock = try #require(failable.init() as? FailableObjectServiceMock)
+        Verify(mock, 1).initializer()
+        try Verify(#require(FailableObjectServiceMock(defaults: .void)), 1).initializer()
+        Verify(MacroFailableObjectServiceMock(), 1).initializer()
+
+        let throwing: any ThrowingObjectService.Type = ThrowingObjectServiceMock.self
+        try Verify(#require(throwing.init() as? ThrowingObjectServiceMock), 1).initializer()
+        try Verify(ThrowingObjectServiceMock { _ in }, 1).initializer()
+
+        let asynchronous: any AsyncObjectService.Type = AsyncObjectServiceMock.self
+        try Verify(#require(await asynchronous.init() as? AsyncObjectServiceMock), 1).initializer()
+        Verify(AsyncObjectChildMock(), 1).initializer()
+    }
+
+    /// `NSObject` has a `className` only on macOS.
+    @Test func `class names and performed selectors are stubbed`() {
+        let mock = FailableObjectServiceMock()
+        Given(mock).className.willReturn("Stubbed")
+        Given(mock).perform(.any).willReturn(nil)
+        let service: any FailableObjectService = mock
+        #expect(service.className == "Stubbed")
+        #expect(service.perform(#selector(NSObject.copy)) == nil)
+        Verify(mock, 1).perform(.value(#selector(NSObject.copy)))
+
+        let macro = MacroFailableObjectServiceMock()
+        Given(macro).className.willReturn("Macro")
+        #expect(macro.className == "Macro")
+
+        let throwing = ThrowingObjectServiceMock()
+        Given(throwing).perform(.any).willReturn(nil)
+        let object: NSObject = throwing
+        #expect(object.perform(#selector(NSObject.copy)) == nil)
     }
 
     @Test func `optional subscripts are stubbed`() {

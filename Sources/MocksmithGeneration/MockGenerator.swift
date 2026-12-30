@@ -121,9 +121,9 @@ package struct MockGenerator {
                 member.overridesSuperclass = superclassMember(for: item.decl) == .overridden
                 result.append(.function(member))
             } else if let variable = declaration.as(VariableDeclSyntax.self) {
-                let overridesSuperclass = superclassMember(for: item.decl) == .overridden
+                let superclassMember = superclassMember(for: item.decl)
                 for var member in PropertyMember.make(variable, index: index, access: access, replacements: replacements, mockType: mockType, factoryIsolation: configurationIsolation) {
-                    member.overridesSuperclass = overridesSuperclass
+                    member.superclassMember = superclassMember
                     result.append(.property(member))
                 }
             } else if let subscriptDecl = declaration.as(SubscriptDeclSyntax.self) {
@@ -359,6 +359,10 @@ package struct MockGenerator {
     private func unsupportedShapeMessage(for declaration: DeclSyntax) -> String? {
         if superclassMember(for: declaration) == .conflicting {
             return "this requirement conflicts with a member that the mock inherits from NSObject; rename the requirement"
+        }
+        if hasAttribute(named: "objc", in: protocolDecl.attributes), let initializer = declaration.as(InitializerDeclSyntax.self),
+           initializer.signature.parameterClause.parameters.isEmpty, initializer.signature.effectSpecifiers?.throwsClause != nil {
+            return "an '@objc' protocol cannot require a throwing 'init()' of an NSObject subclass; add a parameter to it"
         }
         let parameters = declaredParameters(of: declaration)
         if parameters.contains(where: { hasNestedOpaqueType($0.type) }) {

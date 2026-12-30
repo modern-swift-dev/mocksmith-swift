@@ -227,15 +227,19 @@ struct InitializerMember {
 
     var witness: String {
         let required = isActor ? "" : "required "
-        let override = isObjectiveC && parameters.isEmpty && declaration.optionalMark == nil
-            && declaration.signature.effectSpecifiers == nil ? "override " : ""
-        let signature = rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
+        // `NSObject.init()` has no effects and cannot fail, so an initializer that overrides it cannot either.
+        let overridesSuperclass = isObjectiveC && parameters.isEmpty
+        let override = overridesSuperclass ? "override " : ""
+        let optionalMark = overridesSuperclass ? "" : declaration.optionalMark?.text ?? ""
+        let signature = overridesSuperclass
+            ? "()"
+            : rewriteType(declaration.signature.with(\.parameterClause, witnessParameters), replacements: replacements, mockType: mockType)
         let attributes = declaration.attributes.map(\.trimmedDescription).joined(separator: "\n    ")
         let attributePrefix = attributes.isEmpty ? "" : "    " + attributes + "\n"
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
-        let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
+        let modifiers = declaration.modifiers.map(overridesSuperclass ? \.name.text : \.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
+        return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(optionalMark)\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
     var defaultsWitness: String {

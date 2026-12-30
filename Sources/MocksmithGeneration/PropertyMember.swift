@@ -27,7 +27,7 @@ struct PropertyMember {
     let isThrowing: Bool
     let typedError: String?
     /// Set for a member that an Objective-C mock inherits from `NSObject`.
-    var overridesSuperclass = false
+    var superclassMember: NSObjectMember?
     var usesRegistry: Bool {
         !availability.isEmpty
     }
@@ -197,6 +197,14 @@ struct PropertyMember {
         guard kind == .get else {
             return ""
         }
+        guard superclassMember == .overriddenOnMacOS else {
+            return witness(overriding: superclassMember == .overridden)
+        }
+        // The generator doesn't know the platform it generates for.
+        return "    #if os(macOS)\n\(witness(overriding: true))\n    #else\n\(witness(overriding: false))\n    #endif"
+    }
+
+    private func witness(overriding overridesSuperclass: Bool) -> String {
         let call = "try \(isAsync ? "await " : "")\(witnessChannelReference).\(isAsync ? "invokeAsync" : "invoke")(\(kind == .get ? "()" : "newValue")\(defaultFallback))"
         let getterBody = if let typedError {
             "\(witnessRegistryResolution)do { return \(call) }\n            \(typedErrorCatch(typedError))\n            catch { Swift::preconditionFailure(\"Invalid or unstubbed typed-throws member \(displayName("get")): \\(error)\") }"
