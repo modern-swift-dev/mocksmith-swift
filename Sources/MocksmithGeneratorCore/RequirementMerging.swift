@@ -67,7 +67,8 @@ func mergeRequirements(_ inherited: ScopedRequirement, _ redeclared: ScopedRequi
     let previous = inherited.member.decl
     let current = redeclared.member.decl
     let error = weakestError(inherited, redeclared)
-    var result = redeclared
+    // A typed error can only be written with the generic parameters of its declaration.
+    var result = error == .inherited ? inherited : redeclared
     if let previous = previous.as(AssociatedTypeDeclSyntax.self), let current = current.as(AssociatedTypeDeclSyntax.self) {
         result.member.decl = DeclSyntax(mergeAssociatedTypes(previous, current))
     } else if let previous = previous.as(VariableDeclSyntax.self), let current = current.as(VariableDeclSyntax.self),
@@ -190,8 +191,8 @@ private func weakestError(_ inherited: ScopedRequirement, _ redeclared: ScopedRe
     func isRethrows(_ clause: ThrowsClauseSyntax) -> Bool {
         clause.throwsSpecifier.tokenKind == .keyword(.rethrows)
     }
-    let previousError = CanonicalTypes().error(previous)
-    let currentError = CanonicalTypes().error(current)
+    let previousError = inherited.types.inside(genericParameters(of: inherited.member.decl)).error(previous)
+    let currentError = redeclared.types.inside(genericParameters(of: redeclared.member.decl)).error(current)
     if !isRethrows(previous), previousError == .anyError {
         return .redeclared
     }
@@ -199,6 +200,10 @@ private func weakestError(_ inherited: ScopedRequirement, _ redeclared: ScopedRe
         return .inherited
     }
     return isRethrows(previous) == isRethrows(current) && previousError == currentError ? .redeclared : .none
+}
+
+private func genericParameters(of declaration: DeclSyntax) -> GenericParameterClauseSyntax? {
+    declaration.asProtocol(WithGenericParametersSyntax.self)?.genericParameterClause
 }
 
 /// The `throws` clause of a function, an initializer, or a getter.

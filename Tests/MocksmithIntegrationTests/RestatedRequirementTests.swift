@@ -131,6 +131,77 @@ private func typedFailure(of mock: TypedThenUntypedMock) -> RestatedError? {
     #expect(typedFailure(of: second) == .failed)
 }
 
+// swiftformat:disable opaqueGenericParameters
+protocol AssociatedErrorLoading {
+    associatedtype Failure: Error
+    var value: Int { get throws(Failure) }
+    func load() throws(Failure) -> Int
+    func load<E: Error>(_ error: E.Type) throws(E) -> Int
+    func update<E: Error>(_ error: E.Type) throws(E) -> Int
+}
+
+typealias RestatedAlias = RestatedError
+
+protocol ConcreteErrorLoading {
+    var value: Int { get throws(RestatedAlias) }
+    func load() throws(RestatedError) -> Int
+    func load<F: Error>(_ error: F.Type) throws(F) -> Int
+    @discardableResult func update<F: Error>(_ error: F.Type) throws -> Int
+}
+
+// swiftformat:enable opaqueGenericParameters
+
+@Mockable protocol AssociatedThenConcrete: AssociatedErrorLoading, ConcreteErrorLoading where Failure == RestatedError {}
+@Mockable protocol ConcreteThenAssociated: ConcreteErrorLoading, AssociatedErrorLoading where Failure == RestatedError {}
+
+/// Compiles only while every witness declares the typed error.
+private func typedFailures(of mock: AssociatedThenConcreteMock) -> [RestatedError] {
+    var errors: [RestatedError] = []
+    do {
+        _ = try mock.value
+    } catch {
+        errors.append(error)
+    }
+    do {
+        _ = try mock.load()
+    } catch {
+        errors.append(error)
+    }
+    do {
+        _ = try mock.load(RestatedError.self)
+    } catch {
+        errors.append(error)
+    }
+    do {
+        try mock.update(RestatedError.self)
+    } catch {
+        errors.append(error)
+    }
+    return errors
+}
+
+private func typedFailures(of mock: ConcreteThenAssociatedMock) -> [RestatedError] {
+    do {
+        _ = try mock.update(RestatedError.self)
+        return []
+    } catch {
+        return [error]
+    }
+}
+
+@Test private func `a typed error is kept whatever its name in each declaration`() {
+    let first = AssociatedThenConcreteMock()
+    Given(first).value.willThrow(.failed)
+    Given(first).load().willThrow(.failed)
+    Given(first).load(Parameter<RestatedError.Type>.any).willThrow(.failed)
+    Given(first).update(Parameter<RestatedError.Type>.any).willThrow(.failed)
+    #expect(typedFailures(of: first).count == 4)
+
+    let second = ConcreteThenAssociatedMock()
+    Given(second).update(Parameter<RestatedError.Type>.any).willThrow(.failed)
+    #expect(typedFailures(of: second).count == 1)
+}
+
 // MARK: - Equivalent spellings
 
 struct SugaredValue {}
