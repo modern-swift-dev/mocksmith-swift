@@ -149,7 +149,7 @@ struct GeneratedImports {
         }
         // The target's own import is internal too, so its public protocols cannot need it.
         let isInternal = internalByDefault && declared.isFromTarget && declared.access == .default
-        guard !isInternal, mockAccess != .internalAccess, try isExposed(module) else {
+        guard !isInternal, mockAccess != .internal, try isExposed(module) else {
             return internalByDefault ? .default : .internal
         }
         return mockAccess == .package || declared.access == .package ? .package : .public

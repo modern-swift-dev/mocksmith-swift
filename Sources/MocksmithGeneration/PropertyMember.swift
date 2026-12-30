@@ -13,7 +13,7 @@ struct PropertyMember {
     let witnessType: String
     let kind: Kind
     let index: Int
-    let access: String
+    let access: AccessLevel?
     let isReadWrite: Bool
     let isStatic: Bool
     let nonisolatedModifier: String
@@ -40,7 +40,7 @@ struct PropertyMember {
         return true
     }
 
-    static func make(_ declaration: VariableDeclSyntax, index: Int, access: String, replacements: [String: String], mockType: String, factoryIsolation: String) -> [Self] {
+    static func make(_ declaration: VariableDeclSyntax, index: Int, access: AccessLevel?, replacements: [String: String], mockType: String, factoryIsolation: String) -> [Self] {
         guard isSupported(declaration), let binding = declaration.bindings.first,
               let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let annotation = binding.typeAnnotation else {
             return []
@@ -232,7 +232,7 @@ struct PropertyMember {
             "\n        set {\n            \(setterResolution)do { return try \(setterChannel).invoke(newValue\(setterFallback)) }\n            catch { Swift::preconditionFailure(\"Unstubbed nonthrowing member \(displayName("set")): \\(error)\") }\n        }" :
             ""
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(overridesSuperclass ? "override " : "")\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access.modifier)\(overridesSuperclass ? "override " : "")\(nonisolatedModifier.isEmpty ? "" : nonisolatedModifier + " ")\(isStatic ? "static " : "")var \(name): \(witnessType) {\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {
@@ -452,16 +452,15 @@ struct PropertyMember {
                 )
             case .set:
                 let actionType = isTransient ? "(borrowing \(type)) -> Swift::Void" : "_MocksmithSetterAction<\(type)>"
-                let outcomes = isTransient ? "[.producing { () }]" : "[.returnValue(())]"
                 return declaration(
                     "func \(name)(set matching: Mocksmith::Parameter<\(type)>, _ action: @escaping \(actionType))",
-                    body: "\(registryResolution)\(channelReference).addAction(matching: { matching.matches($0) }, specificity: matching.specificity, outcomes: \(outcomes), action: action)"
+                    body: "\(registryResolution)\(channelReference)._mocksmithAddPerformAction(matching: { matching.matches($0) }, specificity: matching.specificity) { arguments, _ in action(arguments) }"
                 )
         }
     }
 
     private func declaration(_ signature: String, body: String) -> String {
         (availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n")
-            + "        \(access)\(factoryIsolation)\(signature) {\n            \(body)\n        }"
+            + "        \(access.modifier)\(factoryIsolation)\(signature) {\n            \(body)\n        }"
     }
 }

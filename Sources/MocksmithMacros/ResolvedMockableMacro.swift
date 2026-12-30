@@ -26,24 +26,21 @@ public struct ResolvedMockableMacro: PeerMacro {
             return []
         }
 
-        let access: String
+        let access: AccessLevel?
         switch accessExpression.declName.baseName.text {
-            case "public": access = "public "
-            case "package": access = "package "
-            case "internal": access = ""
+            case "public": access = .public
+            case "package": access = .package
+            case "internal": access = nil
             default:
                 diagnose("@_MocksmithResolved received invalid access", at: accessExpression, in: context)
                 return []
         }
 
-        let inherited = protocolDecl.inheritanceClause?.inheritedTypes.map {
-            $0.type.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
-        } ?? []
         let conformance = base.trimmedDescription
         let protocolName = base.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? conformance
         let generator = MockGenerator(
             protocolDecl: protocolDecl,
-            isActor: inherited.contains("Actor"),
+            isActor: inheritedTypes(of: protocolDecl).contains { Marker($0) == .actor },
             mockType: mockName(for: protocolName),
             conformanceType: conformance,
             access: access

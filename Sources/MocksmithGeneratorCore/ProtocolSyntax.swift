@@ -104,11 +104,11 @@ func requiresDependencySources(_ unit: SourceUnit) -> Bool {
 /// Whether an inherited type may be declared in readable sources, which can also
 /// declare protocols named like Swift's markers.
 func mayInheritRequirements(_ declaration: ProtocolDeclSyntax) -> Bool {
-    inheritedTypes(of: declaration).contains { !["AnyObject", "~Copyable", "~Escapable"].contains(markerName($0)) }
+    inheritedTypes(of: declaration).contains { ![.anyObject, .noncopyable, .nonescapable].contains(Marker($0)) }
 }
 
 func hasCustomInheritance(_ declaration: ProtocolDeclSyntax) -> Bool {
-    inheritedTypes(of: declaration).contains { markerName($0) == nil }
+    inheritedTypes(of: declaration).contains { Marker($0) == nil }
 }
 
 func requestsBuildPlugin(_ declaration: ProtocolDeclSyntax) -> Bool {

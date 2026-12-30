@@ -247,6 +247,22 @@ func orderCapture(usesRegistry: Bool) -> String {
     usesRegistry ? "" : "[_mocksmithMock] "
 }
 
+/// The statement with which an in-order helper adds its expectation. `source` is the arguments that
+/// name the mock, and a requirement whose arguments are not recorded has no `matcher`.
+func orderAppend(source: String, displayName: String, channel: String, usesRegistry: Bool, matcher: String?) -> String {
+    let capture = orderCapture(usesRegistry: usesRegistry)
+    let matching = matcher.map { ", matching: \($0)" } ?? ""
+    return """
+    _mocksmithOrder._append(
+        \(source),
+        member: "\(displayName)",
+        isRecorded: { \(capture)sequence in \(channel).matchesInvocation(sequence: sequence) },
+        matches: { \(capture)sequence in \(channel).matchesInvocation(sequence: sequence\(matching)) },
+        markVerified: { \(capture)sequence in \(channel)._mocksmithMarkVerified(sequence: sequence) }
+    )
+    """
+}
+
 /// The explicit error type of a `throws(E)` clause, or nil for untyped throws. `Error` alone
 /// may name a type of the user, so it is handled as an explicit type.
 private func typedErrorName(_ type: String?) -> String? {

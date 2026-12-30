@@ -8,7 +8,8 @@ struct GenericParameters {
     /// The types that select a specialization's channel, without packs.
     let types: [String]
     let packNames: [String]
-    private let names: [String]
+    /// The names of all of them, in order.
+    let names: [String]
 
     init(
         _ declared: GenericParameterClauseSyntax?,

@@ -13,7 +13,7 @@ import SwiftSyntaxMacros
 struct FunctionMember {
     let declaration: FunctionDeclSyntax
     let index: Int
-    let access: String
+    let access: AccessLevel?
     let replacements: [String: String]
     let mockType: String
     let factoryIsolation: String
@@ -56,7 +56,7 @@ struct FunctionMember {
     init(
         declaration: FunctionDeclSyntax,
         index: Int,
-        access: String,
+        access: AccessLevel?,
         replacements: [String: String],
         mockType: String,
         factoryIsolation: String
@@ -165,17 +165,13 @@ struct FunctionMember {
     var helperKeys: Set<String> {
         let recorded = parameters.map { "\($0.external):\($0.type)" }
         return Set([recorded, isTransient ? countOnlyLabels(parameters) : recorded].map { arguments in
-            canonicalizeGenerics(genericNames, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
+            canonicalizeGenerics(generics.names, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
         })
     }
 
     /// Overloads with equal helper keys are told apart by this type.
     var resultKey: String {
-        canonicalizeGenerics(genericNames, in: outputType)
-    }
-
-    private var genericNames: [String] {
-        (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
+        canonicalizeGenerics(generics.names, in: outputType)
     }
 
     var hasEphemeralDispatcher: Bool {
@@ -247,7 +243,7 @@ struct FunctionMember {
         guard isTransient, parameters.count > 1 else {
             return nil
         }
-        return availabilityPrefix(indentation: "    ") + "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }
+        return availabilityPrefix(indentation: "    ") + "    \(access.modifier)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + parameters.map { "        let \($0.local): \($0.type)" }
             .joined(separator: "\n") + "\n    }"
     }
 
@@ -347,7 +343,7 @@ struct FunctionMember {
             }
             return modifier.name.text == "class" ? "static" : modifier.trimmedDescription
         }.joined(separator: " ")
-        return access + (overridesSuperclass ? "override " : "") + (modifiers.isEmpty ? "" : modifiers + " ")
+        return access.modifier + (overridesSuperclass ? "override " : "") + (modifiers.isEmpty ? "" : modifiers + " ")
     }
 
     var witness: String {
@@ -518,20 +514,12 @@ struct FunctionMember {
         let source = isStatic
             ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in Mocksmith::StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
-        let matches = isTransient
-            ? "\(channelReference).matchesInvocation(sequence: sequence)"
-            : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return method(
             fluentSignature(arguments: labels, inferred: isTransient ? [] : recordedNames),
-            body: """
-            \(registryResolution)_mocksmithOrder._append(
-                \(source),
-                member: "\(displayName)",
-                isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
-                markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
-            )
-            """,
+            body: registryResolution + orderAppend(
+                source: source, displayName: displayName, channel: channelReference,
+                usesRegistry: usesRegistry, matcher: isTransient ? nil : matcherClosure
+            ),
             usesMatchers: !isTransient
         )
     }
@@ -592,7 +580,7 @@ struct FunctionMember {
         let attributePrefix = attribute.map { "        \($0)\n" } ?? ""
         return availabilityPrefix(indentation: "        ")
             + attributePrefix
-            + "        \(access)\(signature) {\n            \(body)\n        }"
+            + "        \(access.modifier)\(signature) {\n            \(body)\n        }"
     }
 
     private func availabilityPrefix(indentation: String) -> String {

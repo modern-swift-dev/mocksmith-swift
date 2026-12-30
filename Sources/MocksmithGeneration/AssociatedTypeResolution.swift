@@ -85,6 +85,9 @@ private struct SameTypeSolver {
 
     /// Fixing one type can turn a requirement on it into one that fixes another,
     /// so requirements are applied until none has an effect.
+    ///
+    /// This sees one protocol, as the macro does. `AssociatedTypeBindings.bind` in the generator runs
+    /// before it and also compares the declarations of inherited protocols.
     mutating func solve(_ requirements: [SameTypeRequirementSyntax]) {
         let sides = requirements.compactMap { requirement -> (TypeSyntax, TypeSyntax)? in
             guard let left = requirement.leftType.as(TypeSyntax.self), let right = requirement.rightType.as(TypeSyntax.self) else {

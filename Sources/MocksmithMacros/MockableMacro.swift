@@ -50,7 +50,7 @@ public struct MockableMacro: PeerMacro {
         }
 
         let inherited = inheritedTypes(of: protocolDecl)
-        let markers = inherited.compactMap(markerName)
+        let markers = inherited.compactMap(Marker.init)
         if markers.count < inherited.count {
             // The build plugin resolves inherited requirements and generates this
             // mock in either mode, but only for protocols it can see and extend.
@@ -65,13 +65,18 @@ public struct MockableMacro: PeerMacro {
         }
 
         for (type, marker) in zip(inherited, markers) {
-            if let message = unsupportedInheritance(of: marker, by: plainName(protocolDecl.name.text)) {
+            if let message = marker.unsupportedInheritance(by: plainName(protocolDecl.name.text)) {
                 diagnose(message, at: type, in: context)
                 return []
             }
         }
 
-        let generator = MockGenerator(protocolDecl: protocolDecl, isActor: markers.contains("Actor"), lexicalContext: context.lexicalContext)
+        let generator = MockGenerator(
+            protocolDecl: protocolDecl,
+            isActor: markers.contains(.actor),
+            access: AccessLevel(protocolDecl.modifiers),
+            lexicalContext: context.lexicalContext
+        )
         guard generator.validate(in: context) else {
             return []
         }

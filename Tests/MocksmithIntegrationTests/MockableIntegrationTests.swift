@@ -769,6 +769,14 @@ private struct Identifier: IdentifiedValue, Equatable {
     VerifyNoMoreInteractions(genericInitialized)
 }
 
+@Test private func `an action for a noncopyable setter also stubs the assignment`() {
+    let mock = NoncopyableServiceMock()
+    var assigned: [Int] = []
+    Perform(mock).token(set: .any) { assigned.append($0.raw) }
+    mock.token = NoncopyableToken(raw: 7)
+    #expect(assigned == [7])
+}
+
 @Test private func `generated effectful properties and static generic subscripts`() async throws {
     let mock = EffectfulAccessorServiceMock()
     Given(mock).current.willReturn(8)

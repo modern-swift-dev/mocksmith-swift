@@ -11,7 +11,7 @@ import SwiftSyntaxMacros
 struct InitializerMember {
     let declaration: InitializerDeclSyntax
     let index: Int
-    let access: String
+    let access: AccessLevel?
     let replacements: [String: String]
     let mockType: String
     let factoryIsolation: String
@@ -27,6 +27,7 @@ struct InitializerMember {
     let channelType: String
     let availability: String
     let usesRegistry: Bool
+    private let generics: GenericParameters
     let genericTypes: [String]
     let packGenericNames: [String]
     let genericClause: String
@@ -43,7 +44,7 @@ struct InitializerMember {
     init(
         declaration: InitializerDeclSyntax,
         index: Int,
-        access: String,
+        access: AccessLevel?,
         replacements: [String: String],
         mockType: String,
         factoryIsolation: String,
@@ -104,6 +105,7 @@ struct InitializerMember {
 
         let genericParameters = declaration.genericParameterClause?.parameters
         let generics = GenericParameters(declaration.genericParameterClause, opaque: opaqueParameters, replacements: replacements, mockType: mockType)
+        self.generics = generics
         genericTypes = generics.types
         packGenericNames = generics.packNames
         genericClause = generics.clause
@@ -123,8 +125,7 @@ struct InitializerMember {
 
         // Collision keys canonicalize generic parameter names so that initializers
         // differing only in those names still collide.
-        let genericNames = (genericParameters?.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
-        let canonicalize: (String) -> String = { canonicalizeGenerics(genericNames, in: $0) }
+        let canonicalize: (String) -> String = { canonicalizeGenerics(generics.names, in: $0) }
         let parameterKeys = declaredParameters.enumerated().map { position, parameter in
             "\(parameter.firstName.text):\(canonicalize(rewrittenTypes[position]))\(parameter.ellipsis?.text ?? "")"
         }
@@ -141,8 +142,7 @@ struct InitializerMember {
     /// Initializers with equal keys would declare identical helpers.
     var helperKey: String {
         let arguments = isTransient ? transientArguments : parameters.map { "\($0.external):\($0.type)" }.joined(separator: ",")
-        let genericNames = (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
-        return canonicalizeGenerics(genericNames, in: "initializer\(genericClause)(\(arguments))\(whereClause)")
+        return canonicalizeGenerics(generics.names, in: "initializer\(genericClause)(\(arguments))\(whereClause)")
     }
 
     var registrySetup: String {
@@ -239,7 +239,7 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(overridesSuperclass ? \.name.text : \.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        return "\(attributePrefix)    \(access)\(required)\(override)\(modifierPrefix)init\(optionalMark)\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
+        return "\(attributePrefix)    \(access.modifier)\(required)\(override)\(modifierPrefix)init\(optionalMark)\(genericClause)\(signature)\(whereClause) {\n        _mocksmithDefaultPolicy = .strict\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
     var defaultsWitness: String {
@@ -263,7 +263,7 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private"])
         let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) && $0 != "optional" }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
+        return "\(attributePrefix)    \(access.modifier)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n    }"
     }
 
     var configurationWitness: String {
@@ -288,20 +288,20 @@ struct InitializerMember {
         let ignored = Set(["required", "public", "package", "internal", "fileprivate", "private", "optional"])
         let modifiers = declaration.modifiers.map(\.trimmedDescription).filter { !ignored.contains($0) }.joined(separator: " ")
         let modifierPrefix = modifiers.isEmpty ? "" : modifiers + " "
-        return "\(attributePrefix)    \(access)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
+        return "\(attributePrefix)    \(access.modifier)\(modifierPrefix)init\(declaration.optionalMark?.text ?? "")\(genericClause)\(parameterClause)\(effects)\(whereClause) {\n        _mocksmithDefaultPolicy = _mocksmithDefaults\n        \(superclassInitialization)\(witnessRegistryResolution)\(recording)\n        _mocksmithConfigure(self)\n    }"
     }
 
     var verifyFactory: String {
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
         if isTransient {
             return availabilityPrefix + """
-                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientArguments))\(whereClause) {
+                    \(access.modifier)\(factoryIsolation)func initializer\(genericClause)(\(transientArguments))\(whereClause) {
                         \(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))
                     }
             """
         }
         return availabilityPrefix + """
-                \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
+                \(access.modifier)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
                     \(registryResolution)_mocksmithReport(\(channelReference).verification(matching: \(matcherClosure), count: _mocksmithCount))
                 }
         """
@@ -313,7 +313,7 @@ struct InitializerMember {
         }
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
         return availabilityPrefix + """
-                \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations)) -> Mocksmith::CallHistory<\(argumentsType)>\(whereClause) {
+                \(access.modifier)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations)) -> Mocksmith::CallHistory<\(argumentsType)>\(whereClause) {
                     \(registryResolution)return \(channelReference).callHistory(matching: \(matcherClosure))
                 }
         """
@@ -321,30 +321,17 @@ struct InitializerMember {
 
     var orderFactory: String {
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
-        if isTransient {
-            return availabilityPrefix + """
-                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientArguments))\(whereClause) {
-                        \(registryResolution)_mocksmithOrder._append(
-                            source: _mocksmithMock,
-                            invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
-                            member: "\(displayName)",
-                            isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                            matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                            markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
-                        )
-                    }
-            """
-        }
+        let source = """
+        source: _mocksmithMock,
+            invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }
+        """
+        let append = orderAppend(
+            source: source, displayName: displayName, channel: channelReference,
+            usesRegistry: usesRegistry, matcher: isTransient ? nil : matcherClosure
+        )
         return availabilityPrefix + """
-                \(access)\(factoryIsolation)func initializer\(genericClause)(\(matcherDeclarations))\(whereClause) {
-                    \(registryResolution)_mocksmithOrder._append(
-                        source: _mocksmithMock,
-                        invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
-                        member: "\(displayName)",
-                        isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                        matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure)) },
-                        markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
-                    )
+                \(access.modifier)\(factoryIsolation)func initializer\(genericClause)(\(isTransient ? transientArguments : matcherDeclarations))\(whereClause) {
+                    \(registryResolution)\(append.replacing("\n", with: "\n            "))
                 }
         """
     }

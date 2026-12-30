@@ -1,10 +1,12 @@
 import Foundation
+import MocksmithGeneration
 
 struct MockGenerationInput: Codable, Equatable {
     let protocolSource: String
     let mockType: String
     let conformanceType: String
-    let access: String
+    /// Nil for an internal mock.
+    let access: AccessLevel?
     let isActor: Bool
 }
 

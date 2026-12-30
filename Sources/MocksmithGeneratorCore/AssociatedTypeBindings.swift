@@ -65,6 +65,9 @@ struct AssociatedTypeBindings {
     }
 
     /// Binds what the protocols determine, where one binding can decide others.
+    ///
+    /// The merged protocol that results goes through `SameTypeSolver.solve`, which decides the mock's
+    /// generic parameters.
     mutating func bind(_ protocols: [ContributingProtocol]) -> PropertyConflict? {
         guard !isEmpty else {
             return nil

@@ -27,11 +27,12 @@ package struct MockGenerator {
     private let conformanceType: String
     private let isObjectiveC: Bool
     private let configurationIsolation: String
-    private let typeAccess: String
+    /// The access that the mock itself states.
+    private let typeAccess: AccessLevel?
     /// The access of the mock's members.
-    private let access: String
+    private let access: AccessLevel?
     /// The access of members that only the generated code uses.
-    private let hiddenAccess: String
+    private let hiddenAccess: AccessLevel?
     /// Set for a `nonisolated` protocol, whose mock must not take the module's default isolation.
     private let isNonisolated: Bool
 
@@ -40,7 +41,7 @@ package struct MockGenerator {
         isActor: Bool,
         mockType: String? = nil,
         conformanceType: String? = nil,
-        access: String? = nil,
+        access: AccessLevel? = nil,
         lexicalContext: [Syntax] = []
     ) {
         self.protocolDecl = protocolDecl
@@ -72,24 +73,20 @@ package struct MockGenerator {
         // out of isolation; the runtime protocols they witness are nonisolated.
         configurationIsolation = "nonisolated "
         let enclosingExtension = lexicalContext.first?.as(ExtensionDeclSyntax.self)
-        typeAccess = access ?? Self.declaredAccess(of: protocolDecl.modifiers) ?? ""
-        self.access = switch typeAccess {
+        typeAccess = access
+        self.access = switch access {
             // A private protocol may use private types of its scope, which only members
             // without an explicit access level can mention.
-            case "internal ",
-                 "private ": ""
+            case .internal,
+                 .private: nil
             // An extension gives its access to the types declared in it, but not to their members.
-            case "": enclosingExtension.flatMap { Self.declaredAccess(of: $0.modifiers) }.flatMap { ["public ", "package "].contains($0) ? $0 : nil } ?? ""
-            default: typeAccess
+            case nil: enclosingExtension.flatMap { AccessLevel($0.modifiers) }.flatMap { [.public, .package].contains($0) ? $0 : nil }
+            case .fileprivate,
+                 .package,
+                 .public: access
         }
-        hiddenAccess = typeAccess == "private " ? "" : "fileprivate "
+        hiddenAccess = access == .private ? nil : .fileprivate
         isNonisolated = !isActor && protocolDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
-    }
-
-    private static func declaredAccess(of modifiers: DeclModifierListSyntax) -> String? {
-        modifiers.map(\.name.text)
-            .first { ["public", "package", "internal", "fileprivate", "private"].contains($0) }
-            .map { $0 + " " }
     }
 
     /// What to call the associated types inside a requirement. One is left out when a generic
@@ -491,7 +488,7 @@ package struct MockGenerator {
         let generics = genericParts.isEmpty ? "" : "<\(genericParts.joined(separator: ", "))>"
         let combinedWhere = associatedTypes.genericRequirements.joined(separator: ", ")
         let mockWhere = combinedWhere.isEmpty ? "" : " where " + combinedWhere
-        let typealiases = associatedTypes.definitions.map { "    \(access)typealias \($0.name) = \($0.type)" }.joined(separator: "\n")
+        let typealiases = associatedTypes.definitions.map { "    \(access.modifier)typealias \($0.name) = \($0.type)" }.joined(separator: "\n")
         let typealiasSection = typealiases.isEmpty ? "" : typealiases + "\n\n"
         let availability = protocolDecl.attributes.compactMap { element -> String? in
             guard let attribute = element.as(AttributeSyntax.self) else {
@@ -554,86 +551,86 @@ package struct MockGenerator {
             + initializers.filter { !$0.usesRegistry }.map { "\($0.channelName).orderedInvocations" }
             + (needsGenericRegistry ? ["_genericMockRegistry.orderedInvocations"] : [])
         let orderedExpression = invocationExpression(orderedChannels)
-        let orderedInvocations = "    \(hiddenAccess)\(isolation)var _mocksmithOrderedInvocations: [_MocksmithInvocation] { \(orderedExpression) }\n\n"
+        let orderedInvocations = "    \(hiddenAccess.modifier)\(isolation)var _mocksmithOrderedInvocations: [_MocksmithInvocation] { \(orderedExpression) }\n\n"
         let unverifiedChannels = instance.filter { !$0.usesRegistry }.map { "\($0.channelName)._mocksmithUnverifiedInvocations" }
             + initializers.filter { !$0.usesRegistry }.map { "\($0.channelName)._mocksmithUnverifiedInvocations" }
             + (needsGenericRegistry ? ["_genericMockRegistry.unverifiedInvocations"] : [])
         let unverifiedExpression = invocationExpression(unverifiedChannels)
-        let unverifiedInvocations = "    \(access)\(isolation)var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] { \(unverifiedExpression) }\n\n"
+        let unverifiedInvocations = "    \(access.modifier)\(isolation)var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] { \(unverifiedExpression) }\n\n"
         let staticConformance = staticMembers.isEmpty ? "" : ", Mocksmith::StaticMock, Mocksmith::InOrderStaticMock, _MocksmithExhaustiveStaticMock, _MocksmithStaticCallInspectable, _MocksmithStaticStateControllable"
         let defaultPolicy = "    \(isolation)private let _mocksmithDefaultPolicy: Mocksmith::MockDefaultPolicy\n\n"
         let defaultInitializer: String = if initializers.isEmpty {
             isObjectiveC
-                ? "    \(access)override init() {\n        _mocksmithDefaultPolicy = .strict\n        super.init()\n    }\n\n    \(access)init(defaults: Mocksmith::MockDefaultPolicy) {\n        _mocksmithDefaultPolicy = defaults\n        super.init()\n    }\n\n    \(access)init(defaults: Mocksmith::MockDefaultPolicy = .strict, configure: (\(mockType)) -> Swift::Void) {\n        _mocksmithDefaultPolicy = defaults\n        super.init()\n        configure(self)\n    }\n\n"
-                : "    \(access)init() { _mocksmithDefaultPolicy = .strict }\n\n    \(access)init(defaults: Mocksmith::MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }\n\n    \(access)init(defaults: Mocksmith::MockDefaultPolicy = .strict, configure: (\(mockType)) -> Swift::Void) {\n        _mocksmithDefaultPolicy = defaults\n        configure(self)\n    }\n\n"
+                ? "    \(access.modifier)override init() {\n        _mocksmithDefaultPolicy = .strict\n        super.init()\n    }\n\n    \(access.modifier)init(defaults: Mocksmith::MockDefaultPolicy) {\n        _mocksmithDefaultPolicy = defaults\n        super.init()\n    }\n\n    \(access.modifier)init(defaults: Mocksmith::MockDefaultPolicy = .strict, configure: (\(mockType)) -> Swift::Void) {\n        _mocksmithDefaultPolicy = defaults\n        super.init()\n        configure(self)\n    }\n\n"
+                : "    \(access.modifier)init() { _mocksmithDefaultPolicy = .strict }\n\n    \(access.modifier)init(defaults: Mocksmith::MockDefaultPolicy) { _mocksmithDefaultPolicy = defaults }\n\n    \(access.modifier)init(defaults: Mocksmith::MockDefaultPolicy = .strict, configure: (\(mockType)) -> Swift::Void) {\n        _mocksmithDefaultPolicy = defaults\n        configure(self)\n    }\n\n"
         } else {
             ""
         }
         let staticDSL = staticMembers.isEmpty ? "" : """
 
 
-            \(access)\(isolation)struct StaticGiven {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+            \(access.modifier)\(isolation)struct StaticGiven {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
 
         \(staticGivenFactories)
             }
 
-            \(access)\(isolation)struct StaticVerify {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
-                \(hiddenAccess)let _mocksmithCount: Mocksmith::Count
-                \(hiddenAccess)let _mocksmithReport: (Mocksmith::VerificationResult) -> Swift::Void
+            \(access.modifier)\(isolation)struct StaticVerify {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess.modifier)let _mocksmithCount: Mocksmith::Count
+                \(hiddenAccess.modifier)let _mocksmithReport: (Mocksmith::VerificationResult) -> Swift::Void
 
         \(staticVerifyFactories)
             }
 
-            \(access)\(isolation)struct StaticCalls {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+            \(access.modifier)\(isolation)struct StaticCalls {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
 
         \(staticCallsFactories)
             }
 
-            \(access)\(isolation)struct StaticMockState {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+            \(access.modifier)\(isolation)struct StaticMockState {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
 
         \(staticStateFactories)
             }
 
-            \(access)\(isolation)struct StaticOrderExpect {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
-                \(hiddenAccess)let _mocksmithOrder: Mocksmith::InOrder
+            \(access.modifier)\(isolation)struct StaticOrderExpect {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
+                \(hiddenAccess.modifier)let _mocksmithOrder: Mocksmith::InOrder
 
         \(staticOrderFactories)
             }
 
-            \(access)\(isolation)struct StaticPerform {
-                \(hiddenAccess)let _mocksmithMock: \(mockType).Type
+            \(access.modifier)\(isolation)struct StaticPerform {
+                \(hiddenAccess.modifier)let _mocksmithMock: \(mockType).Type
 
         \(staticPerformFactories)
             }
 
-            \(access)\(isolation)static func given() -> StaticGiven { StaticGiven(_mocksmithMock: self) }
-            \(access)\(isolation)static func _mocksmithStaticCalls() -> StaticCalls { StaticCalls(_mocksmithMock: self) }
-            \(access)\(isolation)static func _mocksmithStaticState() -> StaticMockState { StaticMockState(_mocksmithMock: self) }
-            \(access)\(isolation)static func perform() -> StaticPerform { StaticPerform(_mocksmithMock: self) }
-            \(access)\(isolation)static func orderExpectations(in order: Mocksmith::InOrder) -> StaticOrderExpect {
+            \(access.modifier)\(isolation)static func given() -> StaticGiven { StaticGiven(_mocksmithMock: self) }
+            \(access.modifier)\(isolation)static func _mocksmithStaticCalls() -> StaticCalls { StaticCalls(_mocksmithMock: self) }
+            \(access.modifier)\(isolation)static func _mocksmithStaticState() -> StaticMockState { StaticMockState(_mocksmithMock: self) }
+            \(access.modifier)\(isolation)static func perform() -> StaticPerform { StaticPerform(_mocksmithMock: self) }
+            \(access.modifier)\(isolation)static func orderExpectations(in order: Mocksmith::InOrder) -> StaticOrderExpect {
                 StaticOrderExpect(_mocksmithMock: self, _mocksmithOrder: order)
             }
-            \(access)\(isolation)static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] {
+            \(access.modifier)\(isolation)static var _mocksmithUnverifiedInvocations: [_MocksmithInvocation] {
                 Mocksmith::StaticMockRegistry.shared.unverifiedInvocations(owner: Self.self)
             }
-            \(access)\(isolation)static func verification(
+            \(access.modifier)\(isolation)static func verification(
                 count: Mocksmith::Count,
                 report: @escaping (Mocksmith::VerificationResult) -> Swift::Void
             ) -> StaticVerify {
                 StaticVerify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report)
             }
-            \(access)\(isolation)static func resetMock(_ scopes: Mocksmith::MockScope...) {
+            \(access.modifier)\(isolation)static func resetMock(_ scopes: Mocksmith::MockScope...) {
                 Mocksmith::StaticMockRegistry.shared.reset(owner: Self.self, scopes: scopes)
             }
         """
 
         let superclass = isObjectiveC ? "Foundation::NSObject, " : ""
-        return attributePrefix + typeAccess + (isNonisolated ? "nonisolated " : "") + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mocksmith::Mock, Mocksmith::InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
+        return attributePrefix + typeAccess.modifier + (isNonisolated ? "nonisolated " : "") + "final \(kind) \(mockType)\(generics): \(superclass)\(conformanceType), Mocksmith::Mock, Mocksmith::InOrderMock, _MocksmithExhaustiveMock, _MocksmithCallInspectable, _MocksmithStateControllable\(staticConformance)\(mockWhere) {\n"
             + typealiasSection
             + defaultPolicy
             + genericRegistry
@@ -641,39 +638,39 @@ package struct MockGenerator {
             + unverifiedInvocations
             + channelSection
             + defaultInitializer
-            + "    \(access)\(isolation)struct Given {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(givenSection)\n"
+            + "    \(access.modifier)\(isolation)struct Given {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\(givenSection)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)struct Verify {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\n"
-            + "        \(hiddenAccess)let _mocksmithCount: Mocksmith::Count\n"
-            + "        \(hiddenAccess)let _mocksmithReport: (Mocksmith::VerificationResult) -> Swift::Void\(verifySection)\n"
+            + "    \(access.modifier)\(isolation)struct Verify {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithCount: Mocksmith::Count\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithReport: (Mocksmith::VerificationResult) -> Swift::Void\(verifySection)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)struct Calls {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
+            + "    \(access.modifier)\(isolation)struct Calls {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\(callsFactories.isEmpty ? "" : "\n\n" + callsFactories)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)struct MockState {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
+            + "    \(access.modifier)\(isolation)struct MockState {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\(stateFactories.isEmpty ? "" : "\n\n" + stateFactories)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)struct OrderExpect {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\n"
-            + "        \(hiddenAccess)let _mocksmithOrder: Mocksmith::InOrder\(orderSection)\n"
+            + "    \(access.modifier)\(isolation)struct OrderExpect {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithOrder: Mocksmith::InOrder\(orderSection)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)struct Perform {\n"
-            + "        \(hiddenAccess)let _mocksmithMock: \(mockType)\(performSection)\n"
+            + "    \(access.modifier)\(isolation)struct Perform {\n"
+            + "        \(hiddenAccess.modifier)let _mocksmithMock: \(mockType)\(performSection)\n"
             + "    }\n\n"
-            + "    \(access)\(isolation)func given() -> Given { Given(_mocksmithMock: self) }\n"
-            + "    \(access)\(isolation)func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }\n"
-            + "    \(access)\(isolation)func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }\n"
-            + "    \(access)\(isolation)func perform() -> Perform { Perform(_mocksmithMock: self) }\n"
-            + "    \(access)\(isolation)func orderExpectations(in order: Mocksmith::InOrder) -> OrderExpect {\n"
+            + "    \(access.modifier)\(isolation)func given() -> Given { Given(_mocksmithMock: self) }\n"
+            + "    \(access.modifier)\(isolation)func _mocksmithCalls() -> Calls { Calls(_mocksmithMock: self) }\n"
+            + "    \(access.modifier)\(isolation)func _mocksmithState() -> MockState { MockState(_mocksmithMock: self) }\n"
+            + "    \(access.modifier)\(isolation)func perform() -> Perform { Perform(_mocksmithMock: self) }\n"
+            + "    \(access.modifier)\(isolation)func orderExpectations(in order: Mocksmith::InOrder) -> OrderExpect {\n"
             + "        OrderExpect(_mocksmithMock: self, _mocksmithOrder: order)\n"
             + "    }\n"
-            + "    \(access)\(isolation)func verification(\n"
+            + "    \(access.modifier)\(isolation)func verification(\n"
             + "        count: Mocksmith::Count,\n"
             + "        report: @escaping (Mocksmith::VerificationResult) -> Swift::Void\n"
             + "    ) -> Verify { Verify(_mocksmithMock: self, _mocksmithCount: count, _mocksmithReport: report) }\n"
-            + "    \(access)\(isolation)func resetMock(_ scopes: Mocksmith::MockScope...) {\(resetSection)\(needsGenericRegistry ? "\n        _genericMockRegistry.reset(scopes)" : "")\n    }"
+            + "    \(access.modifier)\(isolation)func resetMock(_ scopes: Mocksmith::MockScope...) {\(resetSection)\(needsGenericRegistry ? "\n        _genericMockRegistry.reset(scopes)" : "")\n    }"
             + staticDSL
             + witnessSection + "\n}"
     }

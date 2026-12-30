@@ -76,26 +76,21 @@ struct AliasRecord {
     let unit: Int
 }
 
-enum AccessLevel: String {
-    case internalAccess = "internal"
-    case package
-    case `public`
-
+extension AccessLevel {
+    /// The access that the mock of a protocol has, where nothing stated means internal.
     static func read(from record: ProtocolRecord, units: [SourceUnit]) throws -> Self {
-        let modifiers = Set(record.declaration.modifiers.map(\.name.text))
-        if modifiers.contains("private") || modifiers.contains("fileprivate") {
-            throw GeneratorError.source(
-                units[record.unit].location(of: record.declaration),
-                "@Mockable build plugin generation requires an internal, package, or public top-level protocol"
-            )
+        switch Self(record.declaration.modifiers) {
+            case .private,
+                 .fileprivate:
+                throw GeneratorError.source(
+                    units[record.unit].location(of: record.declaration),
+                    "@Mockable build plugin generation requires an internal, package, or public top-level protocol"
+                )
+            case .internal,
+                 nil: .internal
+            case .package: .package
+            case .public: .public
         }
-        if modifiers.contains("public") {
-            return .public
-        }
-        if modifiers.contains("package") {
-            return .package
-        }
-        return .internalAccess
     }
 }
 
@@ -122,7 +117,7 @@ enum InheritedDeclaration {
     case protocolDecl(ProtocolRecord)
     case alias(AliasRecord)
     /// A protocol of Swift or Foundation whose requirements no mock needs.
-    case marker(String)
+    case marker(Marker)
 }
 
 enum ResolvedDeclaration: Hashable {
@@ -134,7 +129,7 @@ enum ResolvedDeclaration: Hashable {
 struct InheritanceClosure {
     private(set) var protocols: [ProtocolRecord] = []
     private(set) var aliases: [AliasRecord] = []
-    private(set) var markers = Set<String>()
+    private(set) var markers = Set<Marker>()
     /// Whether requirements declared at the end of this closure are isolated to a
     /// global actor, which Swift also infers from inherited protocols.
     private(set) var isGlobalActorIsolated = false
@@ -143,7 +138,7 @@ struct InheritanceClosure {
 
     init() {}
 
-    init(marker: String) {
+    init(marker: Marker) {
         markers = [marker]
     }
 
@@ -217,7 +212,8 @@ struct FlattenedProtocol {
     let aliases: [AliasRecord]
     /// The source text of each requirement.
     let members: [String]
-    let markers: Set<String>
+    /// In the order in which generated protocols list them.
+    let markers: [Marker]
     let attributes: [AttributeSyntax]
     let whereRequirements: [String]
 }
@@ -476,7 +472,7 @@ final class Scanner {
             }
             let access = try AccessLevel.read(from: root, units: units)
             let closure = try inheritanceClosure(of: root)
-            if access != .internalAccess {
+            if access != .internal {
                 exposedRecords[units[root.unit].path, default: []] += closure.protocols
             }
             if access == .public {
@@ -503,7 +499,7 @@ final class Scanner {
                 imports: imports(
                     of: contributingUnits[path] ?? [],
                     exposing: exposedRecords[path] ?? [],
-                    mockAccess: publicPaths.contains(path) ? .public : exposedRecords[path] == nil ? .internalAccess : .package
+                    mockAccess: publicPaths.contains(path) ? .public : exposedRecords[path] == nil ? .internal : .package
                 )
             )
             // Locations may move without changing the input, so keep the fresh warnings.
@@ -956,7 +952,7 @@ final class Scanner {
             }
             let recordClosure = try inheritanceClosure(of: record)
             isGlobalActorIsolated = isGlobalActorIsolated || recordClosure.isGlobalActorIsolated
-            let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains("Actor")
+            let isIsolated = recordClosure.isGlobalActorIsolated || recordClosure.markers.contains(.actor)
             let recordMembers: [MemberBlockItemSyntax] = declaration.memberBlock.members.filter { !bindings.isBinding($0.decl) }
             let synchronousKeys = Set(recordMembers.filter { !isAsyncFunction($0.decl) }.map(key))
             for member in recordMembers {
@@ -1000,7 +996,7 @@ final class Scanner {
             }
         }
 
-        let isActor = closure.markers.contains("Actor")
+        let isActor = closure.markers.contains(.actor)
         let members = memberOrder.compactMap { key -> String? in
             guard let member = membersByKey[key]?.member else {
                 return nil
@@ -1017,7 +1013,7 @@ final class Scanner {
             records: protocols.map(\.record),
             aliases: closure.aliases,
             members: members,
-            markers: closure.markers,
+            markers: Marker.allCases.filter(closure.markers.contains),
             attributes: attributes,
             whereRequirements: whereRequirements + bindings.inferredRequirements
         )
@@ -1072,7 +1068,7 @@ final class Scanner {
             case let .protocolDecl(record): try inheritanceClosure(of: record)
             case let .alias(record): try inheritanceClosure(of: record)
             case let .marker(marker):
-                if let message = unsupportedInheritance(of: marker, by: name) {
+                if let message = marker.unsupportedInheritance(by: name) {
                     throw GeneratorError.source(units[unit].location(of: reference.syntax), message)
                 } else {
                     InheritanceClosure(marker: marker)
@@ -1119,8 +1115,8 @@ final class Scanner {
         } else {
             candidates = []
         }
-        if candidates.isEmpty, markerNames.contains(reference.name), reference.module.map(markerModules.contains) ?? true {
-            return .marker(reference.name)
+        if candidates.isEmpty, let marker = Marker(rawValue: reference.name), reference.module.map(markerModules.contains) ?? true {
+            return .marker(marker)
         }
         func failure(_ message: String) -> GeneratorError {
             .source(units[unit].location(of: reference.syntax), message)
@@ -1202,8 +1198,8 @@ final class Scanner {
     }
 
     private func references(in type: TypeSyntax, unit: Int, inheritedBy name: String) throws -> [TypeReference] {
-        if type.is(SuppressedTypeSyntax.self), let marker = markerName(type) {
-            return [.init(module: nil, name: marker, hasGenericArguments: false, syntax: type)]
+        if type.is(SuppressedTypeSyntax.self), let marker = Marker(type) {
+            return [.init(module: nil, name: marker.rawValue, hasGenericArguments: false, syntax: type)]
         }
         if let composition = type.as(CompositionTypeSyntax.self) {
             return try composition.elements.flatMap { try references(in: $0.type, unit: unit, inheritedBy: name) }
@@ -1250,8 +1246,8 @@ final class Scanner {
             protocolSource: declaration.description,
             mockType: mockName(for: root.id.name),
             conformanceType: root.declaration.name.trimmedDescription,
-            access: access == .internalAccess ? "" : access.rawValue + " ",
-            isActor: flattened.markers.contains("Actor")
+            access: access == .internal ? nil : access,
+            isActor: flattened.markers.contains(.actor)
         )
         func generator(for declaration: ProtocolDeclSyntax) -> MockGenerator {
             MockGenerator(
@@ -1310,7 +1306,7 @@ final class Scanner {
         let attributeLines = flattened.attributes.map(\.trimmedDescription)
         let carrierName = "__MocksmithResolved_\(sanitize(targetModule))_\(sanitize(root.id.name))"
         let primary = root.declaration.primaryAssociatedTypeClause?.trimmedDescription ?? ""
-        let inherited = markerOrder.filter(flattened.markers.contains)
+        let inherited = flattened.markers.map(\.rawValue)
         let inheritance = inherited.isEmpty ? "" : ": " + inherited.joined(separator: ", ")
         let whereClause = flattened.whereRequirements.isEmpty
             ? ""

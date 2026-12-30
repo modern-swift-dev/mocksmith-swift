@@ -14,7 +14,7 @@ struct SubscriptMember {
     let declaration: SubscriptDeclSyntax
     let kind: Kind
     let index: Int
-    let access: String
+    let access: AccessLevel?
     let parameters: [ParameterInfo]
     let witnessParameters: FunctionParameterClauseSyntax
     let valueType: String
@@ -55,7 +55,7 @@ struct SubscriptMember {
         declaration: SubscriptDeclSyntax,
         kind: Kind,
         index: Int,
-        access: String,
+        access: AccessLevel?,
         replacements: [String: String],
         mockType: String,
         factoryIsolation: String
@@ -162,17 +162,13 @@ struct SubscriptMember {
         let recorded = parameters.map { "\($0.external):\($0.type)" }
         let name = kind == .get ? "subscriptGet" : "subscriptSet"
         return Set([recorded, isTransient ? countOnlyLabels(parameters) : recorded].map { arguments in
-            canonicalizeGenerics(genericNames, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
+            canonicalizeGenerics(generics.names, in: "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)")
         })
     }
 
     /// Overloads with equal helper keys are told apart by this type.
     var resultKey: String {
-        canonicalizeGenerics(genericNames, in: valueType)
-    }
-
-    private var genericNames: [String] {
-        (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
+        canonicalizeGenerics(generics.names, in: valueType)
     }
 
     var registrySetup: String {
@@ -194,7 +190,7 @@ struct SubscriptMember {
         true
     }
 
-    static func make(_ declaration: SubscriptDeclSyntax, index: Int, access: String, replacements: [String: String], mockType: String, factoryIsolation: String) -> [Self] {
+    static func make(_ declaration: SubscriptDeclSyntax, index: Int, access: AccessLevel?, replacements: [String: String], mockType: String, factoryIsolation: String) -> [Self] {
         guard isSupported(declaration) else {
             return []
         }
@@ -244,7 +240,7 @@ struct SubscriptMember {
         }
         let fields = parameters.map { ($0.local, $0.type) } + (kind == .set ? [("newValue", valueType)] : [])
         let prefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "    " + $0 }.joined(separator: "\n") + "\n"
-        return prefix + "    \(access)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + fields.map { "        let \($0.0): \($0.1)" }.joined(separator: "\n") + "\n    }"
+        return prefix + "    \(access.modifier)\(factoryIsolation)struct \(argumentsType): ~Copyable {\n" + fields.map { "        let \($0.0): \($0.1)" }.joined(separator: "\n") + "\n    }"
     }
 
     var specificity: String {
@@ -342,7 +338,7 @@ struct SubscriptMember {
             .joined(separator: " ")
         let witnessValueType = rewriteType(declaration.returnClause.type, replacements: replacements, mockType: mockType)
         let prefix = availability.isEmpty ? "" : availability + "\n"
-        return prefix + witnessAttributes + "    \(access)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(genericClause)\(parameterClause) -> \(witnessValueType) \(whereClause){\n        \(getter)\(setter)\n    }"
+        return prefix + witnessAttributes + "    \(access.modifier)\(modifiers.isEmpty ? "" : modifiers + " ")subscript\(genericClause)\(parameterClause) -> \(witnessValueType) \(whereClause){\n        \(getter)\(setter)\n    }"
     }
 
     var givenFactory: String {
@@ -457,20 +453,12 @@ struct SubscriptMember {
         let source = isStatic
             ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in Mocksmith::StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"
-        let matches = isTransient
-            ? "\(channelReference).matchesInvocation(sequence: sequence)"
-            : "\(channelReference).matchesInvocation(sequence: sequence, matching: \(matcherClosure))"
         return declaration(
             "\(signature)(\(factoryArguments(arguments, inferred: isTransient ? [] : recordedNames)))\(whereClause)",
-            body: """
-            \(registryResolution)_mocksmithOrder._append(
-                \(source),
-                member: "\(displayName)",
-                isRecorded: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference).matchesInvocation(sequence: sequence) },
-                matches: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(matches) },
-                markVerified: { \(orderCapture(usesRegistry: usesRegistry))sequence in \(channelReference)._mocksmithMarkVerified(sequence: sequence) }
-            )
-            """,
+            body: registryResolution + orderAppend(
+                source: source, displayName: displayName, channel: channelReference,
+                usesRegistry: usesRegistry, matcher: isTransient ? nil : matcherClosure
+            ),
             usesMatchers: !isTransient
         )
     }
@@ -523,7 +511,7 @@ struct SubscriptMember {
         let attributePrefix = attribute.map { "        \($0)\n" } ?? ""
         return (availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n")
             + attributePrefix
-            + "        \(access)\(factoryIsolation)\(signature) {\n            \(setup)\(body)\n        }"
+            + "        \(access.modifier)\(factoryIsolation)\(signature) {\n            \(setup)\(body)\n        }"
     }
 
     var packMatcherSetup: String {
