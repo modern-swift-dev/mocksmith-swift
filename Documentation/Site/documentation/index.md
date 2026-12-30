@@ -9,7 +9,7 @@ Documentation
 
 # Build a mock from your protocol
 
-The guides cover package setup and the core call workflow. The generated API reference documents every public declaration in each library product.
+The guides cover package setup and the core call workflow. The generated API reference covers each library product. It omits the `will…` and `then…` stubbing methods, which the [README lists](https://github.com/modern-swift-dev/mocksmith-swift#stubbing-methods).
 
 ## Guides
 

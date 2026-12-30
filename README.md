@@ -75,6 +75,8 @@ Incremental builds compare snapshots of the declaration sources that resolution 
 
 On macOS, the plugin runs the bundled universal generator as a prebuild command. This avoids an Xcode issue that hashes per-target build commands in dictionary order, invalidating the build description even when no inputs changed. Only generated Swift files go into the prebuild output directory; the generation cache stays outside it. Other hosts build the generator from source and use a regular build command. The generator receives every reachable source module, but reads only those that inherited-protocol resolution reaches through imports.
 
+With `--build-system native` on macOS, SwiftPM may not rerun the prebuild command when only file contents change, so tests can pass against stale mocks. Use the default build system, or set `MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1` to build the generator from source.
+
 ### Supported versions
 
 The package supports Swift 6.4 on Linux and iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
@@ -103,7 +105,7 @@ Build an importable DocC bundle locally with a stable release version:
 make docs-release VERSION=1.0.1
 ```
 
-This creates `build/Mocksmith-Documentation-1.0.1.zip`. New GitHub releases include the same ZIP, containing `Mocksmith.doccarchive`, `MocksmithCombine.doccarchive`, `MocksmithTesting.doccarchive`, and `MocksmithXCTest.doccarchive` beneath a versioned top-level folder. Download and unzip the release asset, then open any `.doccarchive` in Xcode; it appears in Xcode's Imported Documentation browser.
+This creates `build/Mocksmith-Documentation-1.0.1.zip`, containing `Mocksmith.doccarchive`, `MocksmithCombine.doccarchive`, `MocksmithTesting.doccarchive`, and `MocksmithXCTest.doccarchive` beneath a versioned top-level folder. Unzip it, then open any `.doccarchive` in Xcode; it appears in Xcode's Imported Documentation browser.
 
 For progressive, runnable examples covering basic through advanced mocking, see the
 [samples guide](samples/README.md) or the site's [examples](https://modern-swift-dev.github.io/docs/mocksmith-swift/examples/).
@@ -164,7 +166,7 @@ Given(service).load(.any)
     .thenReturn(fresh)
 ```
 
-Throwing `Void` members use `willSucceed`/`thenSucceed`; transient noncopyable members use `willProduce`/`thenProduce`. When registrations overlap, the matcher with the most non-`.any` parameters wins; the newest registration wins a tie.
+[Stubbing methods](#stubbing-methods) lists what each member offers. When registrations overlap, the matcher with the most non-`.any` parameters wins; the newest registration wins a tie.
 
 Answers compute each outcome from the current invocation arguments and can be mixed with fixed outcomes:
 
@@ -179,7 +181,7 @@ Given(service).fetch(.any).willAnswer { key in
 }
 ```
 
-Synchronous answers receive normal arguments plus any nonescaping callbacks. Async answers receive only recordable arguments, and execute outside the mock's lock. Throwing answers use Swift's ordinary `throws` closure type; typed-throws witnesses still reject errors outside their declared failure type. `willAnswer` is available for property getters and argumentless members, including throwing `Void` methods; it is omitted for `rethrows` members and parameter packs. Noncopyable answer arguments are borrowed.
+Synchronous answers receive normal arguments plus any nonescaping callbacks. Async answers receive only recordable arguments, and execute outside the mock's lock. Throwing answers use Swift's ordinary `throws` closure type; typed-throws witnesses still reject errors outside their declared failure type. Noncopyable answer arguments are borrowed.
 
 Recording, matchers, and `Perform` actions run where the requirement itself runs, before the call returns or suspends. For async requirements of `@MainActor`, other global-actor, and `Actor` protocols that is the mock's actor, so calls started in order from it are recorded in order. An async requirement without isolation leaves the caller's actor, as Swift does for any such function, unless it is `nonisolated(nonsending)`.
 
@@ -208,6 +210,23 @@ control.resume(with: result)
 ```
 
 The runtime channel types now include ephemeral arguments: `MockMember<Arguments, Ephemeral, Output>` and `TransientMockMember<Arguments, Ephemeral, Output>`. Direct runtime users should pass `Void` when no nonescaping callback payload exists.
+
+### Stubbing methods
+
+`Given` offers these methods for functions, property getters, and subscript getters. A `will…` method registers the first outcomes, and `then…` methods append to them. "Noncopyable" means a member on the [noncopyable channel](#noncopyable-requirements).
+
+| Methods | Outcome | Available for |
+| --- | --- | --- |
+| `willReturn`, `thenReturn` | Returns the values in order. | Members that return a value and `async` `Void` members, except noncopyable ones. |
+| `willSucceed`, `thenSucceed` | Returns normally. | `Void` members that are throwing, or `async` and not noncopyable. |
+| `willThrow`, `thenThrow` | Throws the errors in order. | Members with `throws`, typed or untyped. |
+| `willResolve`, `thenResolve` | Returns or throws each `Result` in order. | Throwing members, except noncopyable ones. |
+| `willProduce`, `thenProduce` | Calls each closure for a new result. | Noncopyable members that return a value. |
+| `willAnswer`, `thenAnswer` | Computes the outcome from the call's arguments. | Members with any method above, except `rethrows` members, parameter packs, and synchronous throwing `Void` subscripts. |
+| `willSuspend`, `thenSuspend` | Leaves the call pending until you resume it. | `async` members, except noncopyable and `rethrows` ones. |
+| `willPublish` | Returns a publisher that you control. It has no `then…` form. | Synchronous, nonthrowing members that return `AnyPublisher`, with [MocksmithCombine](#combine-publishers). |
+
+Setters have none of these methods, and neither do `Void` members that are synchronous and nonthrowing, `rethrows`, or nonthrowing and noncopyable. `Given` alone lets those calls succeed; use `Perform` to run code for them. `Void` here means a result written as `Void` or `()`, or omitted; stub a type alias of `Void` as a value, with `willReturn(())`.
 
 ## Matching, capture, and reset
 
@@ -323,6 +342,8 @@ Given(mock).subscriptSet(.value("answer"), value: .value(43))
 Verify(ServiceMock.self, 1).make(.value(2))
 Verify(mock, 1).subscriptGet(.value("answer"))
 ```
+
+Subscript selectors use the parameter names as labels, even where Swift has none: `subscript(i: Int)` is called as `mock[1]` but selected with `subscriptGet(i:)`. Declare `subscript(_ i: Int)` for an unlabelled selector. A protocol can't declare both `subscript(i: Int)` and `subscript(i i: Int)`; rename one of the parameters.
 
 Static state is isolated by concrete mock metatype and generic specialization. Required initializers construct without stubbing, record their arguments, and can be checked with `Verify(mock).initializer(...)`. Generic initializers and value-pack initializers use the same typed verification selector.
 
@@ -469,6 +490,8 @@ import ExternalServices
 @Mockable
 protocol LocalService: ExternalServices.Service {}
 ```
+
+A parent file's `#if` around an `import` is evaluated with the child target's compilation flags. If only the parent's target defines the flag, the mock can't see the module, so import it in the child's file.
 
 Inherited mocks must be unconditional, top-level `internal`, `package`, or `public` protocols, and their requirement types must be visible from generated source. Parent protocols from another package must be `public`. Use `@Mockable(.macro)` for `private`, `fileprivate`, nested, or conditional direct protocols.
 

@@ -38,7 +38,7 @@ Every sample follows the same three steps:
 
 `Perform` adds side effects, such as invoking a callback or recording a value. `resetMock` selectively clears invocations, stubs, or actions.
 
-Mocks are strict. Mocksmith does not invent defaults for `Void`, optionals, properties, setters, or subscripts. Untyped throwing requirements report `MockError.unstubbed`; unstubbed nonthrowing and incompatible typed-throwing requirements stop with a precondition failure because their signatures cannot return a framework error.
+Mocks are strict unless they opt into [default results](../README.md#strict-behavior) for `Void` and optionals. Untyped throwing requirements report `MockError.unstubbed`; unstubbed nonthrowing and incompatible typed-throwing requirements stop with a precondition failure because their signatures cannot return a framework error.
 
 ## Learning order
 
@@ -51,6 +51,7 @@ Mocks are strict. Mocksmith does not invent defaults for `Void`, optionals, prop
 7. [`07_InheritedProtocolsTests.swift`](Tests/07_InheritedProtocolsTests.swift) — build-plugin mocks for inherited protocols and composition aliases.
 8. [`08_NoncopyableTests.swift`](Tests/08_NoncopyableTests.swift) — transient producers and count-only verification for noncopyable values.
 9. [`09_XCTestAdapterTests.swift`](Tests/09_XCTestAdapterTests.swift) — the same public DSL with XCTest.
+10. [`10_ControllersAndStateTests.swift`](Tests/10_ControllersAndStateTests.swift) — property state, `Result` outcomes, and call-history assertions.
 
 ## Deliberately non-runnable failures
 

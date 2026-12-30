@@ -154,6 +154,6 @@ temperature(for: "Toronto")
 
 1 matching call
 
-Mocks are strict by default. An unstubbed throwing member reports `MockError.unstubbed`. Nonthrowing members stop because their signatures have no legal error result. For setup-heavy tests, pass `defaults: .voidAndOptional` to relax only unstubbed nonthrowing `Void` and optional results.
+Mocks are strict by default. An unstubbed member declared `throws` without an error type reports `MockError.unstubbed`. Nonthrowing members, and those whose typed error can't be `MockError`, stop because their signatures have no legal error result. For setup-heavy tests, pass `defaults: .voidAndOptional` to relax only unstubbed nonthrowing `Void` and optional results.
 
 [Continue to the examples](/docs/mocksmith-swift/examples/) for matchers, call sequences, and property state.

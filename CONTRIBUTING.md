@@ -14,10 +14,13 @@ python3 Scripts/test-xcode-build-cache.py
 Commit the rebuilt artifact with its source changes. The bundle records source hashes, dependency revisions, compiler information, and licenses. CI only runs on Linux, so before merging, compare the bundled generator's output for this package's plugin targets with a generator built from source:
 
 ```bash
+MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator
 python3 Scripts/compare-generators.py Tools/MocksmithGenerator.artifactbundle/bin/MocksmithGenerator "$(MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --show-bin-path)/MocksmithGenerator"
-``` The packaging script bootstraps from source even when the bundle does not exist.
+```
 
-`make test-scripts` runs these and the other generator and build plugin script tests. The pre-commit hook installed by `make setup` runs `Scripts/build-generator-artifact.sh --check` when a commit changes the artifact's fingerprinted inputs.
+The packaging script bootstraps from source even when the bundle does not exist.
+
+`make test-scripts` runs the Python scripts above, along with the other generator, installation, and build plugin tests; it does not rebuild or check the artifact. The pre-commit hook installed by `make setup` runs `Scripts/build-generator-artifact.sh --check` when a commit changes the artifact's fingerprinted inputs.
 
 For generator development without rebuilding the artifact, use `MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator` and pass that executable to `Scripts/test-generator.py`. This opt-in also uses the original build-command plugin path; do not set it for normal Xcode builds when checking cache performance. Linux builds continue to build the tool from source automatically.
 
