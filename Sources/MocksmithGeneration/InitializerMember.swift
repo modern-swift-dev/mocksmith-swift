@@ -27,7 +27,7 @@ struct InitializerMember {
     let channelType: String
     let availability: String
     let usesRegistry: Bool
-    let genericTypes: String
+    let genericTypes: [String]
     let packGenericNames: [String]
     let genericClause: String
     let whereClause: String
@@ -114,8 +114,7 @@ struct InitializerMember {
             if parameter.specifier != nil {
                 return "_ types: repeat (each \(parameter.name.text)).Type"
             }
-            let label = parameter.name.text.prefix(1).lowercased() + String(parameter.name.text.dropFirst()) + "Type"
-            return "\(label) _: \(parameter.name.text).Type"
+            return "\(typeTokenLabel(for: parameter.name.text)) _: \(parameter.name.text).Type"
         } ?? []
         let opaqueTypeTokens = parameters.indices.compactMap { position in
             opaqueNamesByPosition[position].map { "\(escapedIdentifier(plainName(parameters[position].local) + "Type")) _: \($0).Type" }

@@ -1,8 +1,9 @@
+import Foundation
 import SwiftParser
 import SwiftSyntax
 
 /// An identifier's name without the backticks that may surround it.
-func plainName(_ identifier: String) -> String {
+package func plainName(_ identifier: String) -> String {
     guard identifier.count > 2, identifier.hasPrefix("`"), identifier.hasSuffix("`") else {
         return identifier
     }
@@ -22,6 +23,26 @@ func argumentLabel(_ localName: String) -> String {
     return isKeywordOrIdentifier ? name : "`\(name)`"
 }
 
+/// The name of the mock that a protocol named `protocolName` generates.
+package func mockName(for protocolName: String) -> String {
+    escapedIdentifier(plainName(protocolName) + "Mock")
+}
+
+/// The start of a member's channel names. Characters that only a raw identifier
+/// can contain are replaced; the member's index keeps the full names unique.
+func channelNamePrefix(for memberName: String) -> String {
+    let prefix = "_mock_" + plainName(memberName)
+    guard !prefix.isValidSwiftIdentifier(for: .variableName) else {
+        return prefix
+    }
+    return String(prefix.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "_" })
+}
+
+/// Escapes text that generated code places inside a string literal.
+func escapedForStringLiteral(_ text: String) -> String {
+    text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+}
+
 /// The name of each parameter in generated code. A parameter keeps its declared
 /// name unless that name is missing, repeated, `reserved`, or would hide a generic
 /// parameter; it is then named after its position.
@@ -33,7 +54,7 @@ func localParameterNames(
 ) -> [String] {
     // `self` would hide the mock inside its own witness, and `inout`, `let`, and
     // `var` are the only keywords that cannot label a tuple element.
-    let reserved = reserved.union(genericParameters?.parameters.map(\.name.text) ?? []).union(["_", "self", "Self", "inout", "let", "var"])
+    let reserved = reserved.union(genericParameters?.parameters.map { plainName($0.name.text) } ?? []).union(["_", "self", "Self", "inout", "let", "var"])
     let declared = parameters.map { plainName(($0.secondName ?? $0.firstName).text) }
     return declared.enumerated().map { position, name in
         if !reserved.contains(name), declared.filter({ $0 == name }).count == 1 {

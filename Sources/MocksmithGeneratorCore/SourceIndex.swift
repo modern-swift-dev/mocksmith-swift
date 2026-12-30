@@ -107,7 +107,7 @@ struct SourceSnapshot: Codable, Equatable {
     }
 }
 
-/// Names that follow a `protocol` or `typealias` keyword anywhere in `source`,
+/// Names, without backticks, that follow a `protocol` or `typealias` keyword anywhere in `source`,
 /// a superset of its top-level protocol and alias declarations found without
 /// parsing. Returns nil when a comment follows a keyword, since the declared
 /// name cannot then be read lexically.
@@ -133,27 +133,24 @@ func declaredNames(in source: String) -> Set<String>? {
                 if bytes[position] == UInt8(ascii: "/") {
                     return nil
                 }
+                let isEscaped = bytes[position] == UInt8(ascii: "`")
                 // Other text right after the keyword makes it part of a longer token.
-                guard position > index else {
+                guard position > index || isEscaped else {
                     continue
                 }
-                let isEscaped = bytes[position] == UInt8(ascii: "`")
                 let nameStart = isEscaped ? position + 1 : position
                 var nameEnd = nameStart
-                while nameEnd < bytes.count, isIdentifierByte(bytes[nameEnd]) {
+                while nameEnd < bytes.count, isEscaped ? ![0x60, 0x0A, 0x0D].contains(bytes[nameEnd]) : isIdentifierByte(bytes[nameEnd]) {
                     nameEnd += 1
                 }
                 guard nameEnd > nameStart else {
                     continue
                 }
-                // Identifier runs start and end next to ASCII bytes, so they always decode.
+                // Names start and end next to ASCII bytes, so they always decode.
                 guard let name = String(bytes: UnsafeBufferPointer(rebasing: bytes[nameStart ..< nameEnd]), encoding: .utf8) else {
                     return nil
                 }
                 names.insert(name)
-                if isEscaped {
-                    names.insert("`\(name)`")
-                }
             }
         }
         return names

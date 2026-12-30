@@ -1,17 +1,12 @@
+import MocksmithGeneration
 import SwiftSyntax
-
-/// A module name as the build system spells it: without the backticks a source
-/// file may write around it.
-func unescapedName(_ token: TokenSyntax) -> String {
-    token.identifier?.name ?? token.text
-}
 
 func importedModuleNames(in statements: CodeBlockItemListSyntax, exportedOnly: Bool) -> Set<String> {
     var names = Set<String>()
     for item in statements {
         if let declaration = item.item.as(ImportDeclSyntax.self) {
             if !exportedOnly || hasAttribute(named: "_exported", in: declaration.attributes),
-               let name = declaration.path.first.map({ unescapedName($0.name) }) {
+               let name = declaration.path.first.map({ plainName($0.name.text) }) {
                 names.insert(name)
             }
         } else if let conditional = item.item.as(IfConfigDeclSyntax.self) {
@@ -32,7 +27,7 @@ func importStatements(
 ) -> CodeBlockItemListSyntax {
     CodeBlockItemListSyntax(statements.compactMap { item -> CodeBlockItemSyntax? in
         if let declaration = item.item.as(ImportDeclSyntax.self) {
-            return declaration.path.first.map { unescapedName($0.name) } == module ? nil : item
+            return declaration.path.first.map { plainName($0.name.text) } == module ? nil : item
         }
         guard var conditional = item.item.as(IfConfigDeclSyntax.self) else {
             return nil

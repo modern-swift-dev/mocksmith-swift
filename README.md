@@ -35,6 +35,8 @@ Then add `Mocksmith`, exactly one runner adapter, and the build plugin. Attach t
 
 `@Mockable` defaults to `.buildPlugin`. The plugin generates complete mocks as Swift source before compilation, avoiding repeated compiler macro expansion of their implementations. It also resolves inherited protocols and composition aliases from the target and its reachable SwiftPM source dependencies.
 
+A mock is named after its protocol: `Service` generates `ServiceMock`. Backticks stay only where the new name needs them, so `` `Type` `` generates `TypeMock` and `` `Weather Service` `` generates `` `Weather ServiceMock` ``.
+
 The plugin must be attached to the target that declares each protocol, including SwiftPM dependency targets built from an Xcode app and [targets of an Xcode project](#xcode-projects). The default requires unconditional, top-level `internal`, `package`, or `public` protocols whose requirement types are accessible from the generated source file.
 
 When migrating existing direct mocks, add the plugin to their declaring targets. For `private`, `fileprivate`, nested, or conditional direct protocols, explicitly opt into compiler macro expansion with `@Mockable(.macro)`:

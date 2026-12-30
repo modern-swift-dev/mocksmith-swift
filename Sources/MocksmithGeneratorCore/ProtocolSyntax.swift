@@ -173,30 +173,30 @@ func memberKey(_ declaration: DeclSyntax) -> String {
     }()
 
     if let value = declaration.as(AssociatedTypeDeclSyntax.self) {
-        return "associatedtype:\(value.name.text)"
+        return "associatedtype:\(plainName(value.name.text))"
     }
     if let value = declaration.as(TypeAliasDeclSyntax.self) {
-        return "typealias:\(value.name.text)"
+        return "typealias:\(plainName(value.name.text))"
     }
     if let value = declaration.as(VariableDeclSyntax.self),
        let name = value.bindings.first?.pattern.as(IdentifierPatternSyntax.self)?.identifier.text {
-        return "property:\(staticPrefix)\(name)"
+        return "property:\(staticPrefix)\(plainName(name))"
     }
     if let value = declaration.as(FunctionDeclSyntax.self) {
         let parameters = value.signature.parameterClause.parameters.map {
-            "\($0.firstName.text):\($0.type.trimmedDescription)"
+            "\(plainName($0.firstName.text)):\($0.type.trimmedDescription)"
         }.joined(separator: ",")
-        return "function:\(staticPrefix)\(value.name.text)\(value.genericParameterClause?.trimmedDescription ?? "")(\(parameters))\(value.signature.effectSpecifiers?.trimmedDescription ?? "")\(value.signature.returnClause?.trimmedDescription ?? "")\(value.genericWhereClause?.trimmedDescription ?? "")"
+        return "function:\(staticPrefix)\(plainName(value.name.text))\(value.genericParameterClause?.trimmedDescription ?? "")(\(parameters))\(value.signature.effectSpecifiers?.trimmedDescription ?? "")\(value.signature.returnClause?.trimmedDescription ?? "")\(value.genericWhereClause?.trimmedDescription ?? "")"
     }
     if let value = declaration.as(SubscriptDeclSyntax.self) {
         let parameters = value.parameterClause.parameters.map {
-            "\($0.firstName.text):\($0.type.trimmedDescription)"
+            "\(plainName($0.firstName.text)):\($0.type.trimmedDescription)"
         }.joined(separator: ",")
         return "subscript:\(staticPrefix)\(value.genericParameterClause?.trimmedDescription ?? "")(\(parameters))\(value.returnClause.trimmedDescription)\(value.genericWhereClause?.trimmedDescription ?? "")"
     }
     if let value = declaration.as(InitializerDeclSyntax.self) {
         let parameters = value.signature.parameterClause.parameters.map {
-            "\($0.firstName.text):\($0.type.trimmedDescription)"
+            "\(plainName($0.firstName.text)):\($0.type.trimmedDescription)"
         }.joined(separator: ",")
         return "initializer:\(value.genericParameterClause?.trimmedDescription ?? "")(\(parameters))\(value.signature.effectSpecifiers?.trimmedDescription ?? "")\(value.genericWhereClause?.trimmedDescription ?? "")"
     }

@@ -19,7 +19,7 @@ public struct ResolvedMockableMacro: PeerMacro {
               case let .argumentList(arguments) = node.arguments,
               let type = arguments.first?.expression.as(MemberAccessExprSyntax.self),
               type.declName.baseName.text == "self",
-              let conformance = type.base?.trimmedDescription,
+              let base = type.base,
               let accessArgument = arguments.first(where: { $0.label?.text == "access" }),
               let accessExpression = accessArgument.expression.as(MemberAccessExprSyntax.self) else {
             diagnose("@_MocksmithResolved received invalid generated input", at: declaration, in: context)
@@ -39,11 +39,12 @@ public struct ResolvedMockableMacro: PeerMacro {
         let inherited = protocolDecl.inheritanceClause?.inheritedTypes.map {
             $0.type.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
         } ?? []
-        let mockType = conformance.split(separator: ".").last.map(String.init) ?? conformance
+        let conformance = base.trimmedDescription
+        let protocolName = base.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? conformance
         let generator = MockGenerator(
             protocolDecl: protocolDecl,
             isActor: inherited.contains("Actor"),
-            mockType: mockType + "Mock",
+            mockType: mockName(for: protocolName),
             conformanceType: conformance,
             access: access
         )

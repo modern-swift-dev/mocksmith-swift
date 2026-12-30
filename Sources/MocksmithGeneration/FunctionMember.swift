@@ -42,7 +42,7 @@ struct FunctionMember {
     let genericClause: String
     let whereClause: String
     private let generics: GenericParameters
-    let genericTypes: String
+    let genericTypes: [String]
     let packGenericNames: [String]
     let channelType: String
     let matcherDeclarations: String
@@ -71,7 +71,7 @@ struct FunctionMember {
         let signature = declaration.signature
         let declaredParameters = Array(signature.parameterClause.parameters)
         name = declaration.name.text
-        channelName = "_mock_\(name.replacingOccurrences(of: "`", with: ""))_\(index)"
+        channelName = "\(channelNamePrefix(for: name))_\(index)"
         displayName = memberDisplayName(name, labels: declaredParameters.map(\.firstName.text))
 
         var opaqueNamesByPosition: [Int: String] = [:]

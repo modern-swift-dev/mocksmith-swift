@@ -124,11 +124,11 @@ func answerIsolation(isAsync: Bool) -> String {
     isAsync ? "nonisolated(nonsending) " : ""
 }
 
-/// Names a member in errors and messages as Swift does, such as `fetch(id:)`, without backticks. A member
-/// without parameters keeps its plain name.
+/// Names a member in errors and messages as Swift does, such as `fetch(id:)`, without backticks and
+/// escaped for a string literal. A member without parameters keeps its plain name.
 func memberDisplayName(_ name: String, labels: [String]) -> String {
-    let arguments = labels.isEmpty ? "" : "(" + labels.map { "\($0):" }.joined() + ")"
-    return (name + arguments).replacingOccurrences(of: "`", with: "")
+    let arguments = labels.isEmpty ? "" : "(" + labels.map { "\(plainName($0)):" }.joined() + ")"
+    return escapedForStringLiteral(plainName(name) + arguments)
 }
 
 /// The argument that lets a nonthrowing instance witness fall back to the mock's default policy. The
@@ -161,8 +161,8 @@ package func stableIdentifier(_ text: String) -> String {
     return String(hash, radix: 16)
 }
 
-func objectIdentifierList(_ metatypes: String) -> String {
-    let values = metatypes.split(separator: ",").map { "ObjectIdentifier(\($0.trimmingCharacters(in: .whitespaces)))" }
+func objectIdentifierList(_ types: [String]) -> String {
+    let values = types.map { "ObjectIdentifier(\($0).self)" }
     return "[\(values.joined(separator: ", "))]"
 }
 
@@ -348,6 +348,7 @@ func rewriteType(_ syntax: some SyntaxProtocol, replacements: [String: String], 
 }
 
 private final class TypeReferenceRewriter: SyntaxRewriter {
+    /// Keyed by plain name, since either spelling refers to the same type.
     let replacements: [String: String]
     let mockType: String
 
@@ -359,7 +360,7 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
 
     override func visit(_ node: IdentifierTypeSyntax) -> TypeSyntax {
         var node = node
-        if let replacement = replacements[node.name.text] ?? (node.name.text == "Self" ? mockType : nil) {
+        if let replacement = replacements[plainName(node.name.text)] ?? (node.name.text == "Self" ? mockType : nil) {
             node.name = .identifier(replacement, leadingTrivia: node.name.leadingTrivia, trailingTrivia: node.name.trailingTrivia)
         }
         return super.visit(node)
@@ -367,7 +368,7 @@ private final class TypeReferenceRewriter: SyntaxRewriter {
 
     override func visit(_ node: MemberTypeSyntax) -> TypeSyntax {
         if let base = node.baseType.as(IdentifierTypeSyntax.self), base.name.text == "Self",
-           let replacement = replacements[node.name.text] {
+           let replacement = replacements[plainName(node.name.text)] {
             return TypeSyntax(IdentifierTypeSyntax(
                 leadingTrivia: node.leadingTrivia,
                 name: .identifier(replacement),

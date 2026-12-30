@@ -20,6 +20,7 @@ struct PreparedMock {
 
 struct DeclarationID: Hashable, CustomStringConvertible {
     let module: String
+    /// Without the backticks that may surround it.
     let name: String
 
     var description: String {
@@ -279,14 +280,14 @@ final class Scanner {
             for item in unit.tree.statements {
                 if let declaration = item.item.as(ProtocolDeclSyntax.self) {
                     let record = ProtocolRecord(
-                        id: .init(module: unit.module, name: declaration.name.text),
+                        id: .init(module: unit.module, name: plainName(declaration.name.text)),
                         declaration: declaration,
                         unit: unitIndex
                     )
                     protocols[record.id, default: []].append(record)
                 } else if let declaration = item.item.as(TypeAliasDeclSyntax.self) {
                     let record = AliasRecord(
-                        id: .init(module: unit.module, name: declaration.name.text),
+                        id: .init(module: unit.module, name: plainName(declaration.name.text)),
                         declaration: declaration,
                         unit: unitIndex
                     )
@@ -588,7 +589,7 @@ final class Scanner {
             return [
                 .init(
                     module: nil,
-                    name: identifier.name.text,
+                    name: plainName(identifier.name.text),
                     hasGenericArguments: identifier.genericArgumentClause != nil
                 )
             ]
@@ -598,8 +599,8 @@ final class Scanner {
            base.genericArgumentClause == nil {
             return [
                 .init(
-                    module: unescapedName(base.name),
-                    name: member.name.text,
+                    module: plainName(base.name.text),
+                    name: plainName(member.name.text),
                     hasGenericArguments: member.genericArgumentClause != nil
                 )
             ]
@@ -620,7 +621,7 @@ final class Scanner {
             : root.declaration
         let input = MockGenerationInput(
             protocolSource: declaration.description,
-            mockType: root.declaration.name.text + "Mock",
+            mockType: mockName(for: root.id.name),
             conformanceType: root.declaration.name.trimmedDescription,
             access: access == .internalAccess ? "" : access.rawValue + " ",
             isActor: flattened.markers.contains("Actor")

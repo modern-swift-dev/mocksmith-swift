@@ -33,7 +33,7 @@ struct SubscriptMember {
     let isGeneric: Bool
     let usesRegistry: Bool
     private let generics: GenericParameters
-    let genericTypes: String
+    let genericTypes: [String]
     let packGenericNames: [String]
     let genericClause: String
     let whereClause: String

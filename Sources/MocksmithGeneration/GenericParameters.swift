@@ -5,8 +5,8 @@ import SwiftSyntax
 struct GenericParameters {
     /// The rendered `<...>` clause, or an empty string without parameters.
     let clause: String
-    /// The metatypes that select a specialization's channel, without packs.
-    let types: String
+    /// The types that select a specialization's channel, without packs.
+    let types: [String]
     let packNames: [String]
     private let names: [String]
 
@@ -21,8 +21,7 @@ struct GenericParameters {
         let rendered = parameters.map { rewriteType($0.with(\.trailingComma, nil), replacements: replacements, mockType: mockType) }
             + opaque.map { "\($0.name): \($0.constraint)" }
         clause = rendered.isEmpty ? "" : "<\(rendered.joined(separator: ", "))>"
-        types = (parameters.filter { $0.specifier == nil }.map(\.name.text) + opaque.map(\.name))
-            .map { "\($0).self" }.joined(separator: ", ")
+        types = parameters.filter { $0.specifier == nil }.map(\.name.text) + opaque.map(\.name)
         packNames = parameters.filter { $0.specifier != nil }.map(\.name.text)
         names = parameters.map(\.name.text) + opaque.map(\.name)
     }
@@ -40,28 +39,35 @@ struct GenericParameters {
     ) -> [String] {
         var usesReturningLabel = usesReturningLabel
         return names.compactMap { name in
-            let isOptional = handle.contains(name)
-            guard !inferred.contains(name), !isOptional || result.contains(name) else {
+            let plainName = plainName(name)
+            let isOptional = handle.contains(plainName)
+            guard !inferred.contains(plainName), !isOptional || result.contains(plainName) else {
                 return nil
             }
             let label: String
-            if result.contains(name), !usesReturningLabel {
+            if result.contains(plainName), !usesReturningLabel {
                 usesReturningLabel = true
                 label = "returning"
             } else {
-                label = name.prefix(1).lowercased() + String(name.dropFirst()) + "Type"
+                label = typeTokenLabel(for: name)
             }
             return "\(label) _: \(name).Type" + (isOptional ? " = \(name).self" : "")
         }
     }
 }
 
-/// The names of every type that `syntax` mentions.
+/// The label of the metatype parameter that selects the generic parameter `name`.
+func typeTokenLabel(for name: String) -> String {
+    let name = plainName(name)
+    return escapedIdentifier(name.prefix(1).lowercased() + String(name.dropFirst()) + "Type")
+}
+
+/// The plain names of every type that `syntax` mentions.
 func mentionedTypeNames(in syntax: some SyntaxProtocol?) -> Set<String> {
     TypeNameCollector.names(in: syntax, inferableOnly: false)
 }
 
-/// The names of the types that an argument of the type `syntax` determines.
+/// The plain names of the types that an argument of the type `syntax` determines.
 /// `S.Element` does not determine `S`.
 func inferableTypeNames(in syntax: some SyntaxProtocol?) -> Set<String> {
     TypeNameCollector.names(in: syntax, inferableOnly: true)
@@ -86,7 +92,7 @@ private final class TypeNameCollector: SyntaxVisitor {
     }
 
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
-        names.insert(node.name.text)
+        names.insert(plainName(node.name.text))
         return .visitChildren
     }
 
