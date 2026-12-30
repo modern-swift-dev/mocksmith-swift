@@ -152,7 +152,7 @@ struct SubscriptMember {
     /// Requirements with equal keys would declare identical helpers.
     var helperKey: String {
         let arguments = isTransient
-            ? []
+            ? countOnlyLabels(parameters)
             : parameters.map { "\($0.external):\($0.type)" } + (kind == .set ? ["value:\(valueType)"] : [])
         let name = kind == .get ? "subscriptGet" : "subscriptSet"
         return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
@@ -415,7 +415,7 @@ struct SubscriptMember {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
         if isTransient {
             return declaration(
-                "\(signature)(\(factoryArguments("")))\(whereClause)",
+                "\(signature)(\(factoryArguments(countOnlyLabels(parameters).joined(separator: ", "))))\(whereClause)",
                 body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
             )
         }
@@ -438,7 +438,7 @@ struct SubscriptMember {
 
     var orderFactory: String {
         let signature = "func \(kind == .get ? "subscriptGet" : "subscriptSet")\(genericClause)"
-        let arguments = isTransient ? "" : matcherDeclarations
+        let arguments = isTransient ? countOnlyLabels(parameters).joined(separator: ", ") : matcherDeclarations
         let source = isStatic
             ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"
             : "source: _mocksmithMock, invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations }"

@@ -43,12 +43,38 @@
             #expect(try pluginMessage(for: value.requirement) == value.message)
         }
 
+        static let noncopyableOverloads = [
+            Case(
+                requirement: "@MockNoncopyable func open(_ path: String) -> Token; @MockNoncopyable func open(_ descriptor: Int) -> Token",
+                message: overloadMessage("argument labels or result type")
+            ),
+            Case(
+                requirement: "@MockNoncopyable init(_ token: consuming Token); @MockNoncopyable init(_ socket: consuming Socket)",
+                message: overloadMessage("argument labels")
+            ),
+            Case(
+                requirement: "init<T: ~Copyable>(_ t: consuming T); init(_ t: borrowing some ~Copyable)",
+                message: overloadMessage("argument labels")
+            )
+        ]
+
+        private static func overloadMessage(_ difference: String) -> String {
+            "generated helpers for this noncopyable requirement conflict with another requirement; "
+                + "they verify calls without recording arguments, so overloads must differ in \(difference)"
+        }
+
+        @Test(arguments: noncopyableOverloads) func `diagnoses noncopyable overloads that count-only helpers cannot tell apart`(_ value: Case) throws {
+            #expect(try macroMessages(for: value.requirement) == [value.message, value.message])
+            #expect(try pluginMessage(for: value.requirement) == value.message)
+        }
+
         private func macroMessages(for requirement: String) throws -> [String] {
             let source = Parser.parse(source: "protocol Service: ~Copyable {\n    \(requirement)\n}")
             let declaration = try #require(source.statements.first?.item.as(ProtocolDeclSyntax.self))
             let context = BasicMacroExpansionContext(lexicalContext: [])
             #expect(try MockableMacro.expansion(of: "@Mockable(.macro)", providingPeersOf: declaration, in: context).isEmpty)
-            #expect(context.diagnostics.allSatisfy { $0.node.id == declaration.memberBlock.members.first?.decl.id })
+            let requirements = Set(declaration.memberBlock.members.map(\.decl.id))
+            #expect(context.diagnostics.allSatisfy { requirements.contains($0.node.id) })
             return context.diagnostics.map(\.message)
         }
 

@@ -265,6 +265,22 @@ func isNonescapingClosure(_ type: TypeSyntax) -> Bool {
     return type.is(FunctionTypeSyntax.self)
 }
 
+/// Replaces generic parameter names by position, so declarations that differ only in those names compare equal.
+func canonicalizeGenerics(_ names: [String], in source: String) -> String {
+    names.enumerated().reduce(source) { result, name in
+        result.replacingOccurrences(
+            of: "\\b\(NSRegularExpression.escapedPattern(for: name.element))\\b",
+            with: "_Generic\(name.offset)",
+            options: .regularExpression
+        )
+    }
+}
+
+/// Count-only helpers take no matchers, but keep argument labels to tell overloads apart.
+func countOnlyLabels(_ parameters: [ParameterInfo]) -> [String] {
+    parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }
+}
+
 func rewriteType(_ syntax: some SyntaxProtocol, replacements: [String: String], mockType: String) -> String {
     // Only the rewritten text is used; rebuilding the enclosing declaration is unnecessary.
     TypeReferenceRewriter(replacements: replacements, mockType: mockType)

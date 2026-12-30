@@ -156,7 +156,7 @@ struct FunctionMember {
     /// InOrder helpers.
     var helperKey: String {
         let arguments = isTransient
-            ? parameters.filter { $0.external != "_" }.map { "\($0.external):Void" }
+            ? countOnlyLabels(parameters)
             : parameters.map { "\($0.external):\($0.type)" }
         return "\(isStatic ? "static " : "")\(name)\(genericClause)(\(arguments.joined(separator: ",")))\(whereClause)"
     }
@@ -470,7 +470,7 @@ struct FunctionMember {
 
     var verifyFactory: String {
         if isTransient {
-            let labels = parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }.joined(separator: ", ")
+            let labels = countOnlyLabels(parameters).joined(separator: ", ")
             return method(
                 fluentSignature(arguments: labels),
                 body: "\(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))"
@@ -494,7 +494,7 @@ struct FunctionMember {
 
     var orderFactory: String {
         let labels = isTransient
-            ? parameters.filter { $0.external != "_" }.map { "\($0.external): Void = ()" }.joined(separator: ", ")
+            ? countOnlyLabels(parameters).joined(separator: ", ")
             : matcherDeclarations
         let source = isStatic
             ? "sourceType: _mocksmithMock, invocations: { [_mocksmithMock] in StaticMockRegistry.shared.orderedInvocations(owner: _mocksmithMock) }"

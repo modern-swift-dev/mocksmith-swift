@@ -781,6 +781,8 @@
 
         func testDiagnosesOverloadsWithConflictingHelpers() {
             let message = "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type"
+            let countOnlyMessage = "generated helpers for this noncopyable requirement conflict with another requirement; "
+                + "they verify calls without recording arguments, so overloads must differ in argument labels or result type"
             assertMacroExpansion(
                 """
                 @Mockable(.macro)
@@ -807,7 +809,7 @@
                     func consume(_ second: borrowing String)
                 }
                 """,
-                diagnostics: (3 ... 10).map { DiagnosticSpec(message: message, line: $0, column: 5) },
+                diagnostics: (3 ... 10).map { DiagnosticSpec(message: $0 < 9 ? message : countOnlyMessage, line: $0, column: 5) },
                 macros: macros
             )
         }

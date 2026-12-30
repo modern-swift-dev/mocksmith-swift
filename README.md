@@ -338,7 +338,15 @@ Given(mock).inspect(.matching { $0.raw == 7 }).willProduce({ 1 })
 Verify(mock, 1).inspect()
 ```
 
-These members use a transient channel: arguments are borrowed and never retained, `.any` and `.matching` select a producer, and `willProduce` sequences repeat their final producer. `Perform` receives borrowed arguments. Post-call verification is count-only, so `.inspect()` takes no argument matchers. `Parameter<Value>` supports noncopyable values; `.value` and captors remain copyable-only.
+These members use a transient channel: arguments are borrowed and never retained, `.any` and `.matching` select a producer, and `willProduce` sequences repeat their final producer. `Perform` receives borrowed arguments. Post-call verification is count-only, so `.inspect()` takes no argument matchers. Overloads that differ in argument labels are told apart by passing `()` for a label, and overloads that differ in result type by `returning:`:
+
+```swift
+Verify(mock, 1).subscriptGet(name: ())
+Verify(mock, .never).initializer(token: ())
+Verify(mock, 1).make(returning: Token.self)
+```
+
+Overloads that differ only in argument types are diagnosed, because count-only helpers cannot tell them apart. `Parameter<Value>` supports noncopyable values; `.value` and captors remain copyable-only.
 
 ## Supported protocol syntax
 
@@ -362,7 +370,7 @@ Given(mock).make(returning: Int.self).willReturn(1)
 Verify(mock, 1).make(returning: String.self)
 ```
 
-Overloads whose helpers would still be identical are diagnosed: overloads that differ only in `async`, in nonescaping closure parameters, or in noncopyable argument types that count-only helpers do not record, and a property and a method sharing a name.
+Overloads whose helpers would still be identical are diagnosed: overloads that differ only in `async`, in nonescaping closure parameters, or in the argument types of noncopyable members, whose count-only helpers do not record them, and a property and a method sharing a name.
 
 Nonescaping callback values are forwarded synchronously to `Perform` and are never retained; remaining arguments stay matchable and verifiable:
 

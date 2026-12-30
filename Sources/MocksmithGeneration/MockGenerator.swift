@@ -106,7 +106,7 @@ package struct MockGenerator {
     ) -> (returnTypeOverloads: Set<String>, unresolved: Set<Int>) {
         var groups: [String: [(index: Int, function: FunctionMember?)]] = [:]
         for member in members {
-            let function: FunctionMember? = if case let .function(value) = member, !value.isTransient, !value.isGeneric {
+            let function: FunctionMember? = if case let .function(value) = member, !value.isGeneric {
                 value
             } else {
                 nil
@@ -192,13 +192,18 @@ package struct MockGenerator {
         }
         let unresolved = helperConflicts(members, initializerMembers).unresolved
         for (index, item) in protocolDecl.memberBlock.members.enumerated() where unresolved.contains(index) {
-            diagnose(
-                "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type",
-                at: item.decl,
-                in: context
-            )
+            diagnose(helperConflictMessage(for: item.decl), at: item.decl, in: context)
         }
         return unresolved.isEmpty
+    }
+
+    private func helperConflictMessage(for declaration: DeclSyntax) -> String {
+        if let attributed = declaration.asProtocol(WithAttributesSyntax.self), isTransientRequirement(attributed), !declaration.is(VariableDeclSyntax.self) {
+            return "generated helpers for this noncopyable requirement conflict with another requirement; "
+                + "they verify calls without recording arguments, so overloads must differ in argument labels"
+                + (declaration.is(FunctionDeclSyntax.self) ? " or result type" : "")
+        }
+        return "generated helpers for this requirement conflict with another requirement; overloads must differ in parameter labels, recorded parameter types, or only in return type"
     }
 
     private static let transientPackMessage =

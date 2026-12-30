@@ -36,8 +36,8 @@ struct InitializerMember {
     let witnessCollisionKey: String
     let defaultsCollisionKey: String
     let configurationCollisionKey: String
-    /// Type-pinning parameters for transient factories, which take no matchers.
-    private let transientTypeTokens: String
+    /// Type-pinning and label parameters for transient factories, which take no matchers.
+    private let transientArguments: String
 
     init(
         declaration: InitializerDeclSyntax,
@@ -118,20 +118,12 @@ struct InitializerMember {
         let opaqueTypeTokens = parameters.indices.compactMap { position in
             opaqueNamesByPosition[position].map { "\(parameters[position].local)Type _: \($0).Type" }
         }
-        transientTypeTokens = (explicitTypeTokens + opaqueTypeTokens).joined(separator: ", ")
+        transientArguments = (explicitTypeTokens + opaqueTypeTokens + countOnlyLabels(parameters)).joined(separator: ", ")
 
         // Collision keys canonicalize generic parameter names so that initializers
         // differing only in those names still collide.
-        let genericNames = genericParameters?.enumerated().map { ($0.element.name.text, "_Generic\($0.offset)") } ?? []
-        let canonicalize: (String) -> String = { source in
-            genericNames.reduce(source) { result, replacement in
-                result.replacingOccurrences(
-                    of: "\\b\(NSRegularExpression.escapedPattern(for: replacement.0))\\b",
-                    with: replacement.1,
-                    options: .regularExpression
-                )
-            }
-        }
+        let genericNames = (genericParameters?.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
+        let canonicalize: (String) -> String = { canonicalizeGenerics(genericNames, in: $0) }
         let parameterKeys = declaredParameters.enumerated().map { position, parameter in
             "\(parameter.firstName.text):\(canonicalize(rewrittenTypes[position]))\(parameter.ellipsis?.text ?? "")"
         }
@@ -147,8 +139,9 @@ struct InitializerMember {
 
     /// Initializers with equal keys would declare identical helpers.
     var helperKey: String {
-        let arguments = isTransient ? transientTypeTokens : parameters.map { "\($0.external):\($0.type)" }.joined(separator: ",")
-        return "initializer\(genericClause)(\(arguments))\(whereClause)"
+        let arguments = isTransient ? transientArguments : parameters.map { "\($0.external):\($0.type)" }.joined(separator: ",")
+        let genericNames = (declaration.genericParameterClause?.parameters.map(\.name.text) ?? []) + opaqueParameters.map(\.name)
+        return canonicalizeGenerics(genericNames, in: "initializer\(genericClause)(\(arguments))\(whereClause)")
     }
 
     var registrySetup: String {
@@ -286,7 +279,7 @@ struct InitializerMember {
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
         if isTransient {
             return availabilityPrefix + """
-                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientTypeTokens))\(whereClause) {
+                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientArguments))\(whereClause) {
                         \(registryResolution)_mocksmithReport(\(channelReference).verification(count: _mocksmithCount))
                     }
             """
@@ -314,7 +307,7 @@ struct InitializerMember {
         let availabilityPrefix = availability.isEmpty ? "" : availability.split(separator: "\n").map { "        " + $0 }.joined(separator: "\n") + "\n"
         if isTransient {
             return availabilityPrefix + """
-                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientTypeTokens))\(whereClause) {
+                    \(access)\(factoryIsolation)func initializer\(genericClause)(\(transientArguments))\(whereClause) {
                         \(registryResolution)_mocksmithOrder._append(
                             source: _mocksmithMock,
                             invocations: { [_mocksmithMock] in _mocksmithMock._mocksmithOrderedInvocations },
