@@ -70,6 +70,20 @@ private protocol WeatherService {
 
 Direct protocols using `@Mockable(.macro)` do not require the plugin. Protocols with custom inheritance still require it.
 
+### Xcode projects
+
+App, framework, and test targets of an `.xcodeproj` can use the plugin too:
+
+1. Choose **File > Add Package Dependencies…** and enter `https://github.com/modern-swift-dev/mocksmith-swift.git`.
+
+2. Link `Mocksmith` to every target that uses `@Mockable`, and one runner adapter to the test target.
+
+3. In each of those targets, open **Build Phases > Run Build Tool Plug-ins** and add `MocksmithBuildPlugin`.
+
+Xcode asks you to trust the plugin and the macro on the first build. For unattended `xcodebuild` runs, pass `-skipPackagePluginValidation -skipMacroValidation`.
+
+Inherited protocols can be declared in the same target or in any other target of the same project. Xcode doesn't show plugins the sources of packages or other projects, or a custom `PRODUCT_MODULE_NAME`, so the build reports parents declared there as unresolvable. Declare such `@Mockable` protocols in a package target that has the plugin instead, and make them `public` to use their mocks from the project.
+
 ## First call snapshot
 
 Mocksmith does not write snapshot files. Its snapshot of test behavior is the typed invocation history held by each mock. The test below registers a result, makes one call, and verifies the recorded argument.

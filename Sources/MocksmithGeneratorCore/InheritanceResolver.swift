@@ -6,6 +6,8 @@ import SwiftSyntaxMacroExpansion
 
 let markerOrder = ["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProtocol"]
 let markerNames = Set(markerOrder)
+/// The modules whose source the build plugin cannot pass.
+let unreadableModules = "binary, SDK, and precompiled modules are unsupported; in an Xcode project, so are package products and targets with a custom module name"
 /// Reports each parsed source on standard error, so tests can prove that a
 /// cache hit skipped parsing.
 let traceParsing = ProcessInfo.processInfo.environment["MOCKSMITH_GENERATOR_TRACE_PARSING"] == "1"
@@ -514,7 +516,7 @@ final class Scanner {
             guard availableSourceModules.contains(module) else {
                 throw GeneratorError.source(
                     units[unit].location(of: units[unit].tree),
-                    "inherited protocol '\(module).\(reference.name)' has no readable source available; binary, SDK, and precompiled modules are unsupported"
+                    "inherited protocol '\(module).\(reference.name)' has no readable source available; \(unreadableModules)"
                 )
             }
             try loadDeclarations(named: reference.name, in: module)
@@ -541,7 +543,7 @@ final class Scanner {
 
         guard candidates.count == 1, let candidate = candidates.first else {
             let detail = candidates.isEmpty
-                ? "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; binary, SDK, and precompiled modules are unsupported"
+                ? "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; \(unreadableModules)"
                 : "ambiguous inherited name '\(reference.name)': \(candidates.map(\.description).joined(separator: ", "))"
             throw GeneratorError.source(units[unit].location(of: units[unit].tree), detail)
         }

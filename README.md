@@ -35,7 +35,7 @@ Then add `Mocksmith`, exactly one runner adapter, and the build plugin. Attach t
 
 `@Mockable` defaults to `.buildPlugin`. The plugin generates complete mocks as Swift source before compilation, avoiding repeated compiler macro expansion of their implementations. It also resolves inherited protocols and composition aliases from the target and its reachable SwiftPM source dependencies.
 
-The plugin must be attached to the target that declares each protocol, including SwiftPM dependency targets built from an Xcode app. The default requires unconditional, top-level `internal`, `package`, or `public` protocols whose requirement types are accessible from the generated source file.
+The plugin must be attached to the target that declares each protocol, including SwiftPM dependency targets built from an Xcode app and [targets of an Xcode project](#xcode-projects). The default requires unconditional, top-level `internal`, `package`, or `public` protocols whose requirement types are accessible from the generated source file.
 
 When migrating existing direct mocks, add the plugin to their declaring targets. For `private`, `fileprivate`, nested, or conditional direct protocols, explicitly opt into compiler macro expansion with `@Mockable(.macro)`:
 
@@ -50,9 +50,30 @@ A mock has its protocol's access level, including one that comes from an enclosi
 
 Direct protocols using `.macro` do not require the plugin. Protocols with custom inheritance still require it.
 
+### Xcode projects
+
+App, framework, and test targets of an `.xcodeproj` can use the plugin too:
+
+1. Choose **File > Add Package Dependencies…** and enter `https://github.com/modern-swift-dev/mocksmith-swift.git`.
+2. Link `Mocksmith` to every target that uses `@Mockable`, and one runner adapter to the test target.
+3. In each of those targets, open **Build Phases > Run Build Tool Plug-ins** and add `MocksmithBuildPlugin`.
+
+Xcode asks you to trust the plugin and the macro on the first build. For unattended `xcodebuild` runs, pass `-skipPackagePluginValidation -skipMacroValidation`.
+
+Inherited protocols can be declared in the same target or in any other target of the same project. Xcode gives plugins no package sources and no build settings, so a parent is reported as unresolvable when it is declared in:
+
+- a package product, including a local package, or another `.xcodeproj`;
+- another target that sets its own `PRODUCT_MODULE_NAME` instead of deriving it from the product name.
+
+In those cases, declare the `@Mockable` child protocol in a package target that has the plugin, where parents in package dependencies do resolve. Mocks have their protocol's access level, so make the protocol `public` to use its mock from the project.
+
+### Incremental builds
+
 Incremental builds compare snapshots of the declaration sources that resolution read before invoking the Swift parser. The cache checks source contents, including additions and removals, and invalidates when the generator changes. Unchanged mocks retain their output timestamp. The cache lives in the plugin work directory; removing build artifacts triggers a fresh generation. Implementation edits in files that also contain declarations may still require parsing, even when the generated mocks stay the same.
 
 On macOS, the plugin runs the bundled universal generator as a prebuild command. This avoids an Xcode issue that hashes per-target build commands in dictionary order, invalidating the build description even when no inputs changed. Only generated Swift files go into the prebuild output directory; the generation cache stays outside it. Other hosts build the generator from source and use a regular build command. The generator receives every reachable source module, but reads only those that inherited-protocol resolution reaches through imports.
+
+### Supported versions
 
 The package supports Swift 6.4 on Linux and iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
 
@@ -459,4 +480,4 @@ let service: any Service = mock
 service.perform()
 ```
 
-Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph. Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported. Members on the noncopyable channel have three more limits: generic or `some` members with several arguments, and members that combine a `borrowing` parameter with other parameters, need a single named wrapper parameter (or no `borrowing`, if that parameter is copyable), and parameter packs aren't supported. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.
+Inherited protocol resolution requires ordinary, unconditional top-level Swift source reachable through the target's SwiftPM dependency graph or, in an Xcode project, declared in [the project's own targets](#xcode-projects). Binary XCFrameworks, SDK and precompiled modules, conditional declarations, macro-synthesized declarations, and dependency plugin-generated source are unsupported. Members on the noncopyable channel have three more limits: generic or `some` members with several arguments, and members that combine a `borrowing` parameter with other parameters, need a single named wrapper parameter (or no `borrowing`, if that parameter is copyable), and parameter packs aren't supported. Transient requirements with nonescaping callbacks, nonescaping initializer and subscript closures, and settable parameter-pack subscripts remain excluded with targeted diagnostics.
