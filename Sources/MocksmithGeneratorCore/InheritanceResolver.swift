@@ -4,12 +4,10 @@ import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 
-let markerOrder = ["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProtocol"]
-let markerNames = Set(markerOrder)
 /// The modules whose source the build plugin cannot pass.
 let unreadableModules = "binary, SDK, and precompiled modules are unsupported; in an Xcode project, so are package products and targets with a custom module name"
 /// The modules that declare the markers.
-private let markerModules: Set = ["Swift", "_Concurrency", "ObjectiveC", "Foundation"]
+private let markerModules: Set = ["Swift", "_Concurrency", "Distributed", "ObjectiveC", "Foundation"]
 /// Reports each parsed source on standard error, so tests can prove that a
 /// cache hit skipped parsing.
 let traceParsing = ProcessInfo.processInfo.environment["MOCKSMITH_GENERATOR_TRACE_PARSING"] == "1"
@@ -105,6 +103,12 @@ struct TypeReference {
     let module: String?
     let name: String
     let hasGenericArguments: Bool
+    let syntax: TypeSyntax
+
+    /// The name as written, without generic arguments.
+    var path: String {
+        [module, name].compactMap(\.self).map(escapedIdentifier).joined(separator: ".")
+    }
 }
 
 enum InheritedDeclaration {
@@ -487,7 +491,7 @@ final class Scanner {
             where record.id.module == targetModule && hasAttribute(named: "Mockable", in: record.declaration.attributes)
             && !hasCustomInheritance(record.declaration) && !requestsBuildPlugin(record.declaration) {
             for inherited in inheritedTypes(of: record.declaration) {
-                for reference in try references(in: inherited, unit: record.unit) {
+                for reference in try references(in: inherited, unit: record.unit, inheritedBy: record.id.name) {
                     guard case let .protocolDecl(parent) = try resolve(reference, from: record.unit, inheritedBy: record.id.name) else {
                         continue
                     }
@@ -660,6 +664,31 @@ final class Scanner {
         return types
     }
 
+    /// Reports what would otherwise be blamed on the protocol that inherits `record`.
+    private func validateReadability(of record: ProtocolRecord, inheritedBy root: ProtocolRecord) throws {
+        let problem: String
+        let node: Syntax
+        if record.declaration.hasError {
+            problem = "has a syntax error"
+            node = firstError(in: Syntax(record.declaration))
+        } else if let conditional = record.declaration.memberBlock.members.first(where: { $0.decl.is(IfConfigDeclSyntax.self) }) {
+            problem = "has requirements inside #if, which are not supported"
+            node = Syntax(conditional)
+        } else {
+            return
+        }
+        let location = units[record.unit].location(of: node)
+        let file = location.path.split(separator: "/").last ?? ""
+        throw sourceError(
+            at: root,
+            "cannot mock '\(root.id.name)': inherited protocol '\(record.id.name)' \(problem) (\(file):\(location.line))"
+        )
+    }
+
+    private func firstError(in node: Syntax) -> Syntax {
+        node.children(viewMode: .all).first(where: \.hasError).map(firstError) ?? node
+    }
+
     /// The protocols that a mock conforms to, and what they make of each other's
     /// associated types.
     private func contributions(
@@ -667,6 +696,9 @@ final class Scanner {
         in scope: GeneratedScope
     ) throws -> (protocols: [ContributingProtocol], bindings: AssociatedTypeBindings) {
         let records = try inheritanceClosure(of: root).protocols
+        for record in records where record.id != root.id {
+            try validateReadability(of: record, inheritedBy: root)
+        }
         let protocols = try records.map { record in
             let declaration = try declaration(of: record, in: scope, mocking: root)
             return try ContributingProtocol(
@@ -796,7 +828,7 @@ final class Scanner {
 
         var closure = InheritanceClosure()
         for inherited in inheritedTypes(of: record.declaration) {
-            for reference in try references(in: inherited, unit: record.unit) {
+            for reference in try references(in: inherited, unit: record.unit, inheritedBy: record.id.name) {
                 try closure.append(inheritanceClosure(of: reference, from: record.unit, inheritedBy: record.id.name))
             }
         }
@@ -819,7 +851,7 @@ final class Scanner {
         defer { resolving.remove(node) }
 
         var closure = InheritanceClosure()
-        for reference in try references(in: record.declaration.initializer.value, unit: record.unit) {
+        for reference in try references(in: record.declaration.initializer.value, unit: record.unit, inheritedBy: record.id.name) {
             try closure.append(inheritanceClosure(of: reference, from: record.unit, inheritedBy: record.id.name))
         }
         closure.append(record)
@@ -831,7 +863,12 @@ final class Scanner {
         switch try resolve(reference, from: unit, inheritedBy: name) {
             case let .protocolDecl(record): try inheritanceClosure(of: record)
             case let .alias(record): try inheritanceClosure(of: record)
-            case let .marker(marker): InheritanceClosure(marker: marker)
+            case let .marker(marker):
+                if let message = unsupportedInheritance(of: marker, by: name) {
+                    throw GeneratorError.source(units[unit].location(of: reference.syntax), message)
+                } else {
+                    InheritanceClosure(marker: marker)
+                }
         }
     }
 
@@ -878,28 +915,34 @@ final class Scanner {
             return .marker(reference.name)
         }
         func failure(_ message: String) -> GeneratorError {
-            .source(units[unit].location(of: units[unit].tree), message)
+            .source(units[unit].location(of: reference.syntax), message)
         }
         guard !reference.hasGenericArguments else {
-            throw failure("generic inherited protocol references are not supported: '\(reference.name)'")
+            throw failure(
+                "constrained parent '\(reference.syntax.trimmedDescription)' of '\(name)' is not supported; "
+                    + "inherit '\(reference.path)' and fix its associated types in a 'where' clause"
+            )
         }
         if let module = reference.module, !availableSourceModules.contains(module) {
+            guard try lookUp(module, from: unit).isEmpty else {
+                throw nestedParentError(reference.syntax, from: unit, inheritedBy: name)
+            }
             throw failure(
-                "inherited protocol '\(module).\(reference.name)' has no readable source available; \(unreadableModules)"
+                "inherited protocol '\(reference.path)' of '\(name)' has no readable source available; \(unreadableModules)"
             )
         }
         guard candidates.count < 2, let candidate = candidates.first else {
             if !candidates.isEmpty {
-                throw failure("ambiguous inherited name '\(reference.name)': \(candidates.map(\.id.description).joined(separator: ", "))")
+                throw failure("ambiguous inherited name '\(reference.name)' of '\(name)': \(candidates.map(\.id.description).joined(separator: ", "))")
             }
             if let module = reference.module {
-                throw failure("cannot resolve inherited name '\(module).\(reference.name)'")
+                throw failure("cannot resolve inherited name '\(module).\(reference.name)' of '\(name)'")
             }
             if reference.name == "NSObject" {
                 throw superclassError(reference, from: unit, inheritedBy: name)
             }
             throw failure(
-                "cannot resolve inherited protocol or composition alias '\(reference.name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; \(unreadableModules)"
+                "cannot resolve inherited protocol or composition alias '\(reference.name)' of '\(name)' in target module '\(targetModule)' or its reachable SwiftPM source dependencies; \(unreadableModules)"
             )
         }
         switch candidate.kind {
@@ -916,29 +959,37 @@ final class Scanner {
             case .other:
                 break
         }
-        throw failure("inherited type '\(candidate.id)' is not a protocol")
+        throw failure("inherited type '\(candidate.id)' of '\(name)' is not a protocol")
     }
 
     private func superclassError(_ reference: TypeReference, from unit: Int, inheritedBy name: String) -> GeneratorError {
         .source(
-            units[unit].location(of: units[unit].tree),
+            units[unit].location(of: reference.syntax),
             "superclass constraint '\(reference.name)' of protocol '\(name)' is not supported"
         )
     }
 
-    private func references(in type: TypeSyntax, unit: Int) throws -> [TypeReference] {
-        if type.is(SuppressedTypeSyntax.self), markerNames.contains(type.trimmedDescription) {
-            return [.init(module: nil, name: type.trimmedDescription, hasGenericArguments: false)]
+    private func nestedParentError(_ type: TypeSyntax, from unit: Int, inheritedBy name: String) -> GeneratorError {
+        .source(
+            units[unit].location(of: type),
+            "inherited protocol '\(type.trimmedDescription)' of '\(name)' is nested in a type; only top-level protocols can be inherited"
+        )
+    }
+
+    private func references(in type: TypeSyntax, unit: Int, inheritedBy name: String) throws -> [TypeReference] {
+        if type.is(SuppressedTypeSyntax.self), let marker = markerName(type) {
+            return [.init(module: nil, name: marker, hasGenericArguments: false, syntax: type)]
         }
         if let composition = type.as(CompositionTypeSyntax.self) {
-            return try composition.elements.flatMap { try references(in: $0.type, unit: unit) }
+            return try composition.elements.flatMap { try references(in: $0.type, unit: unit, inheritedBy: name) }
         }
         if let identifier = type.as(IdentifierTypeSyntax.self) {
             return [
                 .init(
                     module: nil,
                     name: plainName(identifier.name.text),
-                    hasGenericArguments: identifier.genericArgumentClause != nil
+                    hasGenericArguments: identifier.genericArgumentClause != nil,
+                    syntax: type
                 )
             ]
         }
@@ -949,13 +1000,17 @@ final class Scanner {
                 .init(
                     module: plainName(base.name.text),
                     name: plainName(member.name.text),
-                    hasGenericArguments: member.genericArgumentClause != nil
+                    hasGenericArguments: member.genericArgumentClause != nil,
+                    syntax: type
                 )
             ]
         }
+        if let member = type.as(MemberTypeSyntax.self), member.baseType.is(MemberTypeSyntax.self) {
+            throw nestedParentError(type, from: unit, inheritedBy: name)
+        }
         throw GeneratorError.source(
             units[unit].location(of: type),
-            "unsupported inherited type syntax '\(type.trimmedDescription)'"
+            "unsupported inherited type syntax '\(type.trimmedDescription)' of '\(name)'"
         )
     }
 
@@ -983,6 +1038,12 @@ final class Scanner {
             )
         }
         let mockGenerator = generator(for: declaration)
+        // Merging the requirements hides duplicates.
+        for record in flattened.records where !isDirect {
+            if let duplicate = duplicatedAssociatedType(in: record.declaration) {
+                throw sourceError(at: root, duplicatedAssociatedTypeMessage(duplicate) + inheritanceNote(record, inheritedBy: root))
+            }
+        }
         let context = BasicMacroExpansionContext(lexicalContext: [])
         // Only the nodes of the parsed declaration have locations in the source.
         let isRewritten = isDirect && declaration.id != root.declaration.id
@@ -993,16 +1054,28 @@ final class Scanner {
             // to the annotated root, whose source is always available to the build system.
             // A direct protocol's own requirements can be named exactly.
             let location = units[root.unit].location(of: root.declaration)
+            let owner = flattened.records.first { $0.id != root.id && messages(for: $0).contains(diagnostic.message) }
+            let message = diagnostic.message + (owner.map { inheritanceNote($0, inheritedBy: root) } ?? "")
             if diagnostic.diagMessage.severity == .error {
-                let requirement = isDirect ? units[root.unit].location(of: diagnostic.node) : location
-                throw GeneratorError.source(requirement, diagnostic.message)
+                throw GeneratorError.source(isDirect ? units[root.unit].location(of: diagnostic.node) : location, message)
             }
-            warnings.append(SourceDiagnostic(location: location, message: diagnostic.message))
+            warnings.append(SourceDiagnostic(location: location, message: message))
         }
         guard valid else {
             throw sourceError(at: root, "cannot generate mock for '\(root.id.name)'")
         }
         return PreparedMock(input: input, generator: mockGenerator, warnings: warnings)
+    }
+
+    /// The diagnostics that a protocol would have if it was mocked itself.
+    private func messages(for record: ProtocolRecord) -> [String] {
+        let context = BasicMacroExpansionContext(lexicalContext: [])
+        _ = MockGenerator(protocolDecl: record.declaration, isActor: false).validate(in: context)
+        return context.diagnostics.map(\.message)
+    }
+
+    private func inheritanceNote(_ record: ProtocolRecord, inheritedBy root: ProtocolRecord) -> String {
+        record.id == root.id ? "" : "; '\(root.id.name)' inherits this from '\(record.id.name)'"
     }
 
     private func resolvedProtocol(

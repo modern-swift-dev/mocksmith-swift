@@ -20,7 +20,7 @@ struct RestatedRequirementGenerationTests {
         @Mockable protocol Child: Parent {}
         """])
 
-        #expect(try fixture.failure() == .init(location: "App/Child.swift:2:1", message: message))
+        #expect(try fixture.failure() == .init(location: "App/Child.swift:2:1", message: message + "; 'Child' inherits this from 'Parent'"))
     }
 
     @Test func `a requirement restated with backticks keeps the weakest effects`() throws {

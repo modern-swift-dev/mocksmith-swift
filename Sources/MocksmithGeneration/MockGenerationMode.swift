@@ -11,7 +11,11 @@ package enum MockGenerationMode {
             self = .buildPlugin
             return
         }
-        guard let member = argument.expression.as(MemberAccessExprSyntax.self) else {
+        var expression = argument.expression
+        while let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, element.label == nil {
+            expression = element.expression
+        }
+        guard let member = expression.as(MemberAccessExprSyntax.self) else {
             return nil
         }
         switch member.declName.baseName.text {

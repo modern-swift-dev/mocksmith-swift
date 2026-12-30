@@ -101,7 +101,11 @@ func unsupportedAccessor(_ block: AccessorBlockSyntax?) -> String? {
 /// Finds a `~Copyable` suppression anywhere in a declaration without
 /// serializing it, so the check is structural and cheap.
 func containsNoncopyableSuppression(_ node: some SyntaxProtocol) -> Bool {
-    let finder = NoncopyableSuppressionFinder(viewMode: .sourceAccurate)
+    containsSuppression(of: "Copyable", in: node)
+}
+
+func containsSuppression(of name: String, in node: some SyntaxProtocol) -> Bool {
+    let finder = SuppressionFinder(name: name)
     finder.walk(node)
     return finder.found
 }
@@ -113,13 +117,19 @@ func isTransientRequirement(_ declaration: some WithAttributesSyntax) -> Bool {
         || containsNoncopyableSuppression(declaration)
 }
 
-private final class NoncopyableSuppressionFinder: SyntaxVisitor {
+private final class SuppressionFinder: SyntaxVisitor {
+    let name: String
     var found = false
+
+    init(name: String) {
+        self.name = name
+        super.init(viewMode: .sourceAccurate)
+    }
 
     override func visit(_ node: SuppressedTypeSyntax) -> SyntaxVisitorContinueKind {
         let name = node.type.as(IdentifierTypeSyntax.self)?.name.text
             ?? node.type.as(MemberTypeSyntax.self)?.name.text
-        if name == "Copyable" {
+        if name == self.name {
             found = true
         }
         return .skipChildren

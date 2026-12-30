@@ -184,7 +184,20 @@ package struct MockGenerator {
             diagnose("noncopyable associated-type constraints are not supported yet", at: protocolDecl, in: context)
             valid = false
         }
+        if let whereClause = protocolDecl.genericWhereClause, containsSuppression(of: "Escapable", in: whereClause) {
+            diagnose("non-escapable types are not supported", at: protocolDecl, in: context)
+            valid = false
+        }
+        if let duplicate = duplicatedAssociatedType(in: protocolDecl) {
+            diagnose(duplicatedAssociatedTypeMessage(duplicate), at: duplicate, in: context)
+            valid = false
+        }
         for item in protocolDecl.memberBlock.members {
+            if containsSuppression(of: "Escapable", in: item.decl) {
+                diagnose("non-escapable types are not supported", at: item.decl, in: context)
+                valid = false
+                continue
+            }
             if let associatedType = item.decl.as(AssociatedTypeDeclSyntax.self) {
                 if containsNoncopyableSuppression(associatedType) {
                     diagnose("noncopyable associated types are not supported yet", at: associatedType, in: context)

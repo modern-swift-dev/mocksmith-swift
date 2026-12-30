@@ -40,11 +40,18 @@ public struct MockableMacro: PeerMacro {
             return []
         }
 
-        let inherited = inheritedTypes(of: protocolDecl).map {
-            $0.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
+        guard context.lexicalContext.first?.isProtocol(DeclGroupSyntax.self) != false else {
+            diagnose(
+                "@Mockable cannot generate a usable mock for a protocol declared inside a function; declare it at the top level or in a type",
+                at: protocolDecl,
+                in: context
+            )
+            return []
         }
-        let markers = Set(["AnyObject", "Sendable", "Actor", "~Copyable", "NSObjectProtocol"])
-        if inherited.contains(where: { !markers.contains($0) }) {
+
+        let inherited = inheritedTypes(of: protocolDecl)
+        let markers = inherited.compactMap(markerName)
+        if markers.count < inherited.count {
             // The build plugin resolves inherited requirements and generates this
             // mock in either mode, but only for protocols it can see and extend.
             if !pluginCanGenerate {
@@ -57,7 +64,14 @@ public struct MockableMacro: PeerMacro {
             return []
         }
 
-        let generator = MockGenerator(protocolDecl: protocolDecl, isActor: inherited.contains("Actor"), lexicalContext: context.lexicalContext)
+        for (type, marker) in zip(inherited, markers) {
+            if let message = unsupportedInheritance(of: marker, by: plainName(protocolDecl.name.text)) {
+                diagnose(message, at: type, in: context)
+                return []
+            }
+        }
+
+        let generator = MockGenerator(protocolDecl: protocolDecl, isActor: markers.contains("Actor"), lexicalContext: context.lexicalContext)
         guard generator.validate(in: context) else {
             return []
         }

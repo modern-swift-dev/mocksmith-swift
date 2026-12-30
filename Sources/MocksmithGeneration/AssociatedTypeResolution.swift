@@ -54,6 +54,17 @@ private func genericParameterName(_ associatedType: String) -> String {
     escapedIdentifier(associatedType + "Type")
 }
 
+/// The second declaration of an associated type, which Swift rejects.
+package func duplicatedAssociatedType(in protocolDecl: ProtocolDeclSyntax) -> AssociatedTypeDeclSyntax? {
+    var names = Set<String>()
+    return protocolDecl.memberBlock.members.compactMap { $0.decl.as(AssociatedTypeDeclSyntax.self) }
+        .first { !names.insert(plainName($0.name.text)).inserted }
+}
+
+package func duplicatedAssociatedTypeMessage(_ declaration: AssociatedTypeDeclSyntax) -> String {
+    "associated type '\(plainName(declaration.name.text))' is declared more than once"
+}
+
 /// Works with plain names, since either spelling refers to the same type.
 private struct SameTypeSolver {
     private let names: [String]

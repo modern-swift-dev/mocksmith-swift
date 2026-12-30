@@ -65,7 +65,7 @@ struct ParentLookupTests {
 
         #expect(try fixture.generate().contains("func core()"))
         fixture.sources["Other/P.swift"] = "public protocol P { func other() }"
-        #expect(try fixture.failure()?.message == "ambiguous inherited name 'P': Core.P, Other.P")
+        #expect(try fixture.failure()?.message == "ambiguous inherited name 'P' of 'Child': Core.P, Other.P")
         fixture.sources["Core/P.swift"] = "protocol P { func core() }"
         #expect(try fixture.generate().contains("func other()"))
     }
@@ -107,7 +107,7 @@ struct ParentLookupTests {
         fixture.sources["App/Child.swift"] = "import struct Core.Event\nimport Other\n@Mockable protocol Child: P {}"
         #expect(try fixture.generate().contains("func other()"))
         fixture.sources["App/Child.swift"] = "import Core\nimport Other\n@Mockable protocol Child: P {}"
-        #expect(try fixture.failure()?.message == "ambiguous inherited name 'P': Core.P, Other.P")
+        #expect(try fixture.failure()?.message == "ambiguous inherited name 'P' of 'Child': Core.P, Other.P")
     }
 
     @Test(arguments: [
