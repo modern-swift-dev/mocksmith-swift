@@ -1,50 +1,34 @@
 ---
-title: "Getting started | Mocksmith"
-description: "Install Mocksmith and write a first strict protocol mock."
+title: "Getting started"
+description: "Add Mocksmith to a package and write a first test with a mock."
+group: Start
 ---
 
 <a id="content"></a>
+<a id="your-first-recorded-call"></a>
 
-Getting started
+# Getting started
 
-# Your first recorded call
+<a id="xcode-projects"></a>
 
-Create a generated mock, register one result, call the original protocol member, then compare the recorded invocation with a typed expectation.
+Add the package, generate a mock, and check one call. This guide is for a Swift package. For an app in an Xcode project, first read [Use Mocksmith in an Xcode project](/docs/mocksmith-swift/documentation/xcode-projects/).
 
-On this page
-
-- [Requirements](/docs/mocksmith-swift/documentation/getting-started/#requirements)
-
-- [Installation](/docs/mocksmith-swift/documentation/getting-started/#installation)
-
-- [First call snapshot](/docs/mocksmith-swift/documentation/getting-started/#first-call-snapshot)
-
-- [Recording](/docs/mocksmith-swift/documentation/getting-started/#recording)
-
-- [Comparison workflow](/docs/mocksmith-swift/documentation/getting-started/#comparison)
-
-## Requirements
-
-Use Swift 6.4 or newer. Mocksmith supports Linux, iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer.
+<a id="requirements"></a>
 
 ## Installation
 
-Add the current release to your package dependencies.
+Add the package to your dependencies:
 
-Package.swift
-
-```swift
+```swift title="Package.swift"
 .package(
     url: "https://github.com/modern-swift-dev/mocksmith-swift.git",
-    exact: "{{version}}"
+    from: "{{version}}"
 )
 ```
 
-Add `Mocksmith`, exactly one runner adapter, and the build plugin to your test target. This example uses Swift Testing. Choose `MocksmithXCTest` instead for XCTest.
+Add three things to your test target: `Mocksmith`, one adapter for your test runner, and the build plugin.
 
-Package.swift
-
-```swift
+```swift title="Package.swift"
 .testTarget(
     name: "AppTests",
     dependencies: [
@@ -57,40 +41,19 @@ Package.swift
 )
 ```
 
-`@Mockable` defaults to `.buildPlugin`, which generates complete mocks as Swift source before compilation and avoids repeated compiler macro expansion of their implementations. The plugin also resolves inherited protocols and composition aliases in the target's reachable SwiftPM source dependencies. Attach it to every target that uses the default `@Mockable`, including SwiftPM dependency targets built from an Xcode app.
+For XCTest, use `MocksmithXCTest` instead of `MocksmithTesting`. Use [exactly one of them](/docs/mocksmith-swift/documentation/test-runners/).
 
-The default requires unconditional, top-level `internal`, `package`, or `public` protocols whose requirement types are accessible from the generated source file. When migrating existing direct mocks, add the plugin to their declaring targets. For `private`, `fileprivate`, nested, or conditional direct protocols, explicitly use compiler macro expansion:
+Add the plugin to every target that declares an `@Mockable` protocol. If the protocol is in your app or library target, that target needs `Mocksmith` and the plugin too.
 
-```swift
-@Mockable(.macro)
-private protocol WeatherService {
-    func temperature(for city: String) async throws -> Double
-}
-```
+> Mocksmith needs swift-syntax 604. If another package needs an older one, Swift Package Manager can't resolve them together, or it selects an older Mocksmith without a message. When mocks behave in an unexpected way, check the version in `Package.resolved`.
 
-Direct protocols using `@Mockable(.macro)` do not require the plugin. Protocols with custom inheritance still require it.
+<a id="first-call-snapshot"></a>
 
-### Xcode projects
+## Write a first test
 
-App, framework, and test targets of an `.xcodeproj` can use the plugin too:
+Mark the protocol with `@Mockable`. The mock is named after it: `WeatherService` gives you `WeatherServiceMock`.
 
-1. Choose **File > Add Package Dependencies…** and enter `https://github.com/modern-swift-dev/mocksmith-swift.git`.
-
-2. Link `Mocksmith` to every target that uses `@Mockable`, and one runner adapter to the test target.
-
-3. In each of those targets, open **Build Phases > Run Build Tool Plug-ins** and add `MocksmithBuildPlugin`.
-
-Xcode asks you to trust the plugin and the macro on the first build. For unattended `xcodebuild` runs, pass `-skipPackagePluginValidation -skipMacroValidation`.
-
-Inherited protocols can be declared in the same target or in any other target of the same project. Xcode doesn't show plugins the sources of packages or other projects, or a custom `PRODUCT_MODULE_NAME`, so the build reports parents declared there as unresolvable. Declare such `@Mockable` protocols in a package target that has the plugin instead, and make them `public` to use their mocks from the project.
-
-## First call snapshot
-
-Mocksmith does not write snapshot files. Its snapshot of test behavior is the typed invocation history held by each mock. The test below registers a result, makes one call, and verifies the recorded argument.
-
-WeatherServiceTests.swift
-
-```swift
+```swift title="WeatherServiceTests.swift"
 import Mocksmith
 import MocksmithTesting
 import Testing
@@ -111,49 +74,25 @@ protocol WeatherService {
 }
 ```
 
-## Recording
-
-`Calls` reads a member's invocation history without marking calls as verified. Use it when a test must wait for an async call or inspect captured arguments before the final assertion.
-
-Inspecting call history
-
-```swift
-let calls = Calls(weather).temperature(for: .value("Toronto"))
-try await calls.waitForCount(1, timeout: .seconds(1))
-
-let city = try calls.onlyArgument
-Verify(weather, 1).temperature(for: .value(city))
-VerifyNoMoreInteractions(weather)
-```
-
+<a id="recording"></a>
 <a id="comparison"></a>
-
-## Comparison workflow
-
-- Use `Given` to register the outcome required by the test.
-
-- Call the mock through the protocol API.
-
-- Use `Verify` with a matcher and count. Add `VerifyNoMoreInteractions` when every call should be accounted for.
-
-### Recorded call compared with the expectation
-
+<a id="comparison-workflow"></a>
+<a id="recorded-call-compared-with-the-expectation"></a>
+<a id="expected"></a>
+<a id="recorded"></a>
 <a id="expected-heading"></a>
-
-#### Expected
-
-temperature(for: "Toronto")
-
-count: exactly 1
-
 <a id="recorded-heading"></a>
 
-#### Recorded
+## What the test does
 
-temperature(for: "Toronto")
+1. `Given` registers a result for calls whose city equals `"Toronto"`.
+2. The test calls the mock like any other `WeatherService`. In your own tests, the code under test does this.
+3. `Verify` checks that the mock received exactly one such call. To read the [recorded calls](/docs/mocksmith-swift/documentation/verifying-calls/) yourself, use `Calls`.
 
-1 matching call
+A call for another city has no result, so it throws `MockError.unstubbed`. A requirement that can't throw stops the test process instead. [Strict mocks and default results](/docs/mocksmith-swift/documentation/strict-mocks/) explains why, and how to relax it.
 
-Mocks are strict by default. An unstubbed member declared `throws` without an error type reports `MockError.unstubbed`. Nonthrowing members, and those whose typed error can't be `MockError`, stop because their signatures have no legal error result. For setup-heavy tests, pass `defaults: .voidAndOptional` to relax only unstubbed nonthrowing `Void` and optional results.
+## Next steps
 
-[Continue to the examples](/docs/mocksmith-swift/examples/) for matchers, call sequences, and property state.
+- [Stub results and errors](/docs/mocksmith-swift/documentation/stubbing-results/)
+- [Match and capture arguments](/docs/mocksmith-swift/documentation/matching-arguments/)
+- [Verify calls and their order](/docs/mocksmith-swift/documentation/verifying-calls/)

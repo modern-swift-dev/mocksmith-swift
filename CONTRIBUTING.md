@@ -24,8 +24,12 @@ The packaging script bootstraps from source even when the bundle does not exist.
 
 For generator development without rebuilding the artifact, use `MOCKSMITH_BUILD_GENERATOR_FROM_SOURCE=1 swift build --product MocksmithGenerator` and pass that executable to `Scripts/test-generator.py`. This opt-in also uses the original build-command plugin path; do not set it for normal Xcode builds when checking cache performance. Linux builds continue to build the tool from source automatically.
 
-## Publishing the site
+## Documentation
 
-Guides and examples live in [Documentation/Site](Documentation/Site). The [central documentation repository](https://github.com/modern-swift-dev/docs) owns the shared Astro theme, builds the guides and DocC API reference, and publishes them daily. For local builds and previews, follow the [docs README](https://github.com/modern-swift-dev/docs/blob/main/README.md).
+The guides are Markdown files in [Documentation/Site](Documentation/Site). The [central documentation repository](https://github.com/modern-swift-dev/docs) builds them and the API reference into the website. Its README explains how guides are organized and how to preview them. A change appears on the website after the next release of this package.
 
-Keep Markdown guides, example source, and Swift documentation comments in this module. Publish a GitHub release to update the version and release information on the next daily build. Commit documentation sources only.
+The README of this repository only introduces the package. Put everything else in a guide.
+
+Run `make test-documentation-samples` after changing a page. It compiles and runs every Swift sample of the README and the guides. The statements of a page form one test, so a sample can use what the page showed before it. Put `<!-- separate example -->` above a sample that starts over, and `<!-- not compiled: reason -->` above one that is not code to run. Run it on macOS after changing the Combine or Objective-C guide, because CI runs on Linux.
+
+`make docs-release VERSION=1.0.1` builds `build/Mocksmith-Documentation-1.0.1.zip` with the API reference of each library. Unzip it, and open a `.doccarchive` in Xcode.

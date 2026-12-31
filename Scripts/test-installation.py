@@ -36,7 +36,7 @@ def commit(repository, tag):
 
 def snippet(document, containing):
     """The only Swift code block of `document` with the given text."""
-    blocks = [block for block in re.findall(r"^```swift\n(.*?)^```", document.read_text(), re.MULTILINE | re.DOTALL)
+    blocks = [block for block in re.findall(r"^```swift(?: title=\"[^\"]+\")?\n(.*?)^```", document.read_text(), re.MULTILINE | re.DOTALL)
               if containing in block]
     assert len(blocks) == 1, (document, containing, blocks)
     return blocks[0]
@@ -88,7 +88,7 @@ let package = Package(
             print("Documented installation and first examples", flush=True)
             examples = {
                 "ReadmeTests": (readme, readme),
-                "SiteTests": (root / "samples/README.md", root / "Documentation/Site/index.md"),
+                "SiteTests": (root / "Documentation/Site/documentation/getting-started/index.md", root / "Documentation/Site/index.md"),
             }
             targets = [snippet(installation, ".testTarget(").replace('"AppTests"', json.dumps(name))
                        for name, (installation, _) in examples.items()]

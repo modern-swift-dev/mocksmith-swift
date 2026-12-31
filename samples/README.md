@@ -38,7 +38,7 @@ Every sample follows the same three steps:
 
 `Perform` adds side effects, such as invoking a callback or recording a value. `resetMock` selectively clears invocations, stubs, or actions.
 
-Mocks are strict unless they opt into [default results](../README.md#strict-behavior) for `Void` and optionals. Untyped throwing requirements report `MockError.unstubbed`; unstubbed nonthrowing and incompatible typed-throwing requirements stop with a precondition failure because their signatures cannot return a framework error.
+Mocks are strict unless they opt into [default results](https://modern-swift-dev.github.io/docs/mocksmith-swift/documentation/strict-mocks/) for `Void` and optionals. Untyped throwing requirements report `MockError.unstubbed`; unstubbed nonthrowing and incompatible typed-throwing requirements stop with a precondition failure because their signatures cannot return a framework error.
 
 ## Learning order
 

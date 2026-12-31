@@ -1,37 +1,25 @@
 ---
 title: "Mocksmith"
-description: "Strict, compile-time protocol mocks for Swift 6.4 tests."
+description: "Replace the dependencies of your code in tests with mocks that Swift generates and checks."
 ---
 
 <a id="content"></a>
+<a id="strict-mocks-checked-by-the-compiler"></a>
+<a id="latest-release"></a>
 
-Protocol mocks for Swift 6.4
+Code that calls a server, a database, or a sensor is hard to test. A mock takes the place of that dependency: it returns what the test needs, and it records how the code under test used it. Writing mocks by hand is slow, and they fall behind when a protocol changes.
 
-# Strict mocks, checked by the compiler.
+Mocksmith generates them. Mark a protocol with `@Mockable`, and a build plugin writes its mock before each compilation. Swift then checks the names, arguments, and result types that your test uses.
 
-Mocksmith's build plugin generates protocol mocks from `@Mockable` declarations before compilation. There is no Sourcery phase and no generated source to commit.
+<a id="stub-call-verify"></a>
+<a id="assertions-use-recorded-invocations"></a>
+<a id="recorded-call-compared-with-the-expectation"></a>
+<a id="expected"></a>
+<a id="recorded"></a>
+<a id="expected-heading"></a>
+<a id="recorded-heading"></a>
 
-[Get started](/docs/mocksmith-swift/documentation/getting-started/) [See compiled examples](/docs/mocksmith-swift/examples/)
-
-## Latest release
-
-{{version}}
-
-Published {{releaseDate}}
-
-[Release notes]({{releaseURL}})
-
-Package version {{version}}
-
-One typed workflow
-
-## Stub, call, verify.
-
-Attach `@Mockable` to a protocol and add `MocksmithBuildPlugin` to its declaring target. The generated mock keeps test setup tied to the protocol declaration.
-
-WeatherServiceTests.swift
-
-```swift
+```swift title="WeatherServiceTests.swift"
 import Mocksmith
 import MocksmithTesting
 
@@ -51,84 +39,40 @@ protocol WeatherService {
 }
 ```
 
-Capabilities
+`Given` says what a call returns. `Verify` checks that the call happened. A call that the test did not prepare for fails, so a mock never makes up a result.
 
-## Enough control for real test suites
+## When not to use it
 
-### Typed from protocol to assertion
+- **A small fake is enough.** For a protocol with one or two requirements, or one that only returns fixed values, a hand-written type can be easier to read.
+- **The dependency is not a protocol.** Mocksmith mocks protocols, not classes, structs, or free functions.
+- **The protocol inherits from one without source code.** A parent protocol from the SDK or a binary framework can't be read. Wrap it in a protocol of your own.
+- **The protocol uses syntax that Mocksmith can't generate**, such as a distributed actor or an operator. See [supported syntax and limits](/docs/mocksmith-swift/documentation/supported-syntax/).
 
-Mocksmith generates the mock and its Given, Perform, Calls, and Verify selectors. Swift checks member names, arguments, and result types.
+<a id="enough-control-for-real-test-suites"></a>
+<a id="typed-from-protocol-to-assertion"></a>
+<a id="strict-until-you-say-otherwise"></a>
+<a id="modern-swift-requirements"></a>
+<a id="control-over-time"></a>
+<a id="swift-64-across-apple-and-linux"></a>
 
-### Strict until you say otherwise
+## Compared with a hand-written mock
 
-An unstubbed call does not invent a result. Choose per-instance defaults only when a setup-heavy test needs them.
+Swift Testing and XCTest have no mocks of their own. The usual choice is to write a type that conforms to the protocol.
 
-### Modern Swift requirements
+| | Hand-written mock | Mocksmith |
+| --- | --- | --- |
+| A requirement changes | You update the mock | The next build does |
+| Recorded calls | You add arrays and counters | Every call, with typed arguments |
+| A call that the test did not expect | Depends on what you wrote | Fails the test |
+| Async calls that finish on demand | You manage continuations | [`willSuspend`](/docs/mocksmith-swift/documentation/testing-async-code/) |
+| Setup | None | A package, a build plugin, and swift-syntax |
 
-Mock async and typed-throwing members, actors, generics, static members, subscripts, ownership modifiers, and noncopyable inputs.
+<a id="the-examples-are-package-tests"></a>
+<a id="read-the-guides"></a>
+<a id="open-the-source"></a>
 
-### Control over time
+## Next steps
 
-Return sequences, compute answers from arguments, suspend async calls, capture values, and verify order across mocks.
-
-Call comparison
-
-## Assertions use recorded invocations
-
-Every generated mock records its calls. `Verify` compares that history with typed matchers and a call count. Successful checks mark their calls, so `VerifyNoMoreInteractions` can catch anything left over.
-
-### Recorded call compared with the expectation
-
-<a id="expected-heading"></a>
-
-#### Expected
-
-temperature(for: "Toronto")
-
-count: exactly 1
-
-<a id="recorded-heading"></a>
-
-#### Recorded
-
-temperature(for: "Toronto")
-
-1 matching call
-
-Platform support
-
-## Swift 6.4, across Apple and Linux
-
-Apple platforms
-
-iOS 18, macOS 15, tvOS 18, and watchOS 11 or newer
-
-Linux
-
-Supported with the Swift 6.4 toolchain
-
-Swift Testing
-
-Use the MocksmithTesting adapter
-
-XCTest
-
-Use the MocksmithXCTest adapter
-
-Provenance you can inspect
-
-## The examples are package tests
-
-The repository's sample target compiles the same public API shown here. Macro tests cover generated declarations, while runtime and integration tests exercise call recording, stubbing, adapters, and inherited protocols.
-
-### Read the guides
-
-Start with installation, then move through the module reference.
-
-[Read the guide](/docs/mocksmith-swift/documentation/)
-
-### Open the source
-
-Inspect the package, tests, and executable sample suite on GitHub.
-
-[Browse GitHub](https://github.com/modern-swift-dev/mocksmith-swift)
+- [Get started](/docs/mocksmith-swift/documentation/getting-started/): add the package and write a first test.
+- [Strict mocks and default results](/docs/mocksmith-swift/documentation/strict-mocks/): what happens when a call has no stub.
+- [Stub results and errors](/docs/mocksmith-swift/documentation/stubbing-results/): the task you will do most.

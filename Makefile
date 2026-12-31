@@ -8,7 +8,7 @@ IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3
 TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (4th generation),OS=27.3
 WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 12 (46mm),OS=27.3
 
-.PHONY: setup lint format docs-release test-linux test-macos test-ios test-swift test test-tvos test-watchos test-scripts test-all
+.PHONY: setup lint format docs-release test-documentation-samples test-linux test-macos test-ios test-swift test test-tvos test-watchos test-scripts test-all
 
 setup:
 
@@ -28,6 +28,9 @@ format:
 docs-release:
 
 	bash Scripts/build-documentation.sh "$(VERSION)"
+
+test-documentation-samples:
+	python3 Scripts/test-documentation-samples.py
 
 test-linux:
 	docker run \
@@ -81,6 +84,7 @@ test-scripts:
 	python3 Scripts/test-plugin-tool.py
 	python3 Scripts/test-build-plugin.py
 	python3 Scripts/test-documentation.py
+	python3 Scripts/test-documentation-samples.py
 	python3 Scripts/test-xcode-build-cache.py
 	python3 Scripts/test-xcode-project.py
 
